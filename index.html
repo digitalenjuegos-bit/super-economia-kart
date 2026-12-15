@@ -30,6 +30,11 @@
     <div class="hud-gates" id="hudGatesBox" aria-label="Portales respondidos"><span class="eco-ico">$</span><span id="hudGates">0/5</span></div>
   </div>
   <canvas id="minimap" width="220" height="220" aria-label="Minimapa"></canvas>
+  <div class="power-box" id="powerBox" hidden role="dialog" aria-label="Elige un superpoder">
+    <div class="pw-head"><span>⚡ ¡ELIGE UN SUPERPODER!</span><span class="pw-bar"><i id="pwBar"></i></span></div>
+    <div class="pw-target" id="pwTarget"></div>
+    <div class="pw-choices" id="pwChoices"></div>
+  </div>
   <div class="hud-bl">
     <div class="hud-coins"><span class="coin3d" aria-hidden="true">$</span><span id="hudCoins">0</span></div>
     <div class="hud-lap"><span class="hud-k">VUELTA</span><span id="hudLap">1</span><span class="lap-of">/<span id="hudLaps">3</span></span></div>
@@ -156,6 +161,7 @@
       <div class="howto-item"><span class="keys"><kbd class="wide">ENTER</kbd></span><span>¡A toda velocidad! (cerrar la pregunta)</span></div>
       <div class="howto-item"><span class="keys"><kbd>H</kbd></span><span>Pedir pista (2 monedas)</span></div>
     </div>
+    <p class="howto-note">⚡ Superpoderes: durante la carrera aparece a veces un recuadro con 3 poderes. Elige uno con <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> o tocándolo, y caerá sobre el rival más cercano. Tienes 7 segundos.</p>
     <p class="howto-note">En celular o tableta aparecen un volante virtual y botones de ACELERAR, DERRAPE e ÍTEM. Para responder, entra en el carril del arco con la letra correcta.</p>
     <div class="modal-actions"><button class="mk-btn mk-yellow" id="btnHowToOk">¡ENTENDIDO!</button></div>
   </div>

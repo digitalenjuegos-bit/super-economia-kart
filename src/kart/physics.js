@@ -32,6 +32,7 @@ export function makeKart(stats = {}) {
     onGround: true, air: 0, steerS: 0,
     drift: 0, driftT: 0, driftLv: 0, hop: 0, hopping: false, hopSteer: 0,
     boostT: 0, boostKind: 0, starT: 0, spinT: 0, spinYaw: 0, coins: 0,
+    slowT: 0, frozenT: 0,   // superpoderes recibidos: Arancel (lento) y Congelar precios (detenido)
     offroad: false, falling: 0, wallT: 0,
     i: -1, lat: 0, along: 0, prevAlong: -1, lap: 0, progress: 0,
     slow: 1,            // multiplicador externo (p. ej. gates)
@@ -62,7 +63,10 @@ export function stepKart(k, inp, dt, track, gateClamp = null) {
   k.fwd = k.vx * sy + k.vz * cy;
   k.side = k.vx * -cy + k.vz * sy;   // positivo = hacia la derecha
 
-  const spinning = k.spinT > 0;
+  if (k.slowT > 0) k.slowT = Math.max(0, k.slowT - dt);
+  if (k.frozenT > 0) k.frozenT = Math.max(0, k.frozenT - dt);
+  const frozen = k.frozenT > 0;
+  const spinning = k.spinT > 0 || frozen;
   const steerIn = spinning ? 0 : clamp(inp.steer || 0, -1, 1);
   k.steerS += (steerIn - k.steerS) * Math.min(1, dt * 9);
   const throttle = spinning ? 0 : (inp.throttle || 0), brake = spinning ? 0 : (inp.brake || 0);
@@ -73,11 +77,13 @@ export function stepKart(k, inp, dt, track, gateClamp = null) {
   if (k.offroad && !boosting && !star) vmax *= KP.offroadMul;
   if (star) vmax = Math.max(vmax, KP.vstar);
   if (boosting) vmax = Math.max(vmax, k.boostKind === 2 ? KP.vboost * 1.06 : KP.vboost);
+  if (k.slowT > 0 && !star) vmax *= 0.5;
+  if (frozen) vmax = 0;
 
   // ---- longitudinal
   let f = k.fwd;
   if (spinning) {
-    f -= Math.sign(f) * Math.min(Math.abs(f), 22 * dt);
+    f -= Math.sign(f) * Math.min(Math.abs(f), (frozen ? 70 : 22) * dt);
   } else if (boosting) {
     f += 40 * dt; if (f > vmax) f = vmax;
   } else if (throttle > 0 && f >= -0.5) {
@@ -128,7 +134,7 @@ export function stepKart(k, inp, dt, track, gateClamp = null) {
   if (!k.onGround && !k.hopping) yawRate *= 0.35;
   // signo: steer > 0 = derecha. Con dir = (sin yaw, cos yaw), girar a la derecha (hacia -x) = yaw decreciente.
   k.yaw -= yawRate * dt;
-  if (spinning) { k.spinT -= dt; k.spinYaw += dt * 14 * Math.min(1, k.spinT + 0.3); if (k.spinT <= 0) { k.spinT = 0; k.spinYaw = 0; } }
+  if (k.spinT > 0) { k.spinT -= dt; k.spinYaw += dt * 14 * Math.min(1, k.spinT + 0.3); if (k.spinT <= 0) { k.spinT = 0; k.spinYaw = 0; } }
 
   // ---- lateral (agarre)
   let s = k.side;
@@ -210,7 +216,7 @@ export function placeKart(k, track, d, lat, lap = 0) {
   const o = track.pointAt(d, lat, {});
   k.x = o.x; k.y = o.y; k.z = o.z; k.yaw = Math.atan2(o.tx, o.tz);
   k.vx = k.vz = k.vy = 0; k.fwd = k.side = 0; k.onGround = true; k.falling = 0;
-  k.drift = 0; k.driftT = 0; k.driftLv = 0; k.hopping = false; k.spinT = 0; k.spinYaw = 0;
+  k.drift = 0; k.driftT = 0; k.driftLv = 0; k.hopping = false; k.spinT = 0; k.spinYaw = 0; k.slowT = 0; k.frozenT = 0;
   k.i = o.i;
   const p = track.project(k.x, k.z, k.i, k.y);
   k.along = p.along; k.prevAlong = p.along; k.lat = p.lat;

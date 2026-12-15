@@ -158,13 +158,13 @@ async function validateKey() {
   const [h, good] = await Promise.all([sha256(key), currentHash()]);
   if (h !== good) { err.textContent = 'Clave incorrecta.'; err.classList.add('show'); $('teacherKeyInput').select(); return; }
   err.classList.remove('show');
-  try { sessionStorage.setItem(SESSION_KEY, h); } catch (e) {}
+  try { sessionStorage.setItem(SESSION_KEY, key); } catch (e) {}   /* la clave escrita (no la huella pública): solo vive en esta pestaña */
   authenticated = true;
   showPanel();
 }
 async function restoreSession() {
-  let h = null; try { h = sessionStorage.getItem(SESSION_KEY); } catch (e) {}
-  if (h && h === await currentHash()) { authenticated = true; showPanel(); return true; }
+  let key = null; try { key = sessionStorage.getItem(SESSION_KEY); } catch (e) {}
+  if (key && (await sha256(key)) === await currentHash()) { authenticated = true; showPanel(); return true; }
   return false;
 }
 function logout() {
@@ -179,7 +179,7 @@ async function changeKey() {
   try {
     const h = await sha256(a);
     await Store.saveTeacherHash(h);
-    try { sessionStorage.setItem(SESSION_KEY, h); } catch (e) {}
+    try { sessionStorage.setItem(SESSION_KEY, a); } catch (e) {}
     $('newKey1').value = $('newKey2').value = '';
     msg.className = 't-good'; msg.textContent = '✔ Clave cambiada. Desde ahora el panel solo se abre con la clave nueva.';
   } catch (e) { msg.className = 't-bad'; msg.textContent = 'No se pudo guardar la clave (' + e.message + ').'; }
@@ -385,11 +385,12 @@ function loadSettingsUI() {
     $('setRanking').value = st.ranking || 'puntos';
     $('setOpen').value = st.open === false ? '0' : '1';
     $('setLaps').value = String(st.laps || 3);
+    $('setPowers').value = st.powers === false ? '0' : '1';
     $('setQuestions').value = st.questions ? String(st.questions) : '';
   }).catch(() => { $('setSaved').textContent = 'No se pudieron leer los ajustes.'; });
 }
 function saveSettingsUI() {
-  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', laps: Number($('setLaps').value), questions: Number($('setQuestions').value) || null };
+  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', laps: Number($('setLaps').value), powers: $('setPowers').value === '1', questions: Number($('setQuestions').value) || null };
   if (sampleMode) { $('setSaved').textContent = '✔ Guardado'; return; }
   $('setSaved').textContent = 'Guardando…';
   Store.saveSettings(examId, st).then(() => { $('setSaved').textContent = '✔ Guardado'; })
@@ -411,6 +412,7 @@ function initSettings() {
   $('setRanking').addEventListener('change', saveSettingsUI);
   $('setOpen').addEventListener('change', saveSettingsUI);
   $('setLaps').addEventListener('change', saveSettingsUI);
+  $('setPowers').addEventListener('change', saveSettingsUI);
   $('setQuestions').addEventListener('change', saveSettingsUI);
   $('btnEditBank').addEventListener('click', editBank);
   $('btnDeleteExam').addEventListener('click', deleteExam);

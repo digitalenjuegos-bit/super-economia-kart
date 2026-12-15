@@ -721,3 +721,25 @@ body.docente-page{ overflow:auto; background:linear-gradient(160deg,#0b2a8a,#061
 .t-form-2{ grid-template-columns:1fr 1fr; }
 #keyMsg{ font-size:13px; padding:6px 10px; border-radius:8px; }
 #keyMsg:empty{ display:none; }
+
+/* ── Superpoderes: recuadro transparente ── */
+.power-box{ position:absolute; right:calc(14px + env(safe-area-inset-right)); top:calc(110px + env(safe-area-inset-top)); width:min(330px, 94vw);
+  pointer-events:auto; padding:10px 12px 12px; border-radius:18px; border:2px solid rgba(255,255,255,.55);
+  background:rgba(12,28,80,.26); -webkit-backdrop-filter:blur(6px) saturate(1.2); backdrop-filter:blur(6px) saturate(1.2);
+  box-shadow:0 8px 30px rgba(0,0,0,.25), inset 0 0 22px rgba(255,255,255,.18); z-index:12; }
+.power-box[hidden]{ display:none; }
+.power-box.pop{ animation:pwPop .35s cubic-bezier(.2,1.6,.4,1); }
+@keyframes pwPop{ from{ transform:translateX(40px) scale(.7); opacity:0; } to{ transform:none; opacity:1; } }
+.pw-head{ display:flex; align-items:center; gap:12px; font:900 15px var(--mk); letter-spacing:.04em; text-shadow:0 2px 0 rgba(0,0,0,.45); }
+.pw-bar{ flex:1; height:8px; border-radius:6px; background:rgba(0,0,0,.25); overflow:hidden; }
+.pw-bar i{ display:block; height:100%; width:100%; background:linear-gradient(90deg,#ffd400,#ff7a2a); transition:width .35s linear; }
+.pw-target{ font:800 12px var(--mk); margin:5px 0 7px; padding:3px 8px; border-radius:8px; background:rgba(0,0,0,.35); }
+.pw-choices{ display:grid; grid-template-columns:1fr; gap:6px; }
+.pw-card{ position:relative; display:grid; grid-template-columns:34px 1fr; grid-template-rows:auto auto; column-gap:8px; align-items:center; text-align:left; padding:6px 10px 6px 30px; cursor:pointer; color:#fff;
+  border-radius:14px; border:2px solid rgba(255,255,255,.6); background:rgba(10,30,110,.35); font-family:var(--mk); touch-action:manipulation; }
+.pw-card:hover, .pw-card:focus-visible{ background:rgba(255,200,0,.35); outline:none; }
+.pw-card b{ font-size:13px; font-weight:900; text-shadow:0 1px 0 rgba(0,0,0,.5); }
+.pw-card small{ font-size:11px; font-weight:700; line-height:1.15; opacity:.95; grid-column:2; }
+.pw-ico{ font-size:26px; line-height:1; grid-row:1 / span 2; text-align:center; }
+.pw-k{ position:absolute; top:50%; transform:translateY(-50%); left:7px; font:900 11px var(--mk); background:rgba(0,0,0,.4); border-radius:6px; padding:1px 6px; }
+@media (max-width:560px){ .pw-card small{ display:none; } .power-box{ width:220px; top:calc(96px + env(safe-area-inset-top)); } }

@@ -216,7 +216,35 @@ function renderHud() {
   updateHintBtn();
 }
 function showHud(on) { $('hud').hidden = !on; }
+/* ══════════ Superpoderes: recuadro transparente con 3 opciones ══════════ */
+let powerKey = '';
+function showPowerOffer(o) {
+  const box = $('powerBox');
+  const key = o.choices.map(c => c.id).join(',');
+  if (key !== powerKey) {
+    powerKey = key;
+    $('pwChoices').innerHTML = o.choices.map((c, i) =>
+      '<button class="pw-card" data-i="' + i + '"><span class="pw-k">' + (i + 1) + '</span><span class="pw-ico">' + c.icon + '</span>' +
+      '<b>' + c.name + '</b><small>' + c.desc + '</small></button>').join('');
+    box.hidden = false; box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
+  }
+  $('pwBar').style.width = Math.max(0, Math.min(100, o.ttl / o.ttlMax * 100)).toFixed(1) + '%';
+  const t = o.target;
+  $('pwTarget').textContent = t ? '🎯 Rival más cercano: ' + t.name + ' · ' + t.dist + ' m ' + (t.ahead ? 'delante' : 'detrás') : 'No hay rivales cerca';
+}
+function hidePowerOffer() { powerKey = ''; $('powerBox').hidden = true; }
+function choosePower(i) {
+  if (!game || $('powerBox').hidden || mode !== 'play' || pauseOpen || cardOpen) return false;
+  game.choosePower(i);
+  return true;
+}
+function announcePower(r) {
+  const p = r.power, t = r.target;
+  showToast(p.icon + ' ' + p.name + (t ? ' → ' + t.name : ' · sin rival cerca') + (r.detail ? ' (' + r.detail + ')' : ''), 2600);
+}
+
 function resetHudForRace() {
+  hidePowerOffer();
   lastPos = null; finalLapShown = false; lastItem = undefined; lastRolling = false; clearInterval(rollTimer);
   $('itemCanvas').parentElement.classList.remove('rolling');
   mmPath = null;
@@ -409,7 +437,9 @@ const hooks = {
   onToast: t => { if (mode === 'play' || mode === 'shot') showToast(t); },
   onRaceFinished: (w, res) => mode === 'play' ? onRaceFinished(w, res) : Promise.resolve(),
   onPauseRequest: () => { if (mode === 'play') togglePause(); },
-  onGateLane: (lane, locked) => { if (mode === 'play' || mode === 'shot') onGateLane(lane, locked); }
+  onGateLane: (lane, locked) => { if (mode === 'play' || mode === 'shot') onGateLane(lane, locked); },
+  onPowerOffer: o => { if (mode === 'play' || mode === 'shot') showPowerOffer(o); },
+  onPowerEnd: r => { hidePowerOffer(); if (r && mode === 'play') announcePower(r); }
 };
 function showEngineError(err) {
   const el = $('engineError');
@@ -614,7 +644,7 @@ async function startRace(i) {
   let ok = false;
   if (ensureGame()) {
     call('setAttractMode', false);
-    ok = await loadRaceSafe(i, { answeredSlots: S.answered.filter(a => a.wi === i).map(a => a.slot), gateCount: L.drawCount(WORLDS[i]), laps: LAPS, characterId: S.characterId, coins: S.carry.coins || 0 });
+    ok = await loadRaceSafe(i, { answeredSlots: S.answered.filter(a => a.wi === i).map(a => a.slot), gateCount: L.drawCount(WORLDS[i]), laps: LAPS, powers: S.settings.powers !== false, characterId: S.characterId, coins: S.carry.coins || 0 });
     if (ok) pauseGame();
   }
   const wait = 2600 - (performance.now() - t0);
@@ -1026,6 +1056,8 @@ document.addEventListener('keydown', e => {
   /* Atajo del docente en cualquier momento: Alt + Shift + D (pausa la carrera) */
   if (e.altKey && e.shiftKey && (e.code === 'KeyD' || k === 'd' || k === 'D')) { e.preventDefault(); e.stopImmediatePropagation(); openTeacherFromGame(); return; }
   if (cardOpen) { e.stopImmediatePropagation(); cardKey(e); return; }
+  /* Superpoder: 1, 2 o 3 mientras el recuadro está a la vista */
+  if (/^(Digit|Numpad)[123]$/.test(e.code) && !$('powerBox').hidden && !e.repeat) { if (choosePower(+e.code.slice(-1) - 1)) { e.preventDefault(); e.stopImmediatePropagation(); return; } }
   if (!$('modal-howto').hidden) { e.stopImmediatePropagation(); if (k === 'Escape') $('modal-howto').hidden = true; return; }
   if (!$('modal-rules').hidden) { e.stopImmediatePropagation(); if (k === 'Escape') closeRulesModal(); return; }
   if (mode === 'play') {
@@ -1071,6 +1103,7 @@ function bindEvents() {
   $('btnHint').addEventListener('click', useHint);
   $('btnGo').addEventListener('click', closeCard);
   $('btnContinue').addEventListener('click', closeCard);
+  $('pwChoices').addEventListener('pointerdown', e => { const b = e.target.closest('.pw-card'); if (b) { e.preventDefault(); e.stopPropagation(); choosePower(+b.dataset.i); } });
   $('btnResume').addEventListener('click', () => togglePause(false));
   $('btnPauseSound').addEventListener('click', () => setMuted(!localMuted));
   $('btnPauseControls').addEventListener('click', () => { $('modal-howto').hidden = false; setTimeout(() => $('btnHowToOk').focus(), 50); });

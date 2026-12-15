@@ -19,6 +19,7 @@ import { KartInput, isTouchDevice } from './input.js';
 import { Items } from './items.js';
 import { Gates, READ_DIST, LANE_LEN } from './gates.js';
 import { AIDriver } from './ai.js';
+import { POWERS, POWER_TTL, POWER_RANGE, nextPowerDelay, pickPowers } from './powers.js';
 
 const SUB = 1 / 120;
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _o = {};
@@ -153,6 +154,7 @@ export class KartGame {
     // estado
     this.state = 'grid'; this.raceTime = 0; this.cdT = 0; this.freeze = null; this.slowmo = 1; this.slowTarget = 1;
     this.finishOrder = []; this.autoDrive = false; this.paused = false;
+    this.powersOn = opts.powers !== false; this.powerOffer = null; this.powerT = nextPowerDelay(true);
     this.autoAI = new AIDriver(this.player, this.T, 1, { rubber: false, offset: 0 });
     for (const l of this.track.startLights) l.emissiveIntensity = 0.05;
     this.cam.snapBehind(this.player.k);
@@ -385,6 +387,7 @@ export class KartGame {
       stepKart(k, inp, dt, T, clamp);
       this._events(R, inp, dt, prevLap);
     }
+    if (this.state === 'race') this._powerTick(dt);
     // ---- choques entre karts
     const rs = this.racers;
     for (let a = 0; a < rs.length; a++) for (let b = a + 1; b < rs.length; b++) {
@@ -516,6 +519,64 @@ export class KartGame {
   thwompSlam(hz) {
     this.effects.dust(hz.x, hz.y, hz.z, 0, 0, 0xa0a0b0); this.effects.dust(hz.x, hz.y, hz.z, 3, 0, 0xa0a0b0); this.effects.dust(hz.x, hz.y, hz.z, -3, 0, 0xa0a0b0);
     const P = this.player; if (P && Math.hypot(P.k.x - hz.x, P.k.z - hz.z) < 30) this.cam.shake(0.22);
+  }
+  // ---------------------------------------------------------------- superpoderes (solo el jugador)
+  /** Rival más cercano por distancia en la carrera (delante o detrás). */
+  nearestRival(R = this.player) {
+    let best = null, bd = Infinity;
+    for (const o of this.racers) {
+      if (o === R || o.finished || o.respawn) continue;
+      const d = Math.abs(o.k.progress - R.k.progress);
+      if (d < bd) { bd = d; best = o; }
+    }
+    return best && bd <= POWER_RANGE ? { racer: best, dist: Math.round(bd), ahead: best.k.progress >= R.k.progress } : null;
+  }
+  _powerTick(dt) {
+    const P = this.player;
+    if (this.powerOffer && (!P || P.finished)) { this._endOffer(null); return; }
+    if (!this.powersOn || this.attract || this.autoDrive || !P || P.finished) return;
+    if (this.powerOffer && this.slowTarget < 1) { this._endOffer(null); return; }   // llega un portal: la pregunta manda
+    if (this.powerOffer) {
+      this.powerOffer.ttl -= dt;
+      if (this.powerOffer.ttl <= 0) this._endOffer(null);
+      else if ((this._tgtT = (this._tgtT || 0) - dt) <= 0) { this._tgtT = 0.4; this._sendOffer(); }   // rival objetivo al día
+      return;
+    }
+    if (this.slowTarget < 1) return;   // acercándose a un portal: no distraer
+    this.powerT -= dt;
+    if (this.powerT > 0) return;
+    if (!this.nearestRival()) { this.powerT = 3; return; }
+    this.powerOffer = { choices: pickPowers(3), ttl: POWER_TTL };
+    this._sendOffer();
+    snd(() => Sound.sfx('itemRoulette'));
+  }
+  _sendOffer() {
+    const o = this.powerOffer, n = this.nearestRival();
+    try { if (this.hooks.onPowerOffer) this.hooks.onPowerOffer({ choices: o.choices, ttl: o.ttl, ttlMax: POWER_TTL, target: n ? { name: n.racer.name, dist: n.dist, ahead: n.ahead } : null }); } catch (_) { /* */ }
+  }
+  _endOffer(result) {
+    this.powerOffer = null; this.powerT = nextPowerDelay(false);
+    try { if (this.hooks.onPowerEnd) this.hooks.onPowerEnd(result); } catch (_) { /* */ }
+  }
+  /** El estudiante elige un poder de la oferta (índice 0..2 o id). Devuelve el resultado o null. */
+  choosePower(which) {
+    const o = this.powerOffer;
+    if (!o || this.paused || this.freeze) return null;
+    const pw = typeof which === 'number' ? o.choices[which] : o.choices.find((c) => c.id === which);
+    if (!pw) return null;
+    const n = this.nearestRival();
+    if (!n) { this._endOffer({ power: pw, target: null }); return null; }
+    const T = n.racer, k = T.k, P = this.player;
+    let detail = '';
+    if (k.starT > 0) detail = 'tenía escudo: no le afectó';
+    else if (pw.id === 'arancel') { k.slowT = 3; T.emotion = 'hit'; T.emoT = 3; this.effects.spark(k.x, k.y + 1, k.z, 0xc0703a, 22, 5); }
+    else if (pw.id === 'congelar') { k.frozenT = 2; k.boostT = 0; T.emotion = 'hit'; T.emoT = 2; this.effects.spark(k.x, k.y + 1, k.z, 0x9fe8ff, 30, 6); }
+    else if (pw.id === 'impuesto') { const c = Math.min(3, k.coins); k.coins -= c; P.k.coins = Math.min(10, P.k.coins + c); detail = c ? '+' + c + ' monedas para ti' : 'no tenía monedas'; this.effects.spark(k.x, k.y + 1, k.z, 0xffd040, 18, 5); }
+    else if (pw.id === 'burbuja') { this.hitRacer(T, 'shell'); this.effects.spark(k.x, k.y + 1.2, k.z, 0xe0b0ff, 26, 7); }
+    snd(() => Sound.sfx('throw'));
+    const result = { power: pw, target: { name: T.name, dist: n.dist, ahead: n.ahead }, detail };
+    this._endOffer(result);
+    return result;
   }
   onBoost(R, lv = 0) { R._flameT = 0.35; R._flameKind = lv === 1 ? 1 : lv === 3 ? 3 : 0; }
   sfx(name, R) { if (R && !R.isPlayer) return; if (this.attract) return; snd(() => Sound.sfx(name)); }
