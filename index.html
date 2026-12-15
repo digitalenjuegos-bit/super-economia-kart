@@ -203,7 +203,6 @@
       <button class="mk-btn mk-red" id="btnResume">▶ CONTINUAR</button>
       <button class="mk-btn mk-green" id="btnPauseSound">♪ SONIDO: SÍ</button>
       <button class="mk-btn mk-blue" id="btnPauseControls">CONTROLES</button>
-      <button class="mk-btn mk-ghost" id="btnPauseExit" title="Vuelve a la pantalla de inicio. Los portales ya respondidos quedan guardados.">⏏ SALIR AL MENÚ</button>
     </div>
     <p class="pause-tip">Pulsa <kbd>P</kbd> o <kbd>ESC</kbd> para volver</p>
   </div>
@@ -272,6 +271,24 @@
 </section>
 
 <!-- ═════════ PANEL DOCENTE ═════════ -->
+<button class="t-dot" id="tDot" aria-label="·" tabindex="-1"></button>
+<div class="overlay" id="modal-tkey" hidden role="dialog" aria-modal="true" aria-labelledby="tkTitle">
+  <div class="mk-panel modal-card tk-card">
+    <button class="x-btn" id="tkClose" aria-label="Cerrar">X</button>
+    <h2 class="mk-h" id="tkTitle">ACCESO DOCENTE</h2>
+    <form id="tkLogin" autocomplete="off">
+      <input type="password" id="tkKey" placeholder="Clave" aria-label="Clave" autocomplete="current-password">
+      <p class="tk-err" id="tkErr"></p>
+      <button class="mk-btn mk-blue" type="submit">INGRESAR</button>
+    </form>
+    <div id="tkMenu" class="tk-menu" hidden>
+      <button class="mk-btn mk-blue" id="tkPanel">PANEL DOCENTE</button>
+      <button class="mk-btn mk-yellow" id="tkTest">PROBAR COMO DOCENTE</button>
+      <button class="mk-btn mk-red" id="tkExit">SALIR AL MENÚ</button>
+      <p class="tk-note">El panel se abre en otra ventana. «Probar como docente» juega sin guardar nota ni gastar intentos. «Salir al menú» vuelve al inicio; los portales ya respondidos quedan guardados.</p>
+    </div>
+  </div>
+</div>
 <div class="overlay" id="modal-ranking" hidden role="dialog" aria-modal="true" aria-labelledby="rankTitle">
   <div class="mk-panel modal-card rank-card">
     <button class="x-btn" id="btnCloseRanking" aria-label="Cerrar">X</button>

@@ -51,7 +51,9 @@ let TEST_MODE = false;
 async function checkTeacherTest() {
   if (PARAMS.get('prueba') !== '1' || NO_WRITE) return false;
   let key = null; try { key = sessionStorage.getItem('kart_docente_sesion'); } catch (e) {}
-  if (!key) return false;
+  return key ? teacherKeyOk(key) : false;
+}
+async function teacherKeyOk(key) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
   const h = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
   let good = TEACHER_KEY_HASH;
@@ -927,7 +929,6 @@ function togglePause(force) {
   if (open && (cardOpen || !$('screen-transition').hidden || mode !== 'play')) return;
   pauseOpen = open;
   $('modal-pause').hidden = !open;
-  { const b = $('btnPauseExit'); b.dataset.armed = ''; b.textContent = '⏏ SALIR AL MENÚ'; }
   if (open) { pauseGame(); Sound.sfx('pause'); Sound.duck(true); updateSoundLabels(); setTimeout(() => $('btnResume').focus(), 50); }
   else { $('modal-howto').hidden = true; Sound.duck(false); Sound.sfx('pause'); resumeGame(); }
 }
@@ -1067,11 +1068,12 @@ function launchFireworks(duration) {
    la tecla no llega al motor (stopImmediatePropagation). Durante la conducción solo se interceptan P/Esc/M.
    Nunca se bloquea keyup. */
 let titleMusicOn = false;
-function overlayOpen() { return ['modal-rules', 'modal-howto', 'modal-pause', 'screen-transition'].some(id => !$(id).hidden); }
+function overlayOpen() { return ['modal-rules', 'modal-howto', 'modal-pause', 'modal-tkey', 'screen-transition'].some(id => !$(id).hidden); }
 document.addEventListener('keydown', e => {
   const k = e.key;
   /* Atajo del docente en cualquier momento: Alt + Shift + D (pausa la carrera) */
   if (e.altKey && e.shiftKey && (e.code === 'KeyD' || k === 'd' || k === 'D')) { e.preventDefault(); e.stopImmediatePropagation(); openTeacherFromGame(); return; }
+  if (!$('modal-tkey').hidden) { e.stopImmediatePropagation(); if (k === 'Escape') closeTeacherAccess(); return; }
   if (cardOpen) { e.stopImmediatePropagation(); cardKey(e); return; }
   /* Superpoder: 1, 2 o 3 mientras el recuadro está a la vista */
   if (/^(Digit|Numpad)[123]$/.test(e.code) && !$('powerBox').hidden && !e.repeat) { if (choosePower(+e.code.slice(-1) - 1)) { e.preventDefault(); e.stopImmediatePropagation(); return; } }
@@ -1122,7 +1124,22 @@ function bindEvents() {
   $('btnContinue').addEventListener('click', closeCard);
   $('pwChoices').addEventListener('pointerdown', e => { const b = e.target.closest('.pw-card'); if (b) { e.preventDefault(); e.stopPropagation(); choosePower(+b.dataset.i); } });
   $('btnResume').addEventListener('click', () => togglePause(false));
-  $('btnPauseExit').addEventListener('click', exitToMenu);
+  $('tDot').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); openTeacherAccess(); });
+  $('tkClose').addEventListener('click', closeTeacherAccess);
+  $('tkLogin').addEventListener('submit', async e => {
+    e.preventDefault();
+    const key = $('tkKey').value.trim(); if (!key) return;
+    if (!(await teacherKeyOk(key))) { $('tkErr').textContent = 'Clave incorrecta.'; $('tkKey').select(); return; }
+    try { sessionStorage.setItem('kart_docente_sesion', key); } catch (_) {}
+    showTeacherMenu();
+  });
+  $('tkPanel').addEventListener('click', openTeacherPanelWindow);
+  $('tkTest').addEventListener('click', () => {
+    const q = new URLSearchParams(); if (EXAM.custom && EXAM.code) q.set('ada', EXAM.code); q.set('prueba', '1');
+    if (PARAMS.get('db')) q.set('db', PARAMS.get('db'));
+    location.href = location.pathname + '?' + q.toString();
+  });
+  $('tkExit').addEventListener('click', () => { try { saveProgress(); } catch (_) {} location.reload(); });
   $('btnPauseSound').addEventListener('click', () => setMuted(!localMuted));
   $('btnPauseControls').addEventListener('click', () => { $('modal-howto').hidden = false; setTimeout(() => $('btnHowToOk').focus(), 50); });
   $('hudPause').addEventListener('click', () => togglePause());
@@ -1266,15 +1283,26 @@ function openRanking() {
   Sound.sfx('select');
 }
 
-/* Atajo oculto del docente: pausa la carrera y abre el panel en una ventana aparte (pide la clave).
-   El estudiante no ve ningún botón del panel. */
-function openTeacherFromGame() {
-  if (cardOpen) return;
+/* Acceso del docente: un punto casi invisible en la esquina (o Alt+Shift+D). Pide la clave y solo
+   entonces muestra PANEL DOCENTE, PROBAR COMO DOCENTE y SALIR AL MENÚ. El estudiante no ve nada más. */
+function openTeacherFromGame() { openTeacherAccess(); }
+function openTeacherAccess() {
+  if (cardOpen || !$('modal-tkey').hidden) return;
   if (mode === 'play' && !pauseOpen) togglePause(true);
+  $('modal-tkey').hidden = false;
+  $('tkErr').textContent = ''; $('tkKey').value = '';
+  let key = null; try { key = sessionStorage.getItem('kart_docente_sesion'); } catch (_) {}
+  $('tkLogin').hidden = false; $('tkMenu').hidden = true;
+  if (key) teacherKeyOk(key).then(ok => { if (ok) showTeacherMenu(); else setTimeout(() => $('tkKey').focus(), 50); });
+  else setTimeout(() => $('tkKey').focus(), 50);
+}
+function showTeacherMenu() { $('tkLogin').hidden = true; $('tkMenu').hidden = false; setTimeout(() => $('tkPanel').focus(), 50); }
+function closeTeacherAccess() { $('modal-tkey').hidden = true; }
+function openTeacherPanelWindow() {
   const q = new URLSearchParams();
   if (EXAM.custom && EXAM.code) q.set('ada', EXAM.code);
   if (PARAMS.get('db')) q.set('db', PARAMS.get('db'));
-  window.open('docente.html' + (q.toString() ? '?' + q : ''), 'kart-docente', 'width=1180,height=860');
+  window.open('docente.html' + (q.toString() ? '?' + q : ''), 'kart-docente', 'width=1180,height=860');   /* hereda la clave de esta pestaña */
 }
 
 /* Enlace de ADA roto o inexistente: no se deja jugar con el banco por defecto */
@@ -1297,13 +1325,6 @@ function enableTestMode() {
   rib.textContent = 'MODO PRUEBA DEL DOCENTE · no se guarda nota ni se gastan intentos';
   document.body.appendChild(rib);
   onStudentChange();
-}
-/* Salir al menú desde la pausa: el avance (portales respondidos) ya está guardado; se recarga la página */
-function exitToMenu() {
-  const b = $('btnPauseExit');
-  if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = '¿SALIR? PULSA OTRA VEZ'; return; }
-  try { saveProgress(); } catch (e) {}
-  location.reload();
 }
 
 (async function init() {
