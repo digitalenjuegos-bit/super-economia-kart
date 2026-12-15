@@ -1134,6 +1134,11 @@ function bindEvents() {
     showTeacherMenu();
   });
   $('tkPanel').addEventListener('click', openTeacherPanelWindow);
+  $('tkLive').addEventListener('click', () => {
+    const q = new URLSearchParams(); if (EXAM.custom && EXAM.code) q.set('ada', EXAM.code);
+    if (PARAMS.get('db')) q.set('db', PARAMS.get('db'));
+    window.open('ranking.html' + (q.toString() ? '?' + q : ''), 'kart-ranking');
+  });
   $('tkTest').addEventListener('click', () => {
     const q = new URLSearchParams(); if (EXAM.custom && EXAM.code) q.set('ada', EXAM.code); q.set('prueba', '1');
     if (PARAMS.get('db')) q.set('db', PARAMS.get('db'));

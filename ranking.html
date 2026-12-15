@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ranking en vivo · Super Economía Kart</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Juego de karts 3D que evalúa 20 preguntas de economía · Historia y Ciudadanía 1BGU">
+<meta name="theme-color" content="#0a2a8a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,600;0,700;0,800;0,900;1,800;1,900&family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="src/styles.css">
+</head>
+<body class="live-page">
+<main class="lv-wrap">
+  <header class="lv-head">
+    <div>
+      <div class="lv-brand">SUPER ECONOMÍA KART · <span class="lv-live"><i></i> EN VIVO</span></div>
+      <h1 class="lv-title" id="lvTitle">Ranking</h1>
+    </div>
+    <div class="lv-tools" id="lvTools" hidden>
+      <div class="select-wrap sm"><select id="lvCourse" aria-label="Curso"><option value="">Todos los cursos</option></select></div>
+      <div class="select-wrap sm"><select id="lvMode" aria-label="Orden"><option value="puntos">Por puntos de carrera</option><option value="nota">Por nota</option></select></div>
+      <button class="mk-btn mk-blue mk-xs" id="lvFull">PANTALLA COMPLETA</button>
+    </div>
+  </header>
+  <section id="lvLogin" class="lv-login" hidden>
+    <form id="lvForm" autocomplete="off">
+      <p>Clave del docente</p>
+      <input type="password" id="lvKey" aria-label="Clave" autocomplete="current-password">
+      <p class="tk-err" id="lvErr"></p>
+      <button class="mk-btn mk-blue" type="submit">VER RANKING</button>
+    </form>
+  </section>
+  <section id="lvBoard" hidden>
+    <div class="lv-stats"><span id="lvCount">0 pilotos terminaron</span><span id="lvUpdated"></span></div>
+    <ol class="lv-list" id="lvList"></ol>
+    <p class="lv-empty" id="lvEmpty" hidden>Esperando a los primeros pilotos… el ranking se actualiza solo.</p>
+  </section>
+</main>
+<script type="module" src="src/ranking.js"></script>
+</body>
+</html>

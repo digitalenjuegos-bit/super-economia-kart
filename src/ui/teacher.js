@@ -350,6 +350,12 @@ function initAiken() {
     const op = this.options[this.selectedIndex]; $('btnCopyExamLink').hidden = !(op && op.dataset.code);
     load();
   });
+  if ($('btnLiveRanking')) $('btnLiveRanking').addEventListener('click', () => {
+    const code = selectedCode(), q = new URLSearchParams();
+    if (code) q.set('ada', code);
+    const db = new URLSearchParams(location.search).get('db'); if (db) q.set('db', db);
+    window.open(gameBaseUrl() + 'ranking.html' + (q.toString() ? '?' + q : ''), 'kart-ranking');   /* hereda la clave del docente */
+  });
   if ($('btnTestGame')) $('btnTestGame').addEventListener('click', () => {
     const code = selectedCode(), q = new URLSearchParams();
     if (code) q.set('ada', code);
