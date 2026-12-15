@@ -61,7 +61,8 @@ export const deleteBank = code => Store.deleteBank(code);
 const fetchBank = code => Store.getBank(code);
 
 /* ─── Enlaces ─── */
-export function gameBaseUrl() { return location.origin + location.pathname; }
+/* Siempre la página del juego (index), aunque se llame desde docente.html */
+export function gameBaseUrl() { return location.origin + location.pathname.replace(/[^/]*\.html$/, ''); }
 export function shortLink(code) { return gameBaseUrl() + '?ada=' + encodeURIComponent(code); }
 export async function longLink(p) { return gameBaseUrl() + '#k=' + await encodePayload(p); }
 

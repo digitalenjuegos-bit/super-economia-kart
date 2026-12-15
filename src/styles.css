@@ -743,3 +743,7 @@ body.docente-page{ overflow:auto; background:linear-gradient(160deg,#0b2a8a,#061
 .pw-ico{ font-size:26px; line-height:1; grid-row:1 / span 2; text-align:center; }
 .pw-k{ position:absolute; top:50%; transform:translateY(-50%); left:7px; font:900 11px var(--mk); background:rgba(0,0,0,.4); border-radius:6px; padding:1px 6px; }
 @media (max-width:560px){ .pw-card small{ display:none; } .power-box{ width:220px; top:calc(96px + env(safe-area-inset-top)); } }
+
+/* ── Modo prueba del docente ── */
+.test-ribbon{ position:fixed; top:0; left:50%; transform:translateX(-50%); z-index:60; pointer-events:none;
+  background:#ffd400; color:#1a1a2e; font:900 12px var(--mk); letter-spacing:.03em; padding:4px 14px; border-radius:0 0 10px 10px; box-shadow:0 3px 10px rgba(0,0,0,.3); }

@@ -5,7 +5,7 @@
    conecta con el motor de karts (src/kart/game.js) mediante los hooks del SPEC.
    ══════════════════════════════════════════════════════════════════════════ */
 import { EXAM } from './exam.js';
-import { LS_KEY as BASE_LS_KEY } from './config.js';
+import { LS_KEY as BASE_LS_KEY, TEACHER_KEY_HASH } from './config.js';
 import { ROSTER } from './roster.js';
 import * as L from './ui/logic.js';
 import * as Store from './ui/store.js';
@@ -44,6 +44,20 @@ const FALLBACK_CHARS = [
 const PARAMS = new URLSearchParams(location.search);
 const SHOT = PARAMS.get('shot');
 const NO_WRITE = SHOT != null;   /* en modo captura nunca se escribe en Supabase ni en localStorage */
+/* Modo prueba del docente: ?prueba=1 y la clave del docente en esta pestaña (la pone el panel al abrir
+   «PROBAR COMO DOCENTE»). Juega como «PROFESOR, PRUEBA»: no guarda nota, no gasta intentos, no guarda avance. */
+const TEST_NAME = 'PROFESOR, PRUEBA';
+let TEST_MODE = false;
+async function checkTeacherTest() {
+  if (PARAMS.get('prueba') !== '1' || NO_WRITE) return false;
+  let key = null; try { key = sessionStorage.getItem('kart_docente_sesion'); } catch (e) {}
+  if (!key) return false;
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+  const h = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  let good = TEACHER_KEY_HASH;
+  try { good = (await Promise.race([Store.getTeacherHash(), sleep(5000).then(() => null)])) || TEACHER_KEY_HASH; } catch (e) {}
+  return h === good;
+}
 /* Solo QA en localhost: ?mockEngine=1 sustituye el motor por qa/ui/mock-kart.js */
 const MOCK_ENGINE = PARAMS.get('mockEngine') === '1' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
@@ -309,13 +323,13 @@ function selectedCourse() {
 function getLocalAll() { try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}'); } catch (e) { return {}; } }
 function getLocalRecord(fullName) { return getLocalAll()[L.normalizeName(fullName)] || null; }
 function saveLocalRecord(rec) {
-  if (NO_WRITE) return;
+  if (NO_WRITE || TEST_MODE) return;
   const all = getLocalAll();
   all[L.normalizeName(rec.full)] = rec;
   try { localStorage.setItem(LS_KEY, JSON.stringify(all)); } catch (e) {}
 }
 function forgetLocalRecord(fullName) {
-  if (NO_WRITE) return;
+  if (NO_WRITE || TEST_MODE) return;
   const all = getLocalAll(); delete all[L.normalizeName(fullName)];
   try { localStorage.setItem(LS_KEY, JSON.stringify(all)); } catch (e) {}
 }
@@ -337,6 +351,7 @@ function saveProgress() {
 
 /* ══════════ GATE DE UN SOLO INTENTO (fail-open, igual que la referencia) ══════════ */
 function checkExistingAttempt(fullName, course) {
+  if (TEST_MODE) return Promise.resolve({ blocked: false, reason: 'prueba' });
   const norm = L.normalizeName(fullName);
   const local = getLocalRecord(fullName);
   if (!Store.STORE_CONFIGURED) return Promise.resolve(local && local.completed ? { blocked: true, reason: 'local', record: local } : { blocked: false, reason: 'sin-backend' });
@@ -912,6 +927,7 @@ function togglePause(force) {
   if (open && (cardOpen || !$('screen-transition').hidden || mode !== 'play')) return;
   pauseOpen = open;
   $('modal-pause').hidden = !open;
+  { const b = $('btnPauseExit'); b.dataset.armed = ''; b.textContent = '⏏ SALIR AL MENÚ'; }
   if (open) { pauseGame(); Sound.sfx('pause'); Sound.duck(true); updateSoundLabels(); setTimeout(() => $('btnResume').focus(), 50); }
   else { $('modal-howto').hidden = true; Sound.duck(false); Sound.sfx('pause'); resumeGame(); }
 }
@@ -990,6 +1006,7 @@ function saveResult(nota) {
     statusEl.textContent = 'Sin conexión con el servidor. Tu resultado se guardó solo en este dispositivo. Avísale al docente.';
   }
   if (NO_WRITE) { statusEl.className = 'save-status warn'; statusEl.textContent = 'Modo demostración: este resultado no se guarda.'; return; }
+  if (TEST_MODE) { statusEl.className = 'save-status warn'; statusEl.textContent = 'Modo prueba del docente: esta nota no se guarda y ningún estudiante pierde su intento.'; return; }
   if (!Store.STORE_CONFIGURED) { saveLocalFallback(); return; }
   statusEl.className = 'save-status'; statusEl.textContent = 'Guardando tu resultado…';
   Store.saveResult(sbRow)
@@ -1105,6 +1122,7 @@ function bindEvents() {
   $('btnContinue').addEventListener('click', closeCard);
   $('pwChoices').addEventListener('pointerdown', e => { const b = e.target.closest('.pw-card'); if (b) { e.preventDefault(); e.stopPropagation(); choosePower(+b.dataset.i); } });
   $('btnResume').addEventListener('click', () => togglePause(false));
+  $('btnPauseExit').addEventListener('click', exitToMenu);
   $('btnPauseSound').addEventListener('click', () => setMuted(!localMuted));
   $('btnPauseControls').addEventListener('click', () => { $('modal-howto').hidden = false; setTimeout(() => $('btnHowToOk').focus(), 50); });
   $('hudPause').addEventListener('click', () => togglePause());
@@ -1267,6 +1285,27 @@ function blockStart(msg) {
   $('startHint').textContent = 'Esta ADA no está disponible';
 }
 
+function enableTestMode() {
+  TEST_MODE = true;
+  document.body.classList.add('is-test');
+  const sel = $('studentSelect');
+  const op = document.createElement('option'); op.value = TEST_NAME; op.textContent = '👩‍🏫 PROFESOR (PRUEBA)';
+  sel.options[0].after(op);
+  sel.value = TEST_NAME; $('courseSelect').disabled = true;
+  delete $('btnStart').dataset.closed;
+  const rib = document.createElement('div'); rib.className = 'test-ribbon';
+  rib.textContent = 'MODO PRUEBA DEL DOCENTE · no se guarda nota ni se gastan intentos';
+  document.body.appendChild(rib);
+  onStudentChange();
+}
+/* Salir al menú desde la pausa: el avance (portales respondidos) ya está guardado; se recarga la página */
+function exitToMenu() {
+  const b = $('btnPauseExit');
+  if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = '¿SALIR? PULSA OTRA VEZ'; return; }
+  try { saveProgress(); } catch (e) {}
+  location.reload();
+}
+
 (async function init() {
   $('appSubtitle').textContent = EXAM.subtitle || BANK.subtitle || 'Historia y Ciudadanía · 1BGU';
   $('titleFoot').innerHTML = WORLDS.length + (WORLDS.length === 1 ? ' PISTA' : ' PISTAS') + ' · ' + TOTAL_QUESTIONS + ' PORTALES <span class="eco-ico">$</span> · 1 INTENTO';
@@ -1281,6 +1320,7 @@ function blockStart(msg) {
   $('btnCloseRanking').addEventListener('click', () => { $('modal-ranking').hidden = true; });
   $('modal-ranking').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
   if (EXAM.blocked) { blockStart(EXAM.error); $('appSubtitle').textContent = 'ADA no disponible'; $('titleFoot').textContent = ''; }
+  else checkTeacherTest().then(ok => { if (ok) enableTestMode(); }).catch(e => console.warn('modo prueba:', e));
   await loadModules();
   if (SHOT != null) { try { await runShot(); } finally { window.__UI_READY = true; } return; }
   await startAttract();

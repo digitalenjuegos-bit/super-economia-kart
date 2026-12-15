@@ -4,7 +4,7 @@ import { EXAM_ID, TEACHER_KEY_HASH } from '../config.js';
 import * as Store from './store.js';
 import { escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions } from './logic.js';
 import { QUESTION_BANK } from '../bank.js';
-import { EXAM, RESULT_PREFIX, LEVELS, listBanks, uploadBank, deleteBank, shortLink, longLink } from '../exam.js';
+import { EXAM, RESULT_PREFIX, LEVELS, listBanks, uploadBank, deleteBank, shortLink, longLink, gameBaseUrl } from '../exam.js';
 
 const $ = id => document.getElementById(id);
 let authenticated = false;
@@ -349,6 +349,13 @@ function initAiken() {
     examId = this.value; $('teacherFilter').value = '';
     const op = this.options[this.selectedIndex]; $('btnCopyExamLink').hidden = !(op && op.dataset.code);
     load();
+  });
+  if ($('btnTestGame')) $('btnTestGame').addEventListener('click', () => {
+    const code = selectedCode(), q = new URLSearchParams();
+    if (code) q.set('ada', code);
+    q.set('prueba', '1');
+    const db = new URLSearchParams(location.search).get('db'); if (db) q.set('db', db);
+    window.open(gameBaseUrl() + '?' + q.toString(), '_blank');   /* la nueva pestaña hereda la sesión del docente */
   });
   $('btnCopyExamLink').addEventListener('click', function () {
     const op = $('teacherExam').options[$('teacherExam').selectedIndex];
