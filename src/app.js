@@ -221,7 +221,7 @@ function resetHudForRace() {
   lastPos = null; finalLapShown = false; lastItem = undefined; lastRolling = false; clearInterval(rollTimer);
   $('itemCanvas').parentElement.classList.remove('rolling');
   mmPath = null;
-  Object.assign(S.hud, { lap: 1, laps: 3, position: 8, item: null, itemRolling: false, speedKmh: 0, raceTimeMs: 0, finalLap: false });
+  Object.assign(S.hud, { lap: 1, laps: LAPS, position: 8, item: null, itemRolling: false, speedKmh: 0, raceTimeMs: 0, finalLap: false });
 }
 
 /* Minimapa */
@@ -382,6 +382,8 @@ function openRulesModal(fullName, course) {
   S.pendingName = fullName; S.pendingCourse = course;
   $('rulesCount').textContent = TOTAL_QUESTIONS;
   $('rulesWorlds').textContent = WORLDS.length; $('rulesWorldsNum').textContent = WORLDS.length;
+  $('rulesLaps').textContent = LAPS + (LAPS === 1 ? ' vuelta' : ' vueltas');
+  $('rulesWorldsWord').textContent = WORLDS.length === 1 ? 'pista' : 'pistas';
   { const per = WORLDS.map(w => L.drawCount(w)), mx = Math.max.apply(null, per), mn = Math.min.apply(null, per);
     $('rulesPerTrack').textContent = mn === mx ? String(mx) : mn + ' o ' + mx;
     $('rulesPts').textContent = (Math.round(L.pointsPerQuestion(TOTAL_QUESTIONS) * 100) / 100).toString().replace('.', ',');
@@ -613,7 +615,7 @@ async function startRace(i) {
   let ok = false;
   if (ensureGame()) {
     call('setAttractMode', false);
-    ok = await loadRaceSafe(i, { answeredSlots: S.answered.filter(a => a.wi === i).map(a => a.slot), gateCount: L.drawCount(WORLDS[i]), characterId: S.characterId, coins: S.carry.coins || 0 });
+    ok = await loadRaceSafe(i, { answeredSlots: S.answered.filter(a => a.wi === i).map(a => a.slot), gateCount: L.drawCount(WORLDS[i]), laps: LAPS, characterId: S.characterId, coins: S.carry.coins || 0 });
     if (ok) pauseGame();
   }
   const wait = 2600 - (performance.now() - t0);
@@ -1022,6 +1024,8 @@ let titleMusicOn = false;
 function overlayOpen() { return ['modal-rules', 'modal-howto', 'modal-teacher', 'modal-pause', 'screen-transition'].some(id => !$(id).hidden); }
 document.addEventListener('keydown', e => {
   const k = e.key;
+  /* Atajo del docente en cualquier momento: Alt + Shift + D (pausa la carrera) */
+  if (e.altKey && e.shiftKey && (e.code === 'KeyD' || k === 'd' || k === 'D')) { e.preventDefault(); e.stopImmediatePropagation(); openTeacherFromGame(); return; }
   if (cardOpen) { e.stopImmediatePropagation(); cardKey(e); return; }
   if (isTeacherOpen()) { e.stopImmediatePropagation(); if (k === 'Escape') closeTeacher(); return; }
   if (!$('modal-howto').hidden) { e.stopImmediatePropagation(); if (k === 'Escape') $('modal-howto').hidden = true; return; }
@@ -1070,6 +1074,7 @@ function bindEvents() {
   $('btnGo').addEventListener('click', closeCard);
   $('btnContinue').addEventListener('click', closeCard);
   $('btnResume').addEventListener('click', () => togglePause(false));
+  $('btnPauseTeacher').addEventListener('click', openTeacherFromGame);
   $('btnPauseSound').addEventListener('click', () => setMuted(!localMuted));
   $('btnPauseControls').addEventListener('click', () => { $('modal-howto').hidden = false; setTimeout(() => $('btnHowToOk').focus(), 50); });
   $('hudPause').addEventListener('click', () => togglePause());
@@ -1183,11 +1188,12 @@ async function loadModules() {
 }
 
 /* ══════════ AJUSTES DE LA EVALUACIÓN Y RANKING ══════════ */
-S.settings = Object.assign({}, Store.DEFAULT_SETTINGS); S.rows = null; S.myRow = null;
+S.settings = Object.assign({}, Store.DEFAULT_SETTINGS, EXAM.settings || {}); S.rows = null; S.myRow = null;
+const LAPS = Math.max(1, Math.min(5, S.settings.laps | 0 || 3));
+/* Los ajustes ya llegaron con EXAM (exam.js los lee antes de arrancar) */
 function loadSettings() {
-  if (!Store.STORE_CONFIGURED || NO_WRITE) return Promise.resolve();
-  return Store.getSettings(EXAM_ID).then(st => {
-    S.settings = st;
+  if (NO_WRITE) return Promise.resolve();
+  return Promise.resolve(S.settings).then(st => {
     if (st.open === false && !EXAM.blocked) {
       showNameError('Esta evaluación está <b>cerrada</b> por el docente. Ya no recibe nuevos intentos.');
       $('btnStart').dataset.closed = '1'; $('btnStart').disabled = true;
@@ -1220,6 +1226,13 @@ function openRanking() {
   Store.listResults(EXAM_ID).then(rows => { S.rows = rows; renderRanking(rows); })
     .catch(() => { $('rankBody').innerHTML = '<p class="rk-empty">No se pudo cargar el ranking (sin conexión con el servidor).</p>'; });
   Sound.sfx('select');
+}
+
+/* Panel docente desde la carrera: pausa primero y, al cerrar, vuelve al menú de pausa */
+function openTeacherFromGame() {
+  if (cardOpen) return;
+  if (mode === 'play' && !pauseOpen) togglePause(true);
+  openTeacher();
 }
 
 /* Enlace de ADA roto o inexistente: no se deja jugar con el banco por defecto */

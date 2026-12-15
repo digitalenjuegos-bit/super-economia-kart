@@ -2,7 +2,8 @@
    y creación de ADAs desde un banco Aiken. */
 import { EXAM_ID, TEACHER_KEY } from '../config.js';
 import * as Store from './store.js';
-import { escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify } from './logic.js';
+import { escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions } from './logic.js';
+import { QUESTION_BANK } from '../bank.js';
 import { EXAM, RESULT_PREFIX, LEVELS, listBanks, uploadBank, deleteBank, shortLink, longLink } from '../exam.js';
 
 const $ = id => document.getElementById(id);
@@ -199,7 +200,7 @@ function renderExamOptions() {
   $('btnCopyExamLink').hidden = !(op && op.dataset.code);
 }
 function refreshBanks() {
-  return listBanks().then(b => { banks = b; renderExamOptions(); }).catch(() => {});
+  return listBanks().then(b => { banks = b; renderExamOptions(); loadSettingsUI(); }).catch(() => {});
 }
 function copyText(text, btn) {
   const done = () => { const t = btn.textContent; btn.textContent = '¡COPIADO!'; setTimeout(() => { btn.textContent = t; }, 1500); };
@@ -251,12 +252,13 @@ function checkAiken() {
       (errors.length > 30 ? '<li>… y ' + (errors.length - 30) + ' más.</li>' : '') + '</ul>');
   }
   if (questions.length) {
-    const worlds = splitIntoWorlds(questions);
+    const target = (code === selectedCode() && Number($('setQuestions').value)) || null;   /* ajuste ya guardado de esta ADA */
+    const worlds = splitIntoWorlds(questions, target);
     const played = worlds.reduce((s, w) => s + w.draw, 0);
     const fixed = questions.filter(q => q.noShuffle).length;
     out.push('<p class="t-good"><b>' + questions.length + ' pregunta(s) válidas.</b> ' + worlds.length + ' pista(s): ' +
       worlds.map(w => 'P' + w.id + ' = preguntas ' + w.from + '–' + w.to + (w.draw < w.questions.length ? ' (' + w.draw + ' al azar)' : '')).join(' · ') +
-      '. Cada estudiante responde <b>' + played + '</b>; la nota es sobre 10.' +
+      '. Cada estudiante responde <b>' + played + '</b>' + (target ? ' (según el ajuste «Preguntas por estudiante»)' : '') + '; la nota es sobre 10.' +
       (fixed ? ' ' + fixed + ' pregunta(s) con «todas/ninguna de las anteriores» mantienen el orden de sus opciones.' : '') + '</p>');
     if (banks.some(b => b.code === code)) out.push('<p class="t-warn">Ya existe una ADA con el código <b>' + escapeHtml(code) + '</b>. Si publicas, se reemplazan sus preguntas; las notas ya guardadas se conservan.</p>');
   }
@@ -330,13 +332,20 @@ function loadSettingsUI() {
   $('btnDeleteExam').hidden = !selectedCode();
   $('setSaved').textContent = '';
   if (sampleMode) return;
+  const code = selectedCode(), bank = banks.find(b => b.code === code);
+  $('setQWrap').hidden = !code;
+  $('setQuestions').max = String(Math.min(20, (bank && bank.total) || 20));
+  $('setQuestions').placeholder = 'todas (' + Math.min(20, (bank && bank.total) || 20) + ')';
+  $('btnEditBank').textContent = code ? 'EDITAR PREGUNTAS' : 'COPIAR COMO NUEVA ADA';
   Store.getSettings(examId).then(st => {
     $('setRanking').value = st.ranking || 'puntos';
     $('setOpen').value = st.open === false ? '0' : '1';
+    $('setLaps').value = String(st.laps || 3);
+    $('setQuestions').value = st.questions ? String(st.questions) : '';
   }).catch(() => { $('setSaved').textContent = 'No se pudieron leer los ajustes.'; });
 }
 function saveSettingsUI() {
-  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1' };
+  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', laps: Number($('setLaps').value), questions: Number($('setQuestions').value) || null };
   if (sampleMode) { $('setSaved').textContent = '✔ Guardado'; return; }
   $('setSaved').textContent = 'Guardando…';
   Store.saveSettings(examId, st).then(() => { $('setSaved').textContent = '✔ Guardado'; })
@@ -357,5 +366,36 @@ function deleteExam() {
 function initSettings() {
   $('setRanking').addEventListener('change', saveSettingsUI);
   $('setOpen').addEventListener('change', saveSettingsUI);
+  $('setLaps').addEventListener('change', saveSettingsUI);
+  $('setQuestions').addEventListener('change', saveSettingsUI);
+  $('btnEditBank').addEventListener('click', editBank);
   $('btnDeleteExam').addEventListener('click', deleteExam);
+}
+
+/* Editar las preguntas de una ADA publicada (o copiar el banco original como ADA nueva):
+   se cargan en la pestaña NUEVA ADA como texto Aiken; al publicar con el mismo código se reemplazan. */
+async function editBank() {
+  const code = selectedCode();
+  let title, level, questions, keepCode;
+  if (code) {
+    $('setSaved').textContent = 'Cargando preguntas…';
+    let b = null;
+    try { b = await Store.getBank(code); } catch (e) {}
+    if (!b) { $('setSaved').textContent = 'No se pudieron leer las preguntas de esta ADA.'; return; }
+    title = b.title; level = b.level; questions = b.questions; keepCode = code;
+  } else {
+    title = 'Banco original 1BGU (copia)'; level = '1BGU'; keepCode = '';
+    questions = QUESTION_BANK.worlds.flatMap(w => w.questions);
+  }
+  $('setSaved').textContent = '';
+  setTab('aiken');
+  $('aikTitle').value = title || '';
+  $('aikLevel').value = LEVELS.includes(level) ? level : '1BGU';
+  $('aikCode').value = keepCode || slugify($('aikLevel').value + ' ' + title);
+  $('aikCode').dataset.touched = keepCode ? '1' : '0';
+  $('aikText').value = toAiken(questions);
+  checkAiken();
+  $('aikReport').insertAdjacentHTML('afterbegin', code
+    ? '<p class="t-warn">Estás editando <b>' + escapeHtml(title) + '</b>. Cambia, agrega o borra preguntas y pulsa PUBLICAR: se reemplaza el banco con el mismo enlace y las notas ya guardadas se conservan. Quien tenga una carrera a medias la empezará de nuevo.</p>'
+    : '<p class="t-warn">Copia del banco original. Cambia el nombre y el curso, edita lo que quieras y publícalo como una ADA nueva.</p>');
 }

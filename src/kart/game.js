@@ -96,7 +96,7 @@ export class KartGame {
     this.worldIndex = Math.max(0, Math.min(TRACKS.length - 1, worldIndex | 0));
     const def = this.def = TRACKS[this.worldIndex];
     this.theme = def.theme || ['overworld', 'forest', 'underground', 'castle'][this.worldIndex];
-    this.laps = def.laps || 3;
+    this.laps = Math.max(1, Math.min(5, (opts.laps | 0) || def.laps || 3));
     this.answered = new Set((opts.answeredSlots || []).filter((s) => s >= 0 && s < 5));
     let tex = {};
     try { tex = getKartTextures(this.theme, this.renderer) || {}; } catch (e) { console.warn('[kart] getKartTextures', e); }
@@ -143,7 +143,11 @@ export class KartGame {
     this.items = new Items(this, def, Models);
     // gateCount: cuántos portales usa esta pista (bancos con menos de 5 preguntas por pista)
     const gc = opts.gateCount != null ? Math.max(1, Math.min(5, opts.gateCount | 0)) : null;
-    const gDef = gc != null && def.questionGates ? Object.assign({}, def, { questionGates: def.questionGates.slice(0, gc) }) : def;
+    // con menos vueltas, los portales de vueltas posteriores se adelantan a la última vuelta
+    let qg = def.questionGates || [];
+    if (gc != null) qg = qg.slice(0, gc);
+    qg = qg.map((g) => (g.lap > this.laps ? Object.assign({}, g, { lap: this.laps }) : g));
+    const gDef = Object.assign({}, def, { questionGates: qg });
     this.gates = new Gates(this, gDef, Models, this.answered);
     this.gates.arm(1);
     // estado

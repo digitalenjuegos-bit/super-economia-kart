@@ -245,25 +245,39 @@ export function parseAiken(text) {
   return { questions: questions.filter(q => q.q), errors };
 }
 
-/* Reparte el banco, en orden, en hasta 4 pistas. Cada pista juega hasta 5 preguntas;
-   si el banco es mayor, cada estudiante recibe 5 al azar de cada bloque (máx. 20). */
-export const GATES_PER_TRACK = 5, MAX_TRACKS = 4;
-export function splitIntoWorlds(questions) {
+/* Reparte el banco, en orden, en hasta 4 pistas (máx. 5 portales por pista).
+   `target` = preguntas que juega cada estudiante (por defecto, todas hasta 20).
+   Si el banco es mayor que `target`, cada pista sortea sus preguntas de su bloque. */
+export const GATES_PER_TRACK = 5, MAX_TRACKS = 4, MAX_PLAYED = GATES_PER_TRACK * MAX_TRACKS;
+export function clampTarget(target, n) {
+  const max = Math.min(MAX_PLAYED, n);
+  const t = Math.round(Number(target));
+  return t >= 1 ? Math.min(t, max) : max;
+}
+export function splitIntoWorlds(questions, target) {
   const N = questions.length;
   if (!N) return [];
-  const W = Math.min(MAX_TRACKS, Math.ceil(N / GATES_PER_TRACK));
+  const T = clampTarget(target, N);
+  const W = Math.min(MAX_TRACKS, Math.ceil(T / GATES_PER_TRACK));
   const worlds = []; let start = 0;
   for (let w = 0; w < W; w++) {
     const size = Math.floor(N / W) + (w < N % W ? 1 : 0);
+    const draw = Math.floor(T / W) + (w < T % W ? 1 : 0);
     const qs = questions.slice(start, start + size);
-    worlds.push({ id: w + 1, code: 'Pista ' + (w + 1), name: '', subtopic: '', questions: qs, draw: Math.min(GATES_PER_TRACK, size), from: start + 1, to: start + size });
+    worlds.push({ id: w + 1, code: 'Pista ' + (w + 1), name: '', subtopic: '', questions: qs, draw: Math.min(GATES_PER_TRACK, draw, size), from: start + 1, to: start + size });
     start += size;
   }
   return worlds;
 }
-export function playedCount(n) {
-  if (n <= 0) return 0;
-  return splitIntoWorlds(Array.from({ length: n }, () => ({}))).reduce((s, w) => s + w.draw, 0);
+
+/* Banco → texto Aiken (para editar un banco ya publicado) */
+export function toAiken(questions) {
+  const one = t => String(t == null ? '' : t).replace(/\s*\n+\s*/g, ' ').trim();
+  return (questions || []).map(q => {
+    const ans = 'ABCD'.charAt(correctIndexOf(q));
+    return [one(q.q)].concat((q.options || []).map((o, i) => 'ABCD'.charAt(i) + '. ' + one(o)), 'ANSWER: ' + ans)
+      .concat(q.explanation ? ['EXPLICACION: ' + one(q.explanation)] : []).join('\n');
+  }).join('\n\n') + '\n';
 }
 
 /* Identificadores de ADA */

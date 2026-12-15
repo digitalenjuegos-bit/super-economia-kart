@@ -15,7 +15,8 @@ import { slugify } from './logic.js';
 
 export const STORE_KIND = BACKEND === 'supabase' ? 'supabase' : 'firebase';
 export const STORE_CONFIGURED = STORE_KIND === 'supabase' ? SUPABASE_CONFIGURED : /^https?:\/\/.+/.test(FIREBASE_DB_URL || '');
-export const DEFAULT_SETTINGS = Object.freeze({ ranking: 'puntos', open: true });   /* ranking: 'off' | 'puntos' | 'nota' */
+/* ranking: 'off' | 'puntos' | 'nota' · laps: vueltas por pista (1–5) · questions: preguntas por estudiante (null = todas, máx. 20) */
+export const DEFAULT_SETTINGS = Object.freeze({ ranking: 'puntos', open: true, laps: 3, questions: null });
 
 /* Claves seguras para Firebase (sin . # $ [ ] /) */
 export function fbKey(s) { return slugify(s) || 'x'; }
@@ -113,7 +114,9 @@ export async function getSettings(examId) {
   return Object.assign({}, DEFAULT_SETTINGS, s || {});
 }
 export async function saveSettings(examId, settings) {
-  const s = { ranking: settings.ranking, open: settings.open !== false };
+  const laps = Math.max(1, Math.min(5, Math.round(Number(settings.laps)) || 3));
+  const q = Math.round(Number(settings.questions));
+  const s = { ranking: settings.ranking || 'puntos', open: settings.open !== false, laps, questions: q >= 1 ? Math.min(20, q) : null };
   if (STORE_KIND === 'firebase') return fb('ajustes/' + fbKey(examId), 'PUT', s);
   const row = { student_name: 'AJUSTES', student_lastname: examId, course: '', exam_id: SB_SET, score: 0, total: 0, grade: 0, timestamp: new Date().toISOString(), attempt: 1, answers: s };
   const r = await supabaseSend('quiz_results?on_conflict=exam_id,student_name,student_lastname', 'POST', row, 'resolution=merge-duplicates,return=minimal');
