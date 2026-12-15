@@ -1,0 +1,1255 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Super Economía Kart — Orquestador de UI, evaluación y Supabase.
+   La lógica de evaluación (banco, barajado, nota, un intento, reanudación,
+   guardado y panel docente) es la misma de la versión de referencia; aquí se
+   conecta con el motor de karts (src/kart/game.js) mediante los hooks del SPEC.
+   ══════════════════════════════════════════════════════════════════════════ */
+import { EXAM } from './exam.js';
+import { LS_KEY as BASE_LS_KEY } from './config.js';
+import { ROSTER } from './roster.js';
+import * as L from './ui/logic.js';
+import * as Store from './ui/store.js';
+import { initTeacher, openTeacher, closeTeacher, isTeacherOpen } from './ui/teacher.js';
+
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ─── Banco ─── */
+/* EXAM decide el banco: el original de 1BGU o una ADA en Aiken (?ada=código o #k=...) */
+const EXAM_ID = EXAM.examId, LS_KEY = EXAM.lsKey;
+const BANK = L.normalizeBank(EXAM.bank);
+const WORLDS = BANK.worlds;
+const TOTAL_QUESTIONS = L.totalQuestions(WORLDS);
+const GP_POINTS = [15, 12, 10, 9, 8, 7, 6, 5];
+const LETTERS = L.LETTERS;
+
+/* Datos de reserva (si tracks.js / models.js aún no existen) */
+const FALLBACK_TRACKS = [
+  { name: 'Circuito Aldea de los Pícaros', code: 'P-1', music: 'raceOverworld', laps: 3, intro: 'Los deseos son infinitos y los recursos, escasos: cada curva que eliges es otra que dejas.' },
+  { name: 'Bosque de las Decisiones', code: 'P-2', music: 'raceForest', laps: 3, intro: '¿Qué, cómo y para quién producir? El bosque te obliga a decidir a toda velocidad.' },
+  { name: 'Caverna de las Tres Leyes', code: 'P-3', music: 'raceCave', laps: 3, intro: 'Libre mercado, planificación o economía mixta: tres caminos de cristal bajo tierra.' },
+  { name: 'Castillo de la CPP', code: 'P-4', music: 'raceCastle', laps: 3, intro: 'La frontera de posibilidades marca el límite. El Rey Inflación te espera entre la lava.' }
+];
+const FALLBACK_CHARS = [
+  { id: 'heroe', name: 'Héroe Económico', weight: 'medio', stats: { speed: 3, accel: 3, handling: 3 }, colors: { a: '#12a899', b: '#ff7a1a' } },
+  { id: 'gaston', name: 'Gastón Gasto', weight: 'ligero', stats: { speed: 2, accel: 5, handling: 4 }, colors: { a: '#8a4f24', b: '#5a3aa8' } },
+  { id: 'koopa', name: 'Cata Crédito', weight: 'medio', stats: { speed: 3, accel: 3, handling: 4 }, colors: { a: '#2357d8', b: '#ffc61a' } },
+  { id: 'rey', name: 'Rey Inflación', weight: 'pesado', stats: { speed: 5, accel: 1, handling: 2 }, colors: { a: '#e0302a', b: '#6a2cb0' } },
+  { id: 'tasa', name: 'Toni Tasa', weight: 'ligero', stats: { speed: 2, accel: 4, handling: 5 }, colors: { a: '#dfe4ec', b: '#2a6fe8' } },
+  { id: 'dina', name: 'Dina Dividendo', weight: 'medio', stats: { speed: 4, accel: 3, handling: 2 }, colors: { a: '#ff9ec4', b: '#1fb8a8' } },
+  { id: 'princesa', name: 'Ofelia Oferta', weight: 'ligero', stats: { speed: 3, accel: 4, handling: 3 }, colors: { a: '#8a3fd8', b: '#22c8a0' } },
+  { id: 'boo', name: 'Burbuja Bursátil', weight: 'ligero', stats: { speed: 2, accel: 5, handling: 3 }, colors: { a: '#bfeeff', b: '#2fc45a' } }
+];
+
+/* ─── Modo captura (QA) ─── */
+const PARAMS = new URLSearchParams(location.search);
+const SHOT = PARAMS.get('shot');
+const NO_WRITE = SHOT != null;   /* en modo captura nunca se escribe en Supabase ni en localStorage */
+/* Solo QA en localhost: ?mockEngine=1 sustituye el motor por qa/ui/mock-kart.js */
+const MOCK_ENGINE = PARAMS.get('mockEngine') === '1' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+
+/* ─── Módulos opcionales con fallback ─── */
+const mods = { KartGame: null, Sound: null, models: null, TRACKS: null, THREE: null };
+let localMuted = false;
+try { localMuted = localStorage.getItem(BASE_LS_KEY + '_muted') === '1'; } catch (e) {}
+const Sound = {};
+['init', 'playMusic', 'setMusicSpeed', 'stopMusic', 'sfx', 'setMuted', 'duck'].forEach(fn => {
+  Sound[fn] = (...a) => { try { return mods.Sound && mods.Sound[fn] ? mods.Sound[fn](...a) : undefined; } catch (e) { console.warn('Sound.' + fn, e); } };
+});
+let audioReady = false;
+function initAudio() {
+  if (audioReady || !mods.Sound) return;
+  audioReady = true;
+  Sound.init();
+  Sound.setMuted(localMuted);
+}
+const tracks = () => (mods.TRACKS && mods.TRACKS.length ? mods.TRACKS : FALLBACK_TRACKS);
+function track(i) { return Object.assign({}, FALLBACK_TRACKS[i] || {}, tracks()[i] || {}); }
+const chars = () => (mods.models && Array.isArray(mods.models.CHARACTERS) && mods.models.CHARACTERS.length ? mods.models.CHARACTERS : FALLBACK_CHARS);
+function charById(id) { return chars().find(c => c.id === id) || chars()[0]; }
+function charColors(c) {
+  const fb = FALLBACK_CHARS.find(f => f.id === c.id) || FALLBACK_CHARS[0];
+  const vals = c.colors && typeof c.colors === 'object' ? Object.values(c.colors).filter(v => typeof v === 'string' && /^#|rgb|hsl/.test(v)) : [];
+  return [vals[0] || fb.colors.a, vals[1] || fb.colors.b];
+}
+
+/* ══════════ ESTADO ══════════ */
+const S = {
+  full: '', name: '', lastname: '', course: '', heroName: 'PILOTO', characterId: 'heroe',
+  plan: null, slotMap: L.emptySlotMap(WORLDS.length), answered: [],
+  worldIndex: 0, clearedWorlds: [], gp: [], completed: false, finished: false, starting: false,
+  carry: { coins: 0 },
+  hud: { lap: 1, laps: 3, position: 8, coins: 0, item: null, itemRolling: false, speedKmh: 0, answered: 0, totalQ: 5, raceTimeMs: 0, finalLap: false },
+  coinsSpent: 0, pendingName: '', pendingCourse: ''
+};
+let mode = 'title';   /* 'title' | 'select' | 'play' | 'shot' | 'results' | 'final' */
+let game = null;
+let pauseOpen = false, lastPauseToggle = 0;
+let cardOpen = false;
+
+/* ══════════ UTILIDADES ══════════ */
+let toastTimer = 0;
+function showToast(msg, ms) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms || 3000);
+}
+/* Red de seguridad: si el timeline no avanza (pestaña sin frames, headless, equipo lento), termina las animaciones */
+function finishAnims(root, delay) {
+  setTimeout(() => { try { (root.getAnimations ? root.getAnimations({ subtree: true }) : []).forEach(a => { try { if (a.effect && a.effect.getTiming().iterations !== Infinity) a.finish(); } catch (_) {} }); } catch (_) {} }, delay || 700);
+}
+function fmtTime(ms) {
+  ms = Math.max(0, Math.floor(ms || 0));
+  const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60, r = ms % 1000;
+  return m + ':' + String(s).padStart(2, '0') + '.' + String(r).padStart(3, '0');
+}
+function setBodyMode(m) {
+  document.body.classList.toggle('is-title', m === 'title');
+  document.body.classList.toggle('is-select', m === 'select');
+  document.body.classList.toggle('is-playing', m === 'play' || m === 'shot');
+}
+function showScreen(id) {
+  ['screen-title', 'screen-select', 'screen-results', 'screen-final'].forEach(s => $(s).classList.toggle('active', s === id));
+  if (id) finishAnims($(id), 1600);
+}
+function emblemHTML(c, big) {
+  const [a, b] = charColors(c);
+  const ini = (c.name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  return '<span class="emblem' + (big ? ' big' : '') + '" style="--a:' + a + ';--b:' + b + '">' + L.escapeHtml(ini) + '</span>';
+}
+
+/* ══════════ ICONOS DE ÍTEM (canvas) ══════════ */
+const ITEM_TYPES = ['mushroom', 'shellGreen', 'shellRed', 'banana', 'star', 'coin'];
+function drawItem(ctx, type, size) {
+  const s = size, c = s / 2;
+  ctx.clearRect(0, 0, s, s);
+  if (!type) return;
+  ctx.save();
+  ctx.lineWidth = s * 0.04; ctx.strokeStyle = '#0b1236'; ctx.lineJoin = 'round';
+  const circle = (x, y, r, fill) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); ctx.stroke(); };
+  if (type === 'mushroom') {          /* Turbo: botella de nitro */
+    ctx.beginPath(); ctx.roundRect(c - s * .17, c - s * .2, s * .34, s * .5, s * .08); ctx.fillStyle = '#2a6fe8'; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(c - s * .07, c - s * .34, s * .14, s * .14, s * .03); ctx.fillStyle = '#ff7a1a'; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(c + s * .03, c - s * .12); ctx.lineTo(c - s * .08, c + s * .06); ctx.lineTo(c, c + s * .06); ctx.lineTo(c - s * .04, c + s * .22);
+    ctx.lineTo(c + s * .08, c + s * .02); ctx.lineTo(c, c + s * .02); ctx.closePath(); ctx.fillStyle = '#ffd400'; ctx.fill(); ctx.lineWidth = s * .02; ctx.stroke();
+  } else if (type === 'shellGreen' || type === 'shellRed') {   /* Engranaje (rojo = rastreador) */
+    const col = type === 'shellGreen' ? '#2fb24a' : '#e52521';
+    ctx.beginPath();
+    for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2, r = (i % 4 < 2) ? s * .36 : s * .28; ctx.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r); }
+    ctx.closePath(); ctx.fillStyle = col; ctx.fill(); ctx.stroke();
+    circle(c, c, s * .13, '#fff');
+    ctx.fillStyle = '#0b1236'; ctx.beginPath(); ctx.arc(c, c + s * .02, s * .055, 0, Math.PI * 2); ctx.fill();
+  } else if (type === 'banana') {      /* Derrame de aceite */
+    ctx.beginPath(); ctx.ellipse(c, c + s * .18, s * .36, s * .13, 0, 0, Math.PI * 2); ctx.fillStyle = '#16161c'; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(c - s * .16, c - s * .3, s * .32, s * .42, s * .05); ctx.fillStyle = '#ffc61a'; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#0b1236'; ctx.fillRect(c - s * .16, c - s * .16, s * .32, s * .04); ctx.fillRect(c - s * .16, c - s * .01, s * .32, s * .04);
+  } else if (type === 'star') {        /* Escudo dorado */
+    ctx.beginPath(); ctx.moveTo(c, c - s * .36); ctx.bezierCurveTo(c + s * .14, c - s * .28, c + s * .24, c - s * .28, c + s * .32, c - s * .29);
+    ctx.bezierCurveTo(c + s * .32, c, c + s * .22, c + s * .22, c, c + s * .36); ctx.bezierCurveTo(c - s * .22, c + s * .22, c - s * .32, c, c - s * .32, c - s * .29);
+    ctx.bezierCurveTo(c - s * .24, c - s * .28, c - s * .14, c - s * .28, c, c - s * .36); ctx.closePath(); ctx.fillStyle = '#ffd400'; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#9a5a00'; ctx.font = '900 ' + Math.round(s * .36) + 'px Nunito, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('$', c, c + s * .02);
+  } else {
+    circle(c, c, s * .3, '#ffcc22');
+    ctx.fillStyle = '#9a5a00'; ctx.font = '900 ' + Math.round(s * .36) + 'px Nunito, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('$', c, c + s * .02);
+  }
+  ctx.restore();
+}
+let rollTimer = 0, rollIdx = 0, lastItem = undefined, lastRolling = false;
+function drawEmptyItem(ctx, s) {
+  ctx.clearRect(0, 0, s, s);
+  ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.font = '900 ' + Math.round(s * .55) + 'px Nunito, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', s / 2, s / 2 + s * .03);
+}
+function renderItem(item, rolling) {
+  const cv = $('itemCanvas'), ctx = cv.getContext('2d'), ring = cv.parentElement;
+  ring.classList.toggle('has-item', !!item && !rolling);
+  if (rolling && !lastRolling) {
+    ring.classList.add('rolling');
+    clearInterval(rollTimer);
+    rollTimer = setInterval(() => { drawItem(ctx, ITEM_TYPES[rollIdx++ % ITEM_TYPES.length], cv.width); }, 75);
+  }
+  if (!rolling) {
+    if (lastRolling) { clearInterval(rollTimer); ring.classList.remove('rolling'); ring.classList.remove('got'); void ring.offsetWidth; ring.classList.add('got'); }
+    if (item !== lastItem || lastRolling) { if (item) drawItem(ctx, item, cv.width); else drawEmptyItem(ctx, cv.width); }
+  }
+  lastItem = item; lastRolling = rolling;
+}
+
+/* ══════════ HUD ══════════ */
+function currentCoins() {
+  const engineHandles = !!(game && typeof game.addCoins === 'function');
+  return Math.max(0, (S.hud.coins || 0) - (engineHandles ? 0 : S.coinsSpent));
+}
+function answeredInWorld(wi) { return S.answered.filter(a => a.wi === wi).length; }
+let lastPos = null, finalLapShown = false;
+function renderHud() {
+  const h = S.hud;
+  const pos = Math.max(1, Math.min(8, h.position || 1));
+  const pe = $('hudPos');
+  if (pos !== lastPos) {
+    $('hudPosNum').textContent = pos; pe.dataset.pos = pos;
+    if (lastPos != null) { pe.classList.remove('pop'); void pe.offsetWidth; pe.classList.add('pop'); }
+    lastPos = pos;
+  }
+  $('hudLap').textContent = Math.min(h.lap || 1, h.laps || 3);
+  $('hudLaps').textContent = h.laps || 3;
+  $('hudCoins').textContent = currentCoins();
+  $('qCoins').textContent = currentCoins();
+  $('hudTime').textContent = fmtTime(h.raceTimeMs);
+  const kmh = Math.round(h.speedKmh || 0);
+  $('hudSpeed').textContent = kmh;
+  const p = Math.min(1, kmh / 150);
+  const arc = $('speedoArc'); arc.style.setProperty('--p', p.toFixed(3)); arc.style.setProperty('--c', p > .85 ? '#ff7a2a' : (p > .6 ? '#ffd400' : '#6fc3ff'));
+  const totalQ = L.drawCount(WORLDS[S.worldIndex]) || 5;
+  const ans = mode === 'play' ? answeredInWorld(S.worldIndex) : (h.answered || 0);
+  const g = $('hudGates'), box = $('hudGatesBox');
+  const txt = ans + '/' + totalQ;
+  if (g.textContent !== txt) { g.textContent = txt; box.classList.remove('bump'); void box.offsetWidth; box.classList.add('bump'); }
+  box.classList.toggle('done', ans >= totalQ);
+  renderItem(h.item || null, !!h.itemRolling);
+  if (h.finalLap && !finalLapShown) {
+    finalLapShown = true;
+    const b = $('finalLapBanner'); b.hidden = false;
+    const sp = b.querySelector('span'); sp.style.animation = 'none'; void sp.offsetWidth; sp.style.animation = '';
+    setTimeout(() => { b.hidden = true; }, 2700);
+  }
+  updateHintBtn();
+}
+function showHud(on) { $('hud').hidden = !on; }
+function resetHudForRace() {
+  lastPos = null; finalLapShown = false; lastItem = undefined; lastRolling = false; clearInterval(rollTimer);
+  $('itemCanvas').parentElement.classList.remove('rolling');
+  mmPath = null;
+  Object.assign(S.hud, { lap: 1, laps: 3, position: 8, item: null, itemRolling: false, speedKmh: 0, raceTimeMs: 0, finalLap: false });
+}
+
+/* Minimapa */
+let mmPath = null;
+function drawMinimap(data) {
+  const cv = $('minimap'), ctx = cv.getContext('2d'), W = cv.width, P = 18;
+  if (data && data.path && data.path.length) mmPath = data.path;
+  ctx.clearRect(0, 0, W, W);
+  if (!mmPath) return;
+  const map = ([x, z]) => [P + x * (W - 2 * P), P + z * (W - 2 * P)];
+  const path = () => { ctx.beginPath(); mmPath.forEach((pt, i) => { const [x, y] = map(pt); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); };
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  path(); ctx.strokeStyle = 'rgba(7,18,54,.85)'; ctx.lineWidth = 16; ctx.stroke();
+  path(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 11; ctx.stroke();
+  path(); ctx.strokeStyle = '#8fa3c8'; ctx.lineWidth = 6; ctx.stroke();
+  const [sx, sy] = map(mmPath[0]); ctx.fillStyle = '#fff'; ctx.fillRect(sx - 6, sy - 2, 12, 4); ctx.fillStyle = '#000'; ctx.fillRect(sx - 6, sy - 2, 3, 2); ctx.fillRect(sx, sy - 2, 3, 2); ctx.fillRect(sx - 3, sy, 3, 2); ctx.fillRect(sx + 3, sy, 3, 2);
+  const racers = (data && data.racers) || lastRacers || [];
+  lastRacers = racers;
+  racers.slice().sort((a, b) => (a.isPlayer ? 1 : 0) - (b.isPlayer ? 1 : 0)).forEach(r => {
+    const [x, y] = map([r.x, r.z]);
+    ctx.beginPath(); ctx.arc(x, y, r.isPlayer ? 8 : 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = r.color || '#ccc'; ctx.fill(); ctx.lineWidth = r.isPlayer ? 3.5 : 2; ctx.strokeStyle = r.isPlayer ? '#fff' : '#0b1236'; ctx.stroke();
+    if (r.isPlayer) { ctx.beginPath(); ctx.arc(x, y, 11.5, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = '#0b1236'; ctx.stroke(); }
+  });
+}
+let lastRacers = null;
+
+/* ══════════ ROSTER Y SELECCIÓN DE ESTUDIANTE ══════════ */
+/* Solo los paralelos del nivel de la ADA (1BGU, 2BGU o 3BGU) */
+function courses() { const k = Object.keys(ROSTER).filter(c => c.indexOf(EXAM.level) === 0); return k.length ? k : Object.keys(ROSTER); }
+function buildRoster() {
+  const csel = $('courseSelect');
+  courses().forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = c; csel.appendChild(o); });
+  fillStudents('');
+}
+function fillStudents(course) {
+  const sel = $('studentSelect');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">Elige tu nombre</option>';
+  courses().forEach(curso => {
+    if (course && curso !== course) return;
+    const og = document.createElement('optgroup');
+    og.label = curso;
+    ROSTER[curso].forEach(nombre => { const op = document.createElement('option'); op.value = nombre; op.textContent = nombre; og.appendChild(op); });
+    sel.appendChild(og);
+  });
+  if (cur && [...sel.options].some(o => o.value === cur)) sel.value = cur;
+  onStudentChange();
+}
+function selectedCourse() {
+  const sel = $('studentSelect');
+  const op = sel.options[sel.selectedIndex];
+  if (op && op.parentNode && op.parentNode.tagName === 'OPTGROUP') return op.parentNode.label;
+  return $('courseSelect').value || EXAM.level;
+}
+
+/* ══════════ PERSISTENCIA LOCAL ══════════ */
+function getLocalAll() { try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}'); } catch (e) { return {}; } }
+function getLocalRecord(fullName) { return getLocalAll()[L.normalizeName(fullName)] || null; }
+function saveLocalRecord(rec) {
+  if (NO_WRITE) return;
+  const all = getLocalAll();
+  all[L.normalizeName(rec.full)] = rec;
+  try { localStorage.setItem(LS_KEY, JSON.stringify(all)); } catch (e) {}
+}
+function forgetLocalRecord(fullName) {
+  if (NO_WRITE) return;
+  const all = getLocalAll(); delete all[L.normalizeName(fullName)];
+  try { localStorage.setItem(LS_KEY, JSON.stringify(all)); } catch (e) {}
+}
+function correctCount() { return S.answered.filter(a => a.ok).length; }
+function gpPoints() { return S.gp.reduce((s, r) => s + (r.points || 0), 0); }
+function saveProgress() {
+  if (!S.full) return;
+  saveLocalRecord({
+    full: S.full, course: S.course, characterId: S.characterId,
+    worldIndex: S.worldIndex, questionIndex: S.answered.length,
+    plan: S.plan, slotMap: S.slotMap,
+    correct: correctCount(), answered: S.answered, clearedWorlds: S.clearedWorlds, gp: S.gp,
+    carry: S.carry, gameScore: gpPoints(), coins: currentCoins(),
+    completed: S.completed, score: correctCount(), total: TOTAL_QUESTIONS,
+    grade: L.computeGrade(correctCount(), TOTAL_QUESTIONS),
+    timestamp: new Date().toISOString()
+  });
+}
+
+/* ══════════ GATE DE UN SOLO INTENTO (fail-open, igual que la referencia) ══════════ */
+function checkExistingAttempt(fullName, course) {
+  const norm = L.normalizeName(fullName);
+  const local = getLocalRecord(fullName);
+  if (!Store.STORE_CONFIGURED) return Promise.resolve(local && local.completed ? { blocked: true, reason: 'local', record: local } : { blocked: false, reason: 'sin-backend' });
+  /* El servidor manda: si el docente borró la nota, el estudiante puede volver a jugar */
+  return Store.listResults(EXAM_ID)
+    .then(rows => {
+      S.rows = rows || [];
+      const found = S.rows.filter(L.isCompletedRow).filter(r => L.recordMatches(r, norm, course))[0];
+      if (found) return { blocked: true, reason: 'servidor', record: found };
+      if (local && local.completed) forgetLocalRecord(fullName);
+      return { blocked: false, reason: 'ok' };
+    })
+    .catch(err => {
+      if (local && local.completed) return { blocked: true, reason: 'local', record: local };
+      console.warn('No se pudo verificar intento en Supabase:', err);
+      return { blocked: false, reason: 'sin-conexion-permitido', error: err };
+    });
+}
+
+/* ══════════ INICIO ══════════ */
+function showNameError(html, warn) { const el = $('nameError'); el.innerHTML = html; el.className = 'msg ' + (warn ? 'msg-warn' : 'msg-err') + ' show'; }
+function hideNameError() { if (EXAM.blocked || $('btnStart').dataset.closed === '1') return; $('nameError').className = 'msg msg-err'; }
+function onStudentChange() {
+  hideNameError();
+  const v = $('studentSelect').value.trim();
+  const local = v ? getLocalRecord(v) : null;
+  const box = $('resumeBox');
+  if (local && !local.completed && ((local.answered && local.answered.length) || (local.clearedWorlds && local.clearedWorlds.length))) {
+    box.hidden = false;
+    const w = Math.min(local.worldIndex || 0, WORLDS.length - 1);
+    box.innerHTML = '<b>¡Carrera guardada!</b> Tienes un Gran Premio a medias en este dispositivo: continúas en la pista <b>' + L.escapeHtml(track(w).code) +
+      '</b> con ' + (local.answered || []).length + ' de ' + TOTAL_QUESTIONS + ' portales respondidos.';
+  } else box.hidden = true;
+  $('btnStart').disabled = !v || $('btnStart').dataset.closed === '1';
+  $('startHint').hidden = !!v;
+}
+function onStartClick() {
+  initAudio();
+  if (S.starting || EXAM.blocked || $('btnStart').dataset.closed === '1') return;
+  const sel = $('studentSelect');
+  const fullName = sel.value.trim();
+  if (!fullName) { showNameError('Elige tu nombre de la lista para comenzar.'); sel.focus(); return; }
+  hideNameError();
+  S.starting = true;
+  const btn = $('btnStart');
+  btn.disabled = true; btn.textContent = 'VERIFICANDO…';
+  const course = selectedCourse();
+  checkExistingAttempt(fullName, course).then(res => {
+    S.starting = false;
+    btn.textContent = 'COMENZAR CARRERA';
+    if (res.reason === 'sin-conexion-permitido') showNameError('No se pudo verificar el servidor, pero puedes continuar. Tu progreso se guardará localmente.', true);
+    if (res.blocked) {
+      btn.disabled = false;
+      const rec = res.record || {};
+      const nota = Number(rec.grade || 0).toFixed(1);
+      const aciertos = rec.score != null ? rec.score : '?';
+      const total = rec.total || TOTAL_QUESTIONS;
+      const ts = rec.timestamp || res.timestamp;
+      const fecha = ts ? new Date(ts).toLocaleString('es-EC') : 'fecha desconocida';
+      showNameError('Ya completaste esta evaluación. Tu nota fue <strong>' + nota + '</strong> sobre 10 (' + aciertos + ' de ' + total +
+        ' aciertos), registrada el ' + fecha + '. Solo se permite un intento por estudiante.');
+      Sound.sfx('wrong');
+      return;
+    }
+    Sound.sfx('select');
+    openRulesModal(fullName, course);
+  });
+}
+function openRulesModal(fullName, course) {
+  S.pendingName = fullName; S.pendingCourse = course;
+  $('rulesCount').textContent = TOTAL_QUESTIONS;
+  $('rulesWorlds').textContent = WORLDS.length; $('rulesWorldsNum').textContent = WORLDS.length;
+  { const per = WORLDS.map(w => L.drawCount(w)), mx = Math.max.apply(null, per), mn = Math.min.apply(null, per);
+    $('rulesPerTrack').textContent = mn === mx ? String(mx) : mn + ' o ' + mx;
+    $('rulesPts').textContent = (Math.round(L.pointsPerQuestion(TOTAL_QUESTIONS) * 100) / 100).toString().replace('.', ',');
+    $('rulesHint').hidden = !WORLDS.some(w => w.questions.some(q => q.explanation)); }
+  $('rulesCheck').checked = false;
+  $('btnAcceptRules').disabled = true;
+  $('modal-rules').hidden = false;
+  $('btnStart').disabled = true;
+  setTimeout(() => $('rulesCheck').focus(), 60);
+}
+function closeRulesModal() { $('modal-rules').hidden = true; $('btnStart').disabled = !$('studentSelect').value; }
+
+/* ══════════ MOTOR ══════════ */
+const hooks = {
+  onQuestionRead: (w, slot) => mode === 'play' ? onQuestionRead(w, slot) : Promise.resolve(),
+  onQuestionAnswer: (w, slot, lane) => mode === 'play' ? onQuestionAnswer(w, slot, lane) : Promise.resolve(true),
+  onHud: h => {
+    if (!h) return;
+    Object.assign(S.hud, h);
+    if (mode === 'play' && h.coins != null) S.carry.coins = currentCoins();
+    if (mode === 'play' || mode === 'shot') renderHud();
+  },
+  onMinimap: m => { if (mode === 'play' || mode === 'shot') drawMinimap(m); },
+  onToast: t => { if (mode === 'play' || mode === 'shot') showToast(t); },
+  onRaceFinished: (w, res) => mode === 'play' ? onRaceFinished(w, res) : Promise.resolve(),
+  onPauseRequest: () => { if (mode === 'play') togglePause(); },
+  onGateLane: (lane, locked) => { if (mode === 'play' || mode === 'shot') onGateLane(lane, locked); }
+};
+function showEngineError(err) {
+  const el = $('engineError');
+  el.hidden = false;
+  el.innerHTML = '<b>MOTOR DE CARRERAS NO DISPONIBLE</b>No se pudo cargar el motor 3D (' + L.escapeHtml(String(err && err.message || err)).slice(0, 160) +
+    '). Puedes rendir la evaluación igual: las preguntas se mostrarán en modo cuestionario.';
+  console.error('Motor:', err);
+}
+function ensureGame() {
+  if (game) return game;
+  if (!mods.KartGame) return null;
+  try { game = new mods.KartGame($('game-root'), hooks); }
+  catch (e) { mods.KartGame = null; showEngineError(e); return null; }
+  return game;
+}
+const call = (fn, ...a) => { try { return game && typeof game[fn] === 'function' ? game[fn](...a) : undefined; } catch (e) { console.warn('game.' + fn, e); } };
+function pauseGame() { if (game && !(game.isPaused && game.isPaused())) call('pause'); }
+function resumeGame() { if (game && (!game.isPaused || game.isPaused())) call('resume'); }
+/* loadRace resuelve tras el primer frame; si el navegador frena requestAnimationFrame no bloqueamos más de 5 s */
+async function loadRaceSafe(i, opts) {
+  if (!ensureGame()) return false;
+  try { await Promise.race([game.loadRace(i, opts), sleep(5000)]); return true; }
+  catch (e) { showEngineError(e); return false; }
+}
+function isTouch() { return ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').matches; }
+
+async function startAttract() {
+  if (!ensureGame()) return;
+  call('setTouchControls', false);
+  const ok = await loadRaceSafe(0, { answeredSlots: [], characterId: 'heroe', coins: 0 });
+  if (!ok) return;
+  call('setAttractMode', true);
+  resumeGame();
+}
+
+/* ══════════ SELECCIÓN DE PERSONAJE ══════════ */
+const sel3d = { renderer: null, scene: null, camera: null, kart: null, raf: 0, thumbs: {}, ready: false };
+let selIndex = 0, selResolve = null;
+async function setup3D() {
+  if (sel3d.ready || !mods.models || !mods.THREE || typeof mods.models.buildKart !== 'function') return false;
+  try {
+    const T = mods.THREE;
+    const canvas = $('selCanvas');
+    const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    r.outputColorSpace = T.SRGBColorSpace; r.toneMapping = T.ACESFilmicToneMapping;
+    const scene = new T.Scene();
+    scene.add(new T.HemisphereLight(0xffffff, 0x6a7aa0, 1.6));
+    const dl = new T.DirectionalLight(0xffffff, 2.4); dl.position.set(3, 6, 4); scene.add(dl);
+    const rim = new T.DirectionalLight(0x88bbff, 1.2); rim.position.set(-4, 3, -4); scene.add(rim);
+    const disc = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, 0.12, 48), new T.MeshStandardMaterial({ color: 0xffffff, roughness: .4, metalness: .1 }));
+    disc.position.y = -0.06; scene.add(disc);
+    const cam = new T.PerspectiveCamera(32, 1.3, 0.1, 50); cam.position.set(0, 1.4, 4.2); cam.lookAt(0, 0.55, 0);
+    Object.assign(sel3d, { renderer: r, scene, camera: cam, ready: true, disc });
+    /* miniaturas: una foto de cada kart */
+    for (const c of chars()) {
+      try {
+        const k = mods.models.buildKart(c.id); k.rotation.y = -0.6; scene.add(k);
+        r.setSize(320, 240, false); cam.aspect = 320 / 240; cam.updateProjectionMatrix();
+        r.render(scene, cam);
+        sel3d.thumbs[c.id] = canvas.toDataURL('image/png');
+        scene.remove(k);
+      } catch (e) { console.warn('thumb', c.id, e); }
+    }
+    return true;
+  } catch (e) { console.warn('Vista 3D no disponible', e); sel3d.ready = false; return false; }
+}
+function setPreview(c) {
+  const flat = $('selFlat');
+  if (sel3d.ready) {
+    flat.innerHTML = '';
+    if (sel3d.kart) sel3d.scene.remove(sel3d.kart);
+    try { sel3d.kart = mods.models.buildKart(c.id); sel3d.scene.add(sel3d.kart); } catch (e) { sel3d.kart = null; flat.innerHTML = emblemHTML(c, true); }
+  } else flat.innerHTML = emblemHTML(c, true);
+  $('selName').textContent = c.name;
+  $('selWeight').textContent = 'PESO ' + String(c.weight || 'medio').toUpperCase();
+  const all = chars().flatMap(x => Object.values(x.stats || {})).filter(v => typeof v === 'number');
+  const max = Math.max(5, ...all);
+  const st = c.stats || {};
+  const rows = [['VELOCIDAD', st.speed], ['ACELERACIÓN', st.accel], ['MANEJO', st.handling]];
+  $('selStats').innerHTML = rows.map(([k, v]) => '<div class="stat-row"><span>' + k + '</span><span class="stat-bar"><i style="width:' + Math.round(((v || 0) / max) * 100) + '%"></i></span></div>').join('');
+}
+function loop3D() {
+  if (!sel3d.ready || mode !== 'select') return;
+  const canvas = $('selCanvas'), w = canvas.clientWidth || 400, h = canvas.clientHeight || 300;
+  if (canvas.width !== Math.round(w * sel3d.renderer.getPixelRatio())) { sel3d.renderer.setSize(w, h, false); sel3d.camera.aspect = w / h; sel3d.camera.updateProjectionMatrix(); }
+  const t = performance.now() / 1000;
+  if (sel3d.kart) {
+    sel3d.kart.rotation.y = t * 0.9;
+    try { mods.models.animateKart && mods.models.animateKart(sel3d.kart, { steer: Math.sin(t * 1.3) * .4, speed: 0, wheelSpin: t * 4, drift: 0, boost: false, t, hop: 0 }); } catch (e) {}
+    try { mods.models.animateDriver && mods.models.animateDriver(sel3d.kart, { emotion: 'happy', t }); } catch (e) {}
+  }
+  sel3d.renderer.render(sel3d.scene, sel3d.camera);
+  sel3d.raf = requestAnimationFrame(loop3D);
+}
+function pickChar(i, sound) {
+  const list = chars();
+  selIndex = (i + list.length) % list.length;
+  [...$('selGrid').children].forEach((el, k) => { el.setAttribute('aria-selected', String(k === selIndex)); el.tabIndex = k === selIndex ? 0 : -1; });
+  setPreview(list[selIndex]);
+  if (sound) Sound.sfx('select');
+}
+async function showSelect(preselect) {
+  mode = 'select'; setBodyMode('select');
+  showScreen('screen-select');
+  pauseGame();
+  Sound.playMusic('select');
+  await setup3D();
+  const list = chars();
+  $('selGrid').innerHTML = list.map((c, i) =>
+    '<button class="char-card" role="option" style="--i:' + i + '" data-i="' + i + '" aria-label="' + L.escapeHtml(c.name) + '">' +
+    '<span class="char-thumb">' + (sel3d.thumbs[c.id] ? '<img alt="" src="' + sel3d.thumbs[c.id] + '">' : emblemHTML(c)) + '</span>' +
+    '<span class="char-name">' + L.escapeHtml(c.name) + '</span></button>').join('');
+  $('selGrid').querySelectorAll('.char-card').forEach(b => {
+    b.addEventListener('click', () => pickChar(+b.dataset.i, true));
+    b.addEventListener('dblclick', () => confirmSelect());
+  });
+  const idx = Math.max(0, list.findIndex(c => c.id === preselect));
+  pickChar(idx, false);
+  setTimeout(() => { const b = $('selGrid').children[selIndex]; if (b) b.focus({ preventScroll: true }); }, 80);
+  cancelAnimationFrame(sel3d.raf); loop3D();
+  return new Promise(res => { selResolve = res; });
+}
+function confirmSelect() {
+  if (mode !== 'select' || !selResolve) return;
+  const c = chars()[selIndex];
+  Sound.sfx('powerup');
+  const r = selResolve; selResolve = null;
+  cancelAnimationFrame(sel3d.raf);
+  r(c.id);
+}
+function selectKey(e) {
+  const k = e.key, cols = 4;
+  if (k === 'ArrowRight') pickChar(selIndex + 1, true);
+  else if (k === 'ArrowLeft') pickChar(selIndex - 1, true);
+  else if (k === 'ArrowDown') pickChar(selIndex + cols, true);
+  else if (k === 'ArrowUp') pickChar(selIndex - cols, true);
+  else if (k === 'Enter' || k === ' ') { if (document.activeElement === $('btnSelBack')) return; e.preventDefault(); confirmSelect(); return; }
+  else if (k === 'Escape') { backToTitle(); return; }
+  else return;
+  e.preventDefault();
+  const b = $('selGrid').children[selIndex]; if (b) b.focus({ preventScroll: true });
+}
+function backToTitle() {
+  if (mode !== 'select') return;
+  selResolve = null; cancelAnimationFrame(sel3d.raf);
+  mode = 'title'; setBodyMode('title'); showScreen('screen-title');
+  resumeGame(); Sound.playMusic('kartTitle');
+  $('btnStart').disabled = !$('studentSelect').value;
+}
+
+/* ══════════ LANZAMIENTO DEL GRAN PREMIO ══════════ */
+async function launchGame(fullName, course) {
+  if (!fullName || !String(fullName).trim()) { showNameError('Elige tu nombre de la lista para comenzar.'); $('btnStart').disabled = !$('studentSelect').value; return; }
+  S.full = fullName;
+  const parsed = L.parseName(fullName);
+  S.lastname = parsed.lastname; S.name = parsed.name;
+  S.heroName = (String(parsed.name).trim().split(/\s+/)[0] || 'PILOTO').toUpperCase();
+  S.course = course || selectedCourse();
+  S.worldIndex = 0; S.answered = []; S.clearedWorlds = []; S.gp = []; S.completed = false; S.finished = false;
+  S.slotMap = L.emptySlotMap(WORLDS.length); S.plan = null; S.coinsSpent = 0; S.carry = { coins: 0 };
+  const local = getLocalRecord(fullName);
+  let resumed = false;
+  if (local && !local.completed && L.isValidPlan(local.plan, WORLDS)) {
+    S.plan = local.plan;
+    S.slotMap = Array.isArray(local.slotMap) && local.slotMap.length === WORLDS.length ? local.slotMap : L.emptySlotMap(WORLDS.length);
+    S.answered = local.answered || [];
+    S.clearedWorlds = local.clearedWorlds || [];
+    S.gp = local.gp || [];
+    S.worldIndex = Math.min(local.worldIndex || 0, WORLDS.length - 1);
+    S.characterId = local.characterId || 'heroe';
+    if (local.carry) S.carry = Object.assign(S.carry, local.carry);
+    resumed = S.answered.length > 0 || S.clearedWorlds.length > 0;
+  }
+  if (!S.plan) S.plan = L.buildPlan(WORLDS);   /* prepareAllQuestions */
+  initAudio();
+  const chosen = await showSelect(S.characterId);
+  if (!chosen) return;
+  S.characterId = chosen;
+  saveProgress();
+  call('setAttractMode', false);
+  await startRace(S.worldIndex);
+  if (resumed) showToast('Continúas tu Gran Premio: ' + S.answered.length + ' de ' + TOTAL_QUESTIONS + ' portales respondidos.', 4200);
+}
+
+/* Presentación de la pista + carga + semáforo */
+async function startRace(i) {
+  S.worldIndex = i; S.coinsSpent = 0;
+  saveProgress();
+  mode = 'play'; setBodyMode('play');
+  showScreen(null); showHud(false); hideBanner();
+  const tr = track(i), c = charById(S.characterId);
+  $('trCode').textContent = 'PISTA ' + (tr.code || 'P-' + (i + 1));
+  $('trName').textContent = tr.name;
+  $('trIntro').textContent = (EXAM.custom ? WORLDS[i].subtopic : tr.intro) || WORLDS[i].subtopic || '';
+  const left = L.drawCount(WORLDS[i]) - answeredInWorld(i);
+  $('trGates').textContent = left > 0 ? left + ' PORTALES' : 'PORTALES COMPLETOS';
+  $('trChar').textContent = String(c.name).toUpperCase();
+  $('screen-transition').hidden = false;
+  Sound.stopMusic();
+  const t0 = performance.now();
+  let ok = false;
+  if (ensureGame()) {
+    call('setAttractMode', false);
+    ok = await loadRaceSafe(i, { answeredSlots: S.answered.filter(a => a.wi === i).map(a => a.slot), gateCount: L.drawCount(WORLDS[i]), characterId: S.characterId, coins: S.carry.coins || 0 });
+    if (ok) pauseGame();
+  }
+  const wait = 2600 - (performance.now() - t0);
+  if (wait > 0) await sleep(wait);
+  $('screen-transition').hidden = true;
+  resetHudForRace();
+  showHud(true); renderHud();
+  if (ok) {
+    call('setTouchControls', isTouch());
+    resumeGame();
+    call('startCountdown');
+    Sound.playMusic(tr.music || 'raceOverworld');
+  } else runQuizFallback(i);
+}
+
+/* Sin motor: los portales se responden en secuencia como cuestionario */
+async function runQuizFallback(i) {
+  showHud(false);
+  const n = L.drawCount(WORLDS[i]);
+  for (let s = 0; s < n; s++) {
+    if (S.answered.some(a => a.wi === i && a.slot === s)) continue;
+    const pos = L.assignSlot(S.slotMap, S.plan, i, s);
+    if (pos == null) continue;
+    saveProgress();
+    await openCard('quiz', { wi: i, slot: s, pos, view: L.questionView(WORLDS, S.plan, i, pos), number: S.answered.length + 1 });
+  }
+  if (!S.clearedWorlds.includes(i)) S.clearedWorlds.push(i);
+  saveProgress();
+  afterRace(i);
+}
+
+/* ══════════ PORTALES DE PREGUNTA ══════════ */
+let active = null;   /* { wi, slot, pos, view, number } */
+function onQuestionRead(wi, slot) {
+  if (S.finished) return Promise.resolve();
+  if (S.answered.some(a => a.wi === wi && a.slot === slot)) return Promise.resolve();
+  const pos = L.assignSlot(S.slotMap, S.plan, wi, slot);
+  if (pos == null) return Promise.resolve();
+  saveProgress();   /* el mapeo slot→pregunta queda persistido */
+  active = { wi, slot, pos, view: L.questionView(WORLDS, S.plan, wi, pos), number: S.answered.length + 1 };
+  return openCard('read', active).then(() => showBanner(active));
+}
+function onQuestionAnswer(wi, slot, lane) {
+  hideBanner();
+  const prev = S.answered.find(a => a.wi === wi && a.slot === slot);
+  if (prev) return Promise.resolve(prev.ok);
+  const pos = L.assignSlot(S.slotMap, S.plan, wi, slot);
+  if (pos == null) return Promise.resolve(true);
+  const ctx = (active && active.wi === wi && active.slot === slot) ? active : { wi, slot, pos, view: L.questionView(WORLDS, S.plan, wi, pos), number: S.answered.length + 1 };
+  active = null;
+  const idx = Math.max(0, Math.min(3, lane | 0));
+  const ok = recordAnswer(ctx, idx);
+  return openCard('feedback', ctx, idx).then(() => ok);
+}
+function recordAnswer(ctx, selectedIdx) {
+  const { view } = ctx, w = WORLDS[ctx.wi];
+  const ok = selectedIdx === view.answerIdx;
+  if (ctx.record !== false) {
+    S.answered.push({
+      qi: S.answered.length, wi: ctx.wi, slot: ctx.slot, id: view.id,
+      q: view.q, options: view.options, correctIdx: view.answerIdx, selectedIdx, ok,
+      subtopic: view.subtopic || w.subtopic || '', difficulty: view.difficulty || 1,
+      explanation: view.explanation || '', hint: !!ctx.hint
+    });
+    saveProgress();
+  }
+  return ok;
+}
+
+/* Banner compacto mientras conduce */
+function showBanner(ctx) {
+  $('qbTag').innerHTML = 'PORTAL ' + ((ctx.slot | 0) + 1) + '/' + L.drawCount(WORLDS[ctx.wi]) + '<small>· P' + ctx.number + '/' + TOTAL_QUESTIONS + '</small>';
+  $('qBanner').classList.remove('has-lane', 'locked');
+  $('qbLane').textContent = '¡ELIGE TU CARRIL!';
+  $('qbText').textContent = ctx.view.q;
+  $('qbOpts').innerHTML = ctx.view.options.map((o, i) => '<div class="qb-opt"><b>' + LETTERS[i] + '</b><span>' + L.escapeHtml(o) + '</span></div>').join('');
+  $('qBanner').hidden = false;
+  document.body.classList.add('has-banner');
+}
+function hideBanner() { $('qBanner').hidden = true; document.body.classList.remove('has-banner'); }
+/* El motor informa el carril actual frente al portal y si ya quedó bloqueado */
+function onGateLane(lane, locked) {
+  if ($('qBanner').hidden) return;
+  const b = $('qBanner'), opts = [...$('qbOpts').children];
+  const valid = lane != null && lane >= 0 && lane < opts.length;
+  b.classList.toggle('has-lane', valid);
+  b.classList.toggle('locked', !!locked && valid);
+  opts.forEach((o, i) => { o.classList.toggle('active', valid && i === lane); o.classList.toggle('locked', !!locked && valid && i === lane); });
+  if (valid) $('qbLane').textContent = locked ? '🔒 CARRIL ' + LETTERS[lane] + ' BLOQUEADO' : 'ESTÁS EN EL CARRIL ' + LETTERS[lane] + ' · ¡ELIGE TU CARRIL!';
+}
+
+/* Tarjeta: modos 'read' (leer antes del portal), 'feedback' (tras cruzar), 'quiz' (sin motor: se responde con clic) */
+let card = null;
+function openCard(kind, ctx, selectedIdx) {
+  return new Promise(resolve => {
+    card = { kind, ctx, resolve, answered: kind === 'feedback', focus: 0 };
+    cardOpen = true;
+    const { view } = ctx, w = WORLDS[ctx.wi], tr = track(ctx.wi);
+    $('qMeta').textContent = 'Pregunta ' + ctx.number + ' de ' + TOTAL_QUESTIONS + ' · Pista ' + (tr.code || 'P-' + (ctx.wi + 1)) + ' · ' + tr.name;
+    $('qTopic').textContent = view.subtopic || w.subtopic || 'Economía';
+    $('qText').textContent = view.q;
+    const wrap = $('qOptions');
+    const tag = kind === 'quiz' ? 'button' : 'div';
+    wrap.innerHTML = view.options.map((o, i) =>
+      '<' + tag + (tag === 'button' ? ' type="button"' : ' role="listitem"') + ' class="opt" data-i="' + i + '" aria-label="Opción ' + LETTERS[i] + ': ' + L.escapeHtml(o) + '">' +
+      '<span class="letter" aria-hidden="true">' + LETTERS[i] + '</span><span class="otext">' + L.escapeHtml(o) + '</span></' + tag + '>').join('');
+    if (kind === 'quiz') wrap.querySelectorAll('button.opt').forEach(b => {
+      b.addEventListener('click', () => quizAnswer(+b.dataset.i));
+      b.addEventListener('focus', () => { if (card) card.focus = +b.dataset.i; });
+    });
+    $('qHint').hidden = true; $('qHint').innerHTML = '';
+    $('qFeedback').hidden = true; $('qFeedback').className = 'q-feedback';
+    $('qInstr').hidden = kind !== 'read';
+    $('btnGo').hidden = kind !== 'read';
+    $('btnContinue').hidden = true;
+    if (kind === 'feedback') showFeedback(selectedIdx);
+    updateHintBtn();
+    $('qCoins').textContent = currentCoins();
+    const m = $('modal-question');
+    $('qCard').classList.remove('closing');
+    m.hidden = false;
+    document.body.classList.add('card-open');
+    m.scrollTop = 0; $('qCard').querySelector('.q-body').scrollTop = 0;
+    m.querySelectorAll('.q-flash, .q-card').forEach(el => { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; });
+    finishAnims(m, 700);
+    Sound.duck(true);
+    if (kind === 'read') Sound.sfx('gateOpen');
+    setTimeout(() => {
+      const f = kind === 'read' ? $('btnGo') : (kind === 'quiz' ? wrap.querySelector('.opt') : $('btnContinue'));
+      if (f) f.focus({ preventScroll: true });
+    }, 360);
+  });
+}
+function showFeedback(selectedIdx) {
+  const { view } = card.ctx;
+  const correctIdx = view.answerIdx, ok = selectedIdx === correctIdx;
+  card.answered = true;
+  $('qOptions').querySelectorAll('.opt').forEach((b, i) => {
+    if (b.tagName === 'BUTTON') b.disabled = true;
+    if (i === correctIdx) { b.classList.add('correct'); b.insertAdjacentHTML('beforeend', '<span class="mark" aria-hidden="true">✔</span>'); }
+    else if (i === selectedIdx) { b.classList.add('wrong'); b.insertAdjacentHTML('beforeend', '<span class="mark" aria-hidden="true">✖</span>'); }
+    else b.classList.add('dim');
+  });
+  const fb = $('qFeedback');
+  fb.className = 'q-feedback ' + (ok ? 'ok' : 'bad');
+  fb.innerHTML = '<div class="fb-title">' + (ok ? '¡CORRECTO!' : '¡INCORRECTO!') +
+    '<span class="fb-sub">' + (ok ? '¡Mega turbo y 3 monedas!' : 'La correcta era la ' + LETTERS[correctIdx]) + '</span></div>' +
+    '<div class="fb-pick">Elegiste el carril <b>' + LETTERS[selectedIdx] + '</b>: ' + L.escapeHtml(view.options[selectedIdx]) + '</div>' +
+    '<div class="exp-block"><span class="exp-head">EXPLICACIÓN</span>' + L.renderExplanation(view.explanation) + '</div>';
+  fb.hidden = false;
+  $('qInstr').hidden = true; $('btnGo').hidden = true;
+  Sound.sfx(ok ? 'correct' : 'wrong');
+  updateHintBtn();
+  $('btnContinue').hidden = false;
+  finishAnims(fb, 500);
+  setTimeout(() => { $('btnContinue').focus({ preventScroll: true }); const body = $('qCard').querySelector('.q-body'); body.scrollTo({ top: Math.max(0, fb.offsetTop - 8), behavior: 'smooth' }); }, 120);
+}
+function quizAnswer(i) {
+  if (!card || card.kind !== 'quiz' || card.answered) return;
+  recordAnswer(card.ctx, i);
+  showFeedback(i);
+}
+function closeCard() {
+  if (!card) return;
+  if (card.kind !== 'read' && !card.answered) return;
+  const st = card; card = null;
+  $('qCard').classList.add('closing');
+  Sound.sfx(st.kind === 'read' ? 'boost' : 'select');
+  setTimeout(() => { $('modal-question').hidden = true; document.body.classList.remove('card-open'); cardOpen = false; Sound.duck(false); st.resolve(); }, 260);
+}
+function updateHintBtn() {
+  const b = $('btnHint');
+  if (!card) return;
+  const enough = currentCoins() >= L.HINT_COST;
+  b.hidden = !card.ctx.view.explanation || card.answered;
+  b.disabled = !enough || !!card.ctx.hint;
+  b.title = card.ctx.hint ? 'Ya usaste la pista' : (enough ? 'Gasta 2 monedas para ver una pista' : 'Necesitas 2 monedas para una pista');
+}
+function useHint() {
+  if (!card || card.answered || card.ctx.hint || !card.ctx.view.explanation) return;
+  if (currentCoins() < L.HINT_COST) { showToast('No tienes suficientes monedas para una pista.'); Sound.sfx('wallBump'); return; }
+  if (game && typeof game.addCoins === 'function') { call('addCoins', -L.HINT_COST); S.hud.coins = Math.max(0, (S.hud.coins || 0) - L.HINT_COST); }
+  else S.coinsSpent += L.HINT_COST;
+  card.ctx.hint = true;
+  Sound.sfx('coin');
+  const hint = $('qHint');
+  hint.innerHTML = '<b>PISTA</b>' + L.escapeHtml(String(card.ctx.view.explanation).split('\n')[0]);
+  hint.hidden = false;
+  renderHud(); updateHintBtn();
+}
+function cardKey(e) {
+  const k = e.key;
+  if (!card) return;
+  const lk = k.length === 1 ? k.toLowerCase() : k;
+  if (lk === 'h' && !card.answered) { e.preventDefault(); useHint(); return; }
+  if (card.kind === 'quiz' && !card.answered) {
+    const map = { '1': 0, '2': 1, '3': 2, '4': 3, 'a': 0, 'b': 1, 'c': 2, 'd': 3 };
+    if (lk in map && !e.ctrlKey && !e.metaKey) { e.preventDefault(); quizAnswer(map[lk]); return; }
+    const opts = [...$('qOptions').children], cols = matchMedia('(max-width:760px)').matches ? 1 : 2;
+    let f = Math.max(0, opts.indexOf(document.activeElement));
+    if (k === 'ArrowDown') f = Math.min(3, f + cols); else if (k === 'ArrowUp') f = Math.max(0, f - cols);
+    else if (k === 'ArrowRight') f = Math.min(3, f + 1); else if (k === 'ArrowLeft') f = Math.max(0, f - 1);
+    else if (k === 'Enter' || k === ' ') { if (opts.includes(document.activeElement)) { e.preventDefault(); quizAnswer(opts.indexOf(document.activeElement)); } return; }
+    else return;
+    e.preventDefault(); opts[f].focus(); return;
+  }
+  if (k === 'Enter' || (k === ' ' && card.answered)) {
+    if (document.activeElement === $('btnHint')) return;
+    e.preventDefault(); closeCard();
+  }
+}
+
+/* ══════════ RESULTADOS DE CARRERA ══════════ */
+function onRaceFinished(w, res) {
+  res = res || {};
+  const pos = Math.max(1, Math.min(8, res.position || 8));
+  S.gp = S.gp.filter(r => r.w !== w);
+  S.gp.push({ w, position: pos, timeMs: res.timeMs || 0, points: GP_POINTS[pos - 1] || 0 });
+  if (!S.clearedWorlds.includes(w)) S.clearedWorlds.push(w);
+  S.carry.coins = currentCoins();
+  saveProgress();
+  hideBanner();
+  return showResults(w, res).then(() => { setTimeout(() => afterRace(w), 0); });
+}
+function showResults(w, res) {
+  return new Promise(resolve => {
+    mode = 'results'; setBodyMode('results');
+    showHud(false);
+    const tr = track(w);
+    $('resTrack').textContent = (tr.code || 'P-' + (w + 1)) + ' · ' + String(tr.name).toUpperCase();
+    let rows = Array.isArray(res.results) && res.results.length ? res.results.slice() : [{ characterId: S.characterId, name: charById(S.characterId).name, timeMs: res.timeMs, position: res.position || 1 }];
+    rows.sort((a, b) => (a.position || 99) - (b.position || 99));
+    $('resTable').innerHTML = rows.map((r, i) => {
+      const c = charById(r.characterId) || { name: r.name };
+      const me = (r.position === res.position) || (res.position == null && r.characterId === S.characterId);
+      return '<li class="res-row' + (me ? ' me' : '') + '" style="--i:' + i + '">' +
+        '<span class="res-pos">' + (r.position || i + 1) + 'º</span>' +
+        '<span class="res-av">' + emblemHTML(Object.assign({}, c, { name: r.name || c.name })) + '</span>' +
+        '<span class="res-name">' + (me ? L.escapeHtml(S.heroName || 'TÚ') + '<small>' + L.escapeHtml(r.name || c.name) + '</small>' : L.escapeHtml(r.name || c.name)) + '</span>' +
+        '<span class="res-time">' + (r.timeMs ? fmtTime(r.timeMs) : '--:--.---') + '</span>' +
+        '<span class="res-pts">+' + (GP_POINTS[(r.position || i + 1) - 1] || 0) + '</span></li>';
+    }).join('');
+    const ans = S.answered.filter(a => a.wi === w);
+    $('resGates').innerHTML = 'Portales respondidos en esta pista: <b>' + ans.length + '/' + L.drawCount(WORLDS[w]) + '</b> · Puntos del Gran Premio: <b>' + gpPoints() + '</b>';
+    $('btnResNext').textContent = w + 1 < WORLDS.length ? 'SIGUIENTE PISTA ▶' : 'VER MI NOTA ▶';
+    showScreen('screen-results');
+    Sound.playMusic('results');
+    setTimeout(() => $('btnResNext').focus({ preventScroll: true }), 400);
+    $('btnResNext').onclick = () => { $('btnResNext').onclick = null; Sound.sfx('select'); showScreen(null); resolve(); };
+  });
+}
+function afterRace(w) {
+  if (S.finished) return;
+  if (w + 1 < WORLDS.length) startRace(w + 1);
+  else endGame();
+}
+
+/* ══════════ PAUSA ══════════ */
+function togglePause(force) {
+  const now = performance.now();
+  if (force === undefined && now - lastPauseToggle < 200) return;
+  lastPauseToggle = now;
+  const open = force !== undefined ? force : !pauseOpen;
+  if (open === pauseOpen) return;
+  if (open && (cardOpen || !$('screen-transition').hidden || mode !== 'play')) return;
+  pauseOpen = open;
+  $('modal-pause').hidden = !open;
+  if (open) { pauseGame(); Sound.sfx('pause'); Sound.duck(true); updateSoundLabels(); setTimeout(() => $('btnResume').focus(), 50); }
+  else { $('modal-howto').hidden = true; Sound.duck(false); Sound.sfx('pause'); resumeGame(); }
+}
+
+/* ══════════ SONIDO ══════════ */
+function setMuted(m) {
+  localMuted = !!m;
+  try { if (!NO_WRITE) localStorage.setItem(BASE_LS_KEY + '_muted', localMuted ? '1' : '0'); } catch (e) {}
+  initAudio();
+  Sound.setMuted(localMuted);
+  if (!localMuted && mode === 'title') Sound.playMusic('kartTitle');
+  updateSoundLabels();
+}
+function updateSoundLabels() {
+  const t = localMuted ? '♪ SONIDO: NO' : '♪ SONIDO: SÍ';
+  $('btnSoundTitle').textContent = t; $('btnSoundTitle').setAttribute('aria-pressed', String(!localMuted));
+  $('btnPauseSound').textContent = t;
+  $('hudSound').classList.toggle('muted', localMuted);
+}
+
+/* ══════════ FINAL ══════════ */
+function endGame() {
+  if (S.finished) return;
+  S.finished = true; S.completed = true;
+  mode = 'final'; setBodyMode('final');
+  pauseGame(); call('setTouchControls', false); hideBanner();
+  const correct = correctCount();
+  const nota = L.computeGrade(correct, TOTAL_QUESTIONS);
+  renderFinal({ nota, correct, total: TOTAL_QUESTIONS, worlds: S.clearedWorlds.length, points: gpPoints(), coins: S.carry.coins, completedAll: S.clearedWorlds.length >= WORLDS.length });
+  buildReview(S.answered);
+  Sound.playMusic('results');
+  Sound.sfx('cheer');
+  saveProgress();
+  saveResult(nota);
+}
+function renderFinal(d) {
+  showHud(false);
+  showScreen('screen-final');
+  $('finalTitle').textContent = d.completedAll ? '¡COPA COMPLETADA!' : 'GRAN PREMIO TERMINADO';
+  $('finalSub').textContent = d.completedAll
+    ? 'Corriste las ' + WORLDS.length + ' pistas del Gran Premio de la Economía. ¡Gran carrera!'
+    : 'Respondiste los portales económicos y terminaste el Gran Premio.';
+  $('finalGrade').textContent = d.nota.toFixed(1);
+  $('finCorrect').textContent = d.correct + '/' + d.total;
+  $('finWorlds').textContent = d.worlds + '/' + WORLDS.length;
+  $('finPoints').textContent = d.points || 0;
+  $('finCoins').textContent = d.coins || 0;
+  $('reviewBox').hidden = true;
+  $('btnToggleReview').textContent = 'VER REVISIÓN DE RESPUESTAS';
+  $('btnToggleReview').setAttribute('aria-expanded', 'false');
+  launchFireworks(d.completedAll ? 9000 : 3500);
+}
+function buildReview(answered) {
+  const box = $('reviewBox');
+  if (!answered.length) { box.innerHTML = '<p class="t-msg">No hay respuestas registradas.</p>'; return; }
+  box.innerHTML = answered.map((a, i) =>
+    '<div class="review-item ' + (a.ok ? 'ok' : 'bad') + '">' +
+    '<div class="rq"><span class="rq-n">' + (a.ok ? '✔' : '✖') + ' ' + (i + 1) + ' · ' + L.escapeHtml(track(a.wi).code || '') + '</span>' + L.escapeHtml(a.q) + '</div>' +
+    '<div class="ra"><span class="tag yours">Tu respuesta (' + LETTERS[a.selectedIdx] + '): </span>' + L.escapeHtml(a.options[a.selectedIdx]) + '</div>' +
+    '<div class="ra"><span class="tag right">Respuesta correcta (' + LETTERS[a.correctIdx] + '): </span>' + L.escapeHtml(a.options[a.correctIdx]) + '</div>' +
+    (a.subtopic ? '<div class="ra" style="color:#4a5a86">Tema: ' + L.escapeHtml(a.subtopic) + '</div>' : '') +
+    (a.explanation ? '<div class="exp-block"><span class="exp-head">EXPLICACIÓN</span>' + L.renderExplanation(a.explanation) + '</div>' : '') +
+    '</div>').join('');
+}
+function saveResult(nota) {
+  const statusEl = $('saveStatus');
+  const sbRow = L.buildResultRow({
+    studentName: S.name, studentLastname: S.lastname, course: S.course, examId: EXAM_ID,
+    answered: S.answered, total: TOTAL_QUESTIONS, coins: S.carry.coins, scoreGame: gpPoints(),
+    worlds: WORLDS, grade: nota,
+    extra: { game: 'kart', exam_title: EXAM.title, exam_code: EXAM.code || '', character: S.characterId, races: S.gp.map(r => ({ track: (track(r.w).code || ''), position: r.position, timeMs: r.timeMs, points: r.points })) }
+  });
+  function saveLocalFallback() {
+    saveLocalRecord({ full: S.full, course: S.course, completed: true, score: correctCount(), total: TOTAL_QUESTIONS, grade: nota, timestamp: sbRow.timestamp });
+    statusEl.className = 'save-status warn';
+    statusEl.textContent = 'Sin conexión con el servidor. Tu resultado se guardó solo en este dispositivo. Avísale al docente.';
+  }
+  if (NO_WRITE) { statusEl.className = 'save-status warn'; statusEl.textContent = 'Modo demostración: este resultado no se guarda.'; return; }
+  if (!Store.STORE_CONFIGURED) { saveLocalFallback(); return; }
+  statusEl.className = 'save-status'; statusEl.textContent = 'Guardando tu resultado…';
+  Store.saveResult(sbRow)
+    .then(() => {
+      S.myRow = sbRow; refreshRankingButtons();
+      statusEl.className = 'save-status ok';
+      statusEl.textContent = '✔ Resultado guardado correctamente. ¡Buen trabajo!';
+      saveLocalRecord({ full: S.full, course: S.course, completed: true, score: correctCount(), total: TOTAL_QUESTIONS, grade: nota, timestamp: sbRow.timestamp });
+    })
+    .catch(saveLocalFallback);
+}
+
+/* Fuegos artificiales en canvas */
+let fwRaf = 0;
+function launchFireworks(duration) {
+  const cv = $('fireworks'), ctx = cv.getContext('2d');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const resize = () => { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; };
+  resize(); addEventListener('resize', resize);
+  const colors = ['#ffd400', '#ff5a4a', '#59b8ff', '#ffd400', '#ff5a4a', '#59b8ff', '#ffffff', '#6fe07a'];
+  const parts = [], rockets = [];
+  /* ráfaga inicial visible de inmediato */
+  for (let k = 0; k < 4; k++) { const x = (0.18 + k * 0.21) * cv.width, y = (0.18 + (k % 2) * 0.12) * cv.height, c = colors[k % colors.length];
+    for (let j = 0; j < 60; j++) { const a = (j / 60) * Math.PI * 2, sp = (2 + Math.random() * 3.4) * dpr; parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, c: Math.random() < .2 ? '#fff' : c }); } }
+  const t0 = performance.now(); let lastSpawn = 0;
+  cancelAnimationFrame(fwRaf);
+  const step = now => {
+    const t = now - t0;
+    const early = t < 2000 && rockets.length + Math.floor(t / 280) < 9;
+    if (t < duration && (now - lastSpawn > (t < 2000 ? 250 : 480) || early && now - lastSpawn > 200)) {
+      lastSpawn = now;
+      rockets.push({ x: (0.12 + Math.random() * 0.76) * cv.width, y: cv.height, vy: -(9 + Math.random() * 4) * dpr, ty: (0.12 + Math.random() * 0.35) * cv.height, c: colors[(Math.random() * colors.length) | 0] });
+    }
+    ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = rockets.length - 1; i >= 0; i--) {
+      const r = rockets[i]; r.y += r.vy; r.vy *= 0.985;
+      ctx.fillStyle = '#fff6dc'; ctx.beginPath(); ctx.arc(r.x, r.y, 2.5 * dpr, 0, 7); ctx.fill();
+      if (r.y <= r.ty) {
+        rockets.splice(i, 1);
+        for (let k = 0; k < 60; k++) { const a = (k / 60) * Math.PI * 2, sp = (2 + Math.random() * 3.4) * dpr; parts.push({ x: r.x, y: r.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, c: Math.random() < .2 ? '#fff' : r.c }); }
+        if (mode === 'final') Sound.sfx('fireworks');
+      }
+    }
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.05 * dpr; p.vx *= 0.985; p.life -= 0.011;
+      if (p.life <= 0) { parts.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, (1.6 + p.life * 2.2) * dpr, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    if (t < duration + 3000 || parts.length) fwRaf = requestAnimationFrame(step);
+  };
+  fwRaf = requestAnimationFrame(step);
+}
+
+/* ══════════ TECLADO GLOBAL ══════════
+   Registrado en document ANTES de crear el motor: si hay una capa de UI abierta, el título o la selección,
+   la tecla no llega al motor (stopImmediatePropagation). Durante la conducción solo se interceptan P/Esc/M.
+   Nunca se bloquea keyup. */
+let titleMusicOn = false;
+function overlayOpen() { return ['modal-rules', 'modal-howto', 'modal-teacher', 'modal-pause', 'screen-transition'].some(id => !$(id).hidden); }
+document.addEventListener('keydown', e => {
+  const k = e.key;
+  if (cardOpen) { e.stopImmediatePropagation(); cardKey(e); return; }
+  if (isTeacherOpen()) { e.stopImmediatePropagation(); if (k === 'Escape') closeTeacher(); return; }
+  if (!$('modal-howto').hidden) { e.stopImmediatePropagation(); if (k === 'Escape') $('modal-howto').hidden = true; return; }
+  if (!$('modal-rules').hidden) { e.stopImmediatePropagation(); if (k === 'Escape') closeRulesModal(); return; }
+  if (mode === 'play') {
+    if (k === 'p' || k === 'P' || k === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); togglePause(); return; }
+    if ((k === 'm' || k === 'M') && !e.metaKey && !e.ctrlKey) { e.stopImmediatePropagation(); setMuted(!localMuted); showToast(localMuted ? 'Sonido desactivado' : 'Sonido activado', 1200); return; }
+    if (overlayOpen()) e.stopImmediatePropagation();
+    return;
+  }
+  if (mode === 'shot') return;
+  e.stopImmediatePropagation();
+  if (mode === 'select') { selectKey(e); return; }
+  if (mode === 'results' && (k === 'Enter' || k === ' ') && document.activeElement !== $('btnResNext')) { e.preventDefault(); $('btnResNext').click(); return; }
+  if (mode === 'title') {
+    initAudio();
+    if (!localMuted && !titleMusicOn) { titleMusicOn = true; Sound.playMusic('kartTitle'); }
+    if ((k === 'Enter' || k === ' ') && (document.activeElement === document.body || !document.activeElement)) { e.preventDefault(); $('studentSelect').focus(); Sound.sfx('select'); }
+  }
+}, false);
+document.addEventListener('pointerdown', () => {
+  if (mode !== 'title') return;
+  initAudio();
+  if (!localMuted && !titleMusicOn) { titleMusicOn = true; Sound.playMusic('kartTitle'); }
+}, { capture: true });
+
+/* ══════════ EVENTOS ══════════ */
+function bindEvents() {
+  $('courseSelect').addEventListener('change', function () { fillStudents(this.value); Sound.sfx('select'); });
+  $('studentSelect').addEventListener('change', () => { onStudentChange(); Sound.sfx('coin'); });
+  $('btnStart').addEventListener('click', onStartClick);
+  $('btnHowTo').addEventListener('click', () => { $('modal-howto').hidden = false; Sound.sfx('select'); setTimeout(() => $('btnHowToOk').focus(), 50); });
+  const closeHow = () => { $('modal-howto').hidden = true; if (pauseOpen) $('btnPauseControls').focus(); };
+  $('btnHowToOk').addEventListener('click', closeHow);
+  $('btnCloseHowTo').addEventListener('click', closeHow);
+  $('modal-howto').addEventListener('click', function (e) { if (e.target === this) closeHow(); });
+  $('btnSoundTitle').addEventListener('click', () => setMuted(!localMuted));
+  $('rulesCheck').addEventListener('change', function () { $('btnAcceptRules').disabled = !this.checked; if (this.checked) Sound.sfx('coin'); });
+  $('btnAcceptRules').addEventListener('click', () => { closeRulesModal(); Sound.sfx('select'); launchGame(S.pendingName, S.pendingCourse); });
+  $('btnCancelRules').addEventListener('click', closeRulesModal);
+  $('btnCloseRules').addEventListener('click', closeRulesModal);
+  $('modal-rules').addEventListener('click', function (e) { if (e.target === this) closeRulesModal(); });
+  $('btnSelOk').addEventListener('click', confirmSelect);
+  $('btnSelBack').addEventListener('click', backToTitle);
+  $('btnHint').addEventListener('click', useHint);
+  $('btnGo').addEventListener('click', closeCard);
+  $('btnContinue').addEventListener('click', closeCard);
+  $('btnResume').addEventListener('click', () => togglePause(false));
+  $('btnPauseSound').addEventListener('click', () => setMuted(!localMuted));
+  $('btnPauseControls').addEventListener('click', () => { $('modal-howto').hidden = false; setTimeout(() => $('btnHowToOk').focus(), 50); });
+  $('hudPause').addEventListener('click', () => togglePause());
+  $('hudSound').addEventListener('click', () => setMuted(!localMuted));
+  $('btnToggleReview').addEventListener('click', function () {
+    const box = $('reviewBox'); const show = box.hidden;
+    box.hidden = !show;
+    this.textContent = show ? 'OCULTAR REVISIÓN' : 'VER REVISIÓN DE RESPUESTAS';
+    this.setAttribute('aria-expanded', String(show));
+  });
+  $('btnHome').addEventListener('click', () => { location.href = location.pathname; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play' && !cardOpen) togglePause(true); });
+}
+
+/* ══════════ MODOS DE CAPTURA ══════════ */
+function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function sampleAnswered() {
+  const plan = L.buildPlan(WORLDS, mulberry(7));
+  const out = [];
+  WORLDS.forEach((w, wi) => plan[wi].forEach((e, p) => {
+    const v = L.questionView(WORLDS, plan, wi, p);
+    const ok = (wi * 5 + p) % 6 !== 3;
+    out.push({ qi: out.length, wi, slot: p, id: v.id, q: v.q, options: v.options, correctIdx: v.answerIdx, selectedIdx: ok ? v.answerIdx : (v.answerIdx + 1) % 4, ok, subtopic: v.subtopic, difficulty: v.difficulty, explanation: v.explanation });
+  }));
+  return out;
+}
+function sampleTeacherRows() {
+  const names = [['ALBAN ALTAMIRANO', 'IVANNA', '1BGU A', 18], ['ARTEAGA PLAZA', 'MARIA', '1BGU A', 15], ['CARRILLO PEREZ', 'MIGUEL', '1BGU A', 11],
+    ['AGUILAR BANCHON', 'FELIPE', '1BGU B', 20], ['DARQUEA GUERRERO', 'ISABELLA', '1BGU B', 9], ['ALAVA PONCE', 'ISABELLA', '1BGU C', 16], ['CRUZ PINEDA', 'DOMENICA', '1BGU C', 13]];
+  return names.map((n, i) => ({
+    id: 1000 + i, student_lastname: n[0], student_name: n[1], course: n[2], exam_id: EXAM_ID, score: n[3], total: 20,
+    grade: L.computeGrade(n[3], 20), timestamp: new Date(Date.UTC(2026, 9, 20, 14, 5 + i * 7)).toISOString(), attempt: 1,
+    answers: { completed: true, coins: 20 + i * 3, score_game: 30 + i * 4, character: FALLBACK_CHARS[i].id, items: [] }
+  }));
+}
+function sampleResults() {
+  const list = chars(), times = [252340, 253910, 255020, 256870, 258400, 260150, 262980, 266410];
+  const order = [1, 0, 2, 3, 4, 5, 6, 7];
+  return order.map((ci, p) => ({ characterId: list[ci].id, name: list[ci].name, timeMs: times[p], position: p + 1 }));
+}
+async function runShot() {
+  const shot = SHOT;
+  const w = Math.max(0, Math.min(WORLDS.length - 1, parseInt(PARAMS.get('w'), 10) || 0));
+  if (shot === 'title') { await startAttract(); return; }
+  if (shot === 'teacher') { startAttract(); openTeacher({ sampleRows: sampleTeacherRows() }); return; }
+  if (shot === 'select') { startAttract(); S.heroName = 'ESTUDIANTE'; await Promise.race([showSelect('heroe'), sleep(50)]); return; }
+  if (shot === 'final') {
+    mode = 'final'; setBodyMode('final');
+    const answered = sampleAnswered(); const correct = answered.filter(a => a.ok).length;
+    renderFinal({ nota: L.computeGrade(correct, TOTAL_QUESTIONS), correct, total: TOTAL_QUESTIONS, worlds: 4, points: 49, coins: 57, completedAll: true });
+    buildReview(answered);
+    $('saveStatus').className = 'save-status ok'; $('saveStatus').textContent = '✔ Resultado guardado correctamente. ¡Buen trabajo!';
+    if (PARAMS.get('review') === '1') $('btnToggleReview').click();
+    return;
+  }
+  if (shot === 'results') {
+    startAttract().then(() => pauseGame());
+    S.heroName = 'ESTUDIANTE'; S.characterId = 'heroe';
+    S.answered = sampleAnswered().filter(a => a.wi === w);
+    S.gp = [{ w, position: 2, timeMs: 253910, points: 12 }];
+    showResults(w, { position: 2, timeMs: 253910, results: sampleResults() });
+    return;
+  }
+  /* carrera / portal / tarjeta */
+  showScreen(null);
+  S.heroName = 'ESTUDIANTE'; S.characterId = 'heroe';
+  S.worldIndex = shot === 'question' ? 0 : w;
+  S.plan = L.buildPlan(WORLDS, mulberry(3));
+  mode = 'shot'; setBodyMode('shot');
+  Object.assign(S.hud, { lap: 2, laps: 3, position: 3, coins: 7, item: 'mushroom', itemRolling: false, speedKmh: 92, answered: shot === 'gate' ? 0 : 2, totalQ: 5, raceTimeMs: 84213, finalLap: false });
+  showHud(true); renderHud();
+  if (ensureGame()) {
+    const ok = await loadRaceSafe(S.worldIndex, { answeredSlots: shot === 'gate' ? [] : [0, 1], characterId: 'heroe', coins: 7 });
+    if (ok) {
+      call('setTouchControls', isTouch());
+      const t = parseFloat(PARAMS.get('t'));
+      const extra = {};
+      if (PARAMS.get('boost') === '1') extra.boost = true;
+      if (PARAMS.get('drift') != null) extra.drift = parseInt(PARAMS.get('drift'), 10) || 1;
+      if (shot === 'gate') call('debugPlace', Object.assign({ gate: 0, metersBefore: 40 }, extra));
+      else if (shot === 'race') call('debugPlace', Object.assign({ t: isNaN(t) ? 0.3 : t }, extra));
+      if (typeof game.debugPlace !== 'function') call('startCountdown');
+      call('setAutoDrive', true);
+      resumeGame();
+    }
+  }
+  const view = L.questionView(WORLDS, S.plan, S.worldIndex, shot === 'question' ? 2 : 0);
+  if (shot === 'gate') {
+    showBanner({ number: 1, slot: 0, view });
+    if (PARAMS.get('lane') != null) onGateLane(parseInt(PARAMS.get('lane'), 10) || 0, PARAMS.get('locked') === '1');
+  }
+  if (shot === 'question') {
+    pauseGame();
+    mode = 'play';   /* teclado de la tarjeta activo; nada se graba (NO_WRITE + record:false) */
+    openCard('read', { wi: 0, slot: 2, pos: 2, view, number: 3, record: false }).then(() => { mode = 'shot'; showBanner({ number: 3, slot: 2, view }); resumeGame(); });
+    if (PARAMS.get('hint') === '1') setTimeout(useHint, 600);
+  }
+}
+
+/* ══════════ INICIALIZACIÓN ══════════ */
+async function loadModules() {
+  const [g, a, m, t, th] = await Promise.allSettled([
+    import(MOCK_ENGINE ? '../qa/ui/mock-kart.js' : './kart/game.js'), import('./audio.js'), import('./kart/models.js'), import('./tracks.js'), import('three')
+  ]);
+  if (g.status === 'fulfilled' && typeof g.value.KartGame === 'function') mods.KartGame = g.value.KartGame;
+  else showEngineError(g.status === 'rejected' ? g.reason : new Error('kart/game.js no exporta la clase KartGame'));
+  if (a.status === 'fulfilled' && a.value.Sound) mods.Sound = a.value.Sound; else console.warn('audio.js no disponible', a.reason);
+  if (m.status === 'fulfilled') mods.models = m.value; else console.warn('kart/models.js no disponible', m.reason);
+  if (t.status === 'fulfilled' && Array.isArray(t.value.TRACKS)) mods.TRACKS = t.value.TRACKS; else console.warn('tracks.js no disponible', t.reason);
+  if (th.status === 'fulfilled') mods.THREE = th.value;
+}
+
+/* ══════════ AJUSTES DE LA EVALUACIÓN Y RANKING ══════════ */
+S.settings = Object.assign({}, Store.DEFAULT_SETTINGS); S.rows = null; S.myRow = null;
+function loadSettings() {
+  if (!Store.STORE_CONFIGURED || NO_WRITE) return Promise.resolve();
+  return Store.getSettings(EXAM_ID).then(st => {
+    S.settings = st;
+    if (st.open === false && !EXAM.blocked) {
+      showNameError('Esta evaluación está <b>cerrada</b> por el docente. Ya no recibe nuevos intentos.');
+      $('btnStart').dataset.closed = '1'; $('btnStart').disabled = true;
+    }
+    refreshRankingButtons();
+  }).catch(e => console.warn('[ajustes]', e));
+}
+function refreshRankingButtons() {
+  const on = S.settings.ranking !== 'off' && Store.STORE_CONFIGURED && !EXAM.blocked;
+  ['btnRankingTitle', 'btnRankingFinal'].forEach(id => { if ($(id)) $(id).hidden = !on; });
+}
+function fmtRaceTime(ms) { if (!(ms > 0)) return '—'; const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function renderRanking(rows) {
+  const mode = S.settings.ranking === 'nota' ? 'nota' : 'puntos';
+  const list = L.rankRows(rows, mode);
+  const me = S.myRow ? L.studentKeyOf(S.myRow) : (S.full ? L.normalizeName(S.full) : null);
+  const isMe = x => me && (L.studentKeyOf(x.row) === me || L.normalizeName((x.row.student_lastname || '') + ', ' + (x.row.student_name || '')) === me);
+  const line = x => '<tr class="' + (isMe(x) ? 'me' : '') + '"><td class="rk-pos">' + (x.pos <= 3 ? ['🥇', '🥈', '🥉'][x.pos - 1] : x.pos) + '</td><td class="rk-name">' + L.escapeHtml(x.name) +
+    '</td><td class="rk-course">' + L.escapeHtml(x.course) + '</td>' + (mode === 'nota' ? '<td class="rk-grade">' + x.grade.toFixed(1) + '</td>' : '') +
+    '<td class="rk-pts">' + x.points + '</td><td class="rk-time">' + fmtRaceTime(x.timeMs) + '</td></tr>';
+  const top = list.slice(0, 10), mine = list.find(isMe);
+  $('rankBody').innerHTML = !list.length ? '<p class="rk-empty">Todavía no hay resultados. ¡Sé el primero en terminar el Gran Premio!</p>' :
+    '<table class="rk-table"><thead><tr><th>#</th><th>Piloto</th><th>Curso</th>' + (mode === 'nota' ? '<th>Nota</th>' : '') + '<th>Puntos</th><th>Tiempo</th></tr></thead><tbody>' +
+    top.map(line).join('') + (mine && !top.includes(mine) ? '<tr class="rk-gap"><td colspan="6">⋯</td></tr>' + line(mine) : '') + '</tbody></table>';
+  $('rankSub').textContent = EXAM.title + ' · ' + list.length + ' piloto' + (list.length === 1 ? '' : 's') + (mode === 'nota' ? ' · ordenado por nota' : ' · ordenado por puntos del Gran Premio');
+}
+function openRanking() {
+  const m = $('modal-ranking'); m.hidden = false;
+  $('rankBody').innerHTML = '<p class="rk-empty">Cargando ranking…</p>'; $('rankSub').textContent = EXAM.title;
+  Store.listResults(EXAM_ID).then(rows => { S.rows = rows; renderRanking(rows); })
+    .catch(() => { $('rankBody').innerHTML = '<p class="rk-empty">No se pudo cargar el ranking (sin conexión con el servidor).</p>'; });
+  Sound.sfx('select');
+}
+
+/* Enlace de ADA roto o inexistente: no se deja jugar con el banco por defecto */
+function blockStart(msg) {
+  showNameError(L.escapeHtml(msg));
+  $('btnStart').disabled = true; $('btnStart').dataset.blocked = '1';
+  $('studentSelect').disabled = true; $('courseSelect').disabled = true;
+  $('startHint').textContent = 'Esta ADA no está disponible';
+}
+
+(async function init() {
+  $('appSubtitle').textContent = EXAM.subtitle || BANK.subtitle || 'Historia y Ciudadanía · 1BGU';
+  $('titleFoot').innerHTML = WORLDS.length + (WORLDS.length === 1 ? ' PISTA' : ' PISTAS') + ' · ' + TOTAL_QUESTIONS + ' PORTALES <span class="eco-ico">$</span> · 1 INTENTO';
+  if (EXAM.custom) document.title = EXAM.title + ' · Super Economía Kart';
+  buildRoster();
+  initTeacher();
+  bindEvents();
+  updateSoundLabels();
+  $('btnStart').disabled = true;
+  loadSettings();
+  $('btnRankingTitle').addEventListener('click', openRanking);
+  $('btnRankingFinal').addEventListener('click', openRanking);
+  $('btnCloseRanking').addEventListener('click', () => { $('modal-ranking').hidden = true; });
+  $('modal-ranking').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
+  if (EXAM.blocked) { blockStart(EXAM.error); $('appSubtitle').textContent = 'ADA no disponible'; $('titleFoot').textContent = ''; }
+  await loadModules();
+  if (SHOT != null) { try { await runShot(); } finally { window.__UI_READY = true; } return; }
+  await startAttract();
+  window.__UI_READY = true;
+})();
+
+/* Depuración / QA */
+window.__APP = { S, L, get game() { return game; }, endGame, get mode() { return mode; } };

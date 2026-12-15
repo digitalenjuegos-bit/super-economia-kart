@@ -1,0 +1,48 @@
+Si el precio de un bien sube 10 % y la cantidad demandada baja 20 %, ¿cómo es la demanda de ese bien?
+A. Inelástica, porque la cantidad cambia menos que el precio.
+B. Elástica, porque la cantidad cambia más que el precio.
+C. Unitaria, porque precio y cantidad cambian en la misma proporción.
+D. Perfectamente inelástica, porque la cantidad no responde al precio.
+ANSWER: B
+
+¿Qué ocurre con el ingreso total de una empresa si sube el precio de un bien con demanda inelástica?
+A. Baja, porque los consumidores dejan de comprar el bien.
+B. No cambia, porque el efecto precio y el efecto cantidad se anulan.
+C. Sube, porque la cantidad baja en menor proporción que lo que sube el precio.
+D. Sube, porque la cantidad demandada también aumenta.
+ANSWER: C
+
+¿Cuál de estos bienes suele tener la demanda más inelástica?
+A. Una marca concreta de refresco.
+B. La insulina para una persona diabética.
+C. Las entradas al cine de un fin de semana.
+D. Un viaje de vacaciones al extranjero.
+ANSWER: B
+
+Si la elasticidad ingreso de la demanda de un bien es negativa, ese bien es:
+A. Un bien normal de primera necesidad.
+B. Un bien de lujo.
+C. Un bien inferior.
+D. Un bien complementario.
+ANSWER: C
+
+La elasticidad cruzada entre café y azúcar es negativa. Esto indica que son:
+A. Bienes sustitutos.
+B. Bienes complementarios.
+C. Bienes independientes.
+D. Bienes inferiores.
+ANSWER: B
+
+¿Qué factor hace que la oferta de un producto agrícola sea inelástica a corto plazo?
+A. El tiempo que tarda en crecer la cosecha.
+B. La gran cantidad de compradores en el mercado.
+C. La existencia de muchos bienes sustitutos.
+D. El bajo precio de los fertilizantes.
+ANSWER: A
+
+¿Qué afirmación sobre la elasticidad precio de la demanda es correcta?
+A. Es mayor cuando el bien tiene pocos sustitutos.
+B. Es mayor cuando el gasto en el bien es una parte pequeña del ingreso.
+C. Es mayor cuanto más tiempo tienen los consumidores para ajustarse.
+D. Todas las anteriores.
+ANSWER: C

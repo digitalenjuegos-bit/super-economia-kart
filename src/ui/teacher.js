@@ -1,0 +1,361 @@
+/* Panel docente: clave, notas por ADA (tabla, filtro por curso, promedios, eliminar, borrar, CSV)
+   y creación de ADAs desde un banco Aiken. */
+import { EXAM_ID, TEACHER_KEY } from '../config.js';
+import * as Store from './store.js';
+import { escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify } from './logic.js';
+import { EXAM, RESULT_PREFIX, LEVELS, listBanks, uploadBank, deleteBank, shortLink, longLink } from '../exam.js';
+
+const $ = id => document.getElementById(id);
+let authenticated = false;
+let allRows = [];
+let sampleMode = false;
+let lastFocus = null;
+let examId = EXAM.examId;      /* evaluación que se está viendo en NOTAS */
+let banks = [];                /* ADAs subidas */
+
+/* Confirmación por doble clic (nunca confirm(), que se bloquea en los iframes). */
+export function armButton(btn, fn, label) {
+  const original = label || btn.dataset.label || btn.textContent;
+  btn.dataset.label = original;
+  if (btn.dataset.armed === '1') {
+    btn.dataset.armed = '0';
+    btn.classList.remove('armed');
+    btn.textContent = original;
+    fn();
+    return;
+  }
+  btn.dataset.armed = '1';
+  btn.classList.add('armed');
+  btn.textContent = '¿CONFIRMAR?';
+  setTimeout(() => {
+    if (btn.dataset.armed === '1') { btn.dataset.armed = '0'; btn.classList.remove('armed'); btn.textContent = original; }
+  }, 3000);
+}
+
+function filteredRows() {
+  const f = $('teacherFilter').value;
+  return f ? allRows.filter(r => (r.course || '1BGU') === f) : allRows;
+}
+
+function setMsg(html, cls) {
+  $('teacherTableWrap').innerHTML = '<p class="t-msg ' + (cls || '') + '">' + html + '</p>';
+}
+
+function renderAverages() {
+  const box = $('teacherAverages');
+  const avgs = courseAverages(allRows);
+  if (!avgs.length) { box.innerHTML = ''; return; }
+  const total = allRows.reduce((s, r) => s + Number(r.grade || 0), 0) / allRows.length;
+  box.innerHTML = avgs.map(a =>
+    '<div class="avg-chip"><span class="avg-c">' + escapeHtml(a.course) + '</span><span class="avg-v">' + a.avg.toFixed(2) +
+    '</span><span class="avg-n">' + a.n + ' nota' + (a.n === 1 ? '' : 's') + '</span></div>').join('') +
+    '<div class="avg-chip all"><span class="avg-c">GENERAL</span><span class="avg-v">' + total.toFixed(2) + '</span><span class="avg-n">' + allRows.length + ' en total</span></div>';
+}
+
+function renderFilterOptions() {
+  const sel = $('teacherFilter');
+  const cur = sel.value;
+  const courses = [...new Set(allRows.map(r => r.course || '1BGU'))].sort();
+  sel.innerHTML = '<option value="">Todos los cursos</option>' + courses.map(c => '<option>' + escapeHtml(c) + '</option>').join('');
+  if (courses.includes(cur)) sel.value = cur;
+}
+
+function renderTable() {
+  const rows = filteredRows();
+  $('teacherCount').textContent = rows.length ? rows.length + ' registro(s)' : '';
+  if (!rows.length) { setMsg('No hay notas guardadas todavía.'); return; }
+  let html = '<table><thead><tr><th>Nombre</th><th>Apellido</th><th>Nota /10</th><th>Curso</th><th>Correctas</th><th>Total</th>' +
+    '<th>Puntos GP</th><th>Fecha</th><th></th></tr></thead><tbody>';
+  rows.forEach(r => {
+    const date = r.timestamp || r.created_at || '';
+    const g = Number(r.grade || 0);
+    const cls = g >= 7 ? 'g-ok' : (g >= 5 ? 'g-mid' : 'g-low');
+    html += '<tr><td class="c-name">' + escapeHtml(r.student_name || '') + '</td><td class="c-last">' + escapeHtml(r.student_lastname || '') + '</td>' +
+      '<td class="c-grade"><strong class="grade-pill ' + cls + '">' + g.toFixed(1) + '</strong></td>' +
+      '<td class="c-extra">' + escapeHtml(r.course || '1BGU') + '</td><td class="c-extra c-hide-m">' + (r.score || 0) + '</td><td class="c-extra c-hide-m">' + (r.total || 0) + '</td>' +
+      '<td class="c-extra c-hide-m">' + ((r.answers && r.answers.score_game) || 0) + '</td>' +
+      '<td class="c-extra c-hide-m">' + (date ? new Date(date).toLocaleString('es-EC') : '-') + '</td>' +
+      '<td class="c-del nowrap"><button class="del-btn" data-del="' + escapeHtml(String(r.id)) + '" title="Eliminar (doble clic para confirmar)" aria-label="Eliminar nota de ' + escapeHtml(r.student_name || '') + '">🗑</button></td></tr>';
+  });
+  html += '</tbody></table>';
+  $('teacherTableWrap').innerHTML = html;
+  $('teacherTableWrap').querySelectorAll('[data-del]').forEach(btn => {
+    btn.addEventListener('click', function () {
+      const id = this.getAttribute('data-del');
+      const row = allRows.find(r => String(r.id) === id);
+      if (!row || row.id == null) return;
+      armButton(this, () => {
+        if (sampleMode) { allRows = allRows.filter(r => r !== row); refresh(); return; }
+        Store.deleteResults(examId, [row.id]).then(load).catch(load);
+      }, '🗑');
+    });
+  });
+}
+
+function refresh() { renderFilterOptions(); renderAverages(); renderTable(); updateClearBtn(); }
+function updateClearBtn() { const b = $('btnClearAll'); if (b.dataset.armed === '1') return; b.textContent = clearLabel(); b.dataset.label = b.textContent; b.disabled = !filteredRows().length; }
+
+function load() {
+  if (sampleMode) { refresh(); return; }
+  if (!Store.STORE_CONFIGURED) { allRows = []; setMsg('El servidor no está configurado (config.js).', 'err'); return; }
+  setMsg('Cargando notas…');
+  loadSettingsUI();
+  Store.listResults(examId)
+    .then(rows => { allRows = (rows || []).filter(isCompletedRow).sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))); refresh(); })
+    .catch(() => { allRows = []; refresh(); setMsg('Error de conexión con el servidor. Verifica que el proyecto esté activo.', 'err'); });
+}
+
+function showPanel() {
+  $('teacherLogin').hidden = true;
+  $('teacherPanel').hidden = false;
+  renderExamOptions();
+  load();
+  if (!sampleMode) refreshBanks();
+}
+
+export function openTeacher(opts = {}) {
+  lastFocus = document.activeElement;
+  const m = $('modal-teacher');
+  m.hidden = false;
+  requestAnimationFrame(() => m.classList.add('open'));
+  if (opts.sampleRows) { sampleMode = true; authenticated = true; allRows = opts.sampleRows.slice(); }
+  if (authenticated) showPanel();
+  else {
+    $('teacherLogin').hidden = false; $('teacherPanel').hidden = true;
+    $('teacherKeyError').classList.remove('show');
+    $('teacherKeyInput').value = '';
+    setTimeout(() => $('teacherKeyInput').focus(), 50);
+  }
+}
+export function closeTeacher() {
+  const m = $('modal-teacher');
+  m.classList.remove('open');
+  m.hidden = true;
+  if (lastFocus && lastFocus.focus) try { lastFocus.focus(); } catch (e) {}
+}
+export function isTeacherOpen() { return !$('modal-teacher').hidden; }
+
+function validateKey() {
+  const key = $('teacherKeyInput').value.trim();
+  const err = $('teacherKeyError');
+  if (key !== TEACHER_KEY) { err.textContent = 'Clave incorrecta.'; err.classList.add('show'); return; }
+  err.classList.remove('show');
+  authenticated = true;
+  showPanel();
+}
+
+/* Borra exactamente las notas que se ven (todas o las del curso filtrado) */
+function clearAll() {
+  const rows = filteredRows();
+  if (!rows.length) return;
+  armButton($('btnClearAll'), () => {
+    if (sampleMode) { allRows = allRows.filter(r => !rows.includes(r)); refresh(); return; }
+    const p = $('teacherFilter').value ? Store.deleteResults(examId, rows.map(r => r.id)) : Store.deleteAllResults(examId);
+    p.then(load).catch(load);
+  }, clearLabel());
+}
+function clearLabel() {
+  const n = filteredRows().length, f = $('teacherFilter').value;
+  return 'BORRAR ' + n + ' NOTA' + (n === 1 ? '' : 'S') + (f ? ' DE ' + f : '');
+}
+
+function exportCSV() {
+  const rows = filteredRows();
+  if (!rows.length) { $('teacherCount').textContent = 'No hay notas para exportar.'; return; }
+  const blob = new Blob([toCSV(rows)], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  const f = $('teacherFilter').value;
+  a.download = 'notas_' + (examId === EXAM_ID ? 'kart_1bgu' : examId) + (f ? '_' + f.replace(/\s+/g, '_') : '') + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+export function initTeacher() {
+  $('teacherTrigger').addEventListener('click', () => openTeacher());
+  $('btnCloseTeacher').addEventListener('click', closeTeacher);
+  $('btnValidateKey').addEventListener('click', validateKey);
+  $('teacherKeyInput').addEventListener('keydown', e => { if (e.key === 'Enter') validateKey(); });
+  $('btnExport').addEventListener('click', exportCSV);
+  $('btnClearAll').addEventListener('click', clearAll);
+  $('btnReloadTeacher').addEventListener('click', load);
+  $('teacherFilter').addEventListener('change', () => { renderTable(); updateClearBtn(); });
+  initAiken();
+  initSettings();
+  $('modal-teacher').addEventListener('click', function (e) { if (e.target === this) closeTeacher(); });
+}
+
+/* ══════════ Evaluaciones (banco original + ADAs subidas) ══════════ */
+function examLabel(b) { return (b.level ? b.level + ' · ' : '') + (b.title || b.code); }
+function renderExamOptions() {
+  const sel = $('teacherExam');
+  const opts = [{ id: EXAM_ID, label: 'Banco original · Economía 1BGU (20 preguntas)' }]
+    .concat(banks.map(b => ({ id: RESULT_PREFIX + b.code, label: examLabel(b) + ' (' + b.total + ' preguntas)', code: b.code })));
+  if (EXAM.custom && !opts.some(o => o.id === EXAM.examId)) opts.push({ id: EXAM.examId, label: examLabel(EXAM), code: EXAM.code });
+  sel.innerHTML = opts.map(o => '<option value="' + escapeHtml(o.id) + '"' + (o.code ? ' data-code="' + escapeHtml(o.code) + '"' : '') + '>' + escapeHtml(o.label) + '</option>').join('');
+  sel.value = examId;
+  if (sel.value !== examId) { examId = sel.value; }
+  const op = sel.options[sel.selectedIndex];
+  $('btnCopyExamLink').hidden = !(op && op.dataset.code);
+}
+function refreshBanks() {
+  return listBanks().then(b => { banks = b; renderExamOptions(); }).catch(() => {});
+}
+function copyText(text, btn) {
+  const done = () => { const t = btn.textContent; btn.textContent = '¡COPIADO!'; setTimeout(() => { btn.textContent = t; }, 1500); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+  else fallbackCopy(text, done);
+}
+function fallbackCopy(text, done) {
+  const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch (e) {}
+  ta.remove();
+}
+
+/* ══════════ Nueva ADA desde Aiken ══════════ */
+let parsed = null;
+function setTab(which) {
+  const aik = which === 'aiken';
+  $('paneNotas').hidden = aik; $('paneAiken').hidden = !aik;
+  $('tabNotas').classList.toggle('active', !aik); $('tabAiken').classList.toggle('active', aik);
+  $('tabNotas').setAttribute('aria-selected', String(!aik)); $('tabAiken').setAttribute('aria-selected', String(aik));
+}
+function autoCode() {
+  if ($('aikCode').dataset.touched === '1') return;
+  const t = $('aikTitle').value.trim();
+  $('aikCode').value = t ? slugify($('aikLevel').value + ' ' + t) : '';
+}
+function invalidate() { parsed = null; $('btnAikPublish').disabled = true; $('aikResult').hidden = true; }
+
+function readFileSmart(file) {
+  return file.arrayBuffer().then(buf => {
+    let txt = new TextDecoder('utf-8').decode(buf);
+    if (txt.indexOf('�') >= 0) { try { txt = new TextDecoder('windows-1252').decode(buf); } catch (e) {} }
+    return txt;
+  });
+}
+
+function checkAiken() {
+  invalidate();
+  const rep = $('aikReport');
+  const title = $('aikTitle').value.trim();
+  const code = slugify($('aikCode').value || ($('aikLevel').value + ' ' + title));
+  const { questions, errors } = parseAiken($('aikText').value);
+  const out = [];
+  if (!title) out.push('<p class="t-bad">Escribe el nombre de la ADA.</p>');
+  if (!code) out.push('<p class="t-bad">Escribe un código para el enlace.</p>');
+  if (!questions.length && !errors.length) out.push('<p class="t-bad">No hay preguntas. Sube el archivo .txt o pega el texto.</p>');
+  if (errors.length) {
+    out.push('<p class="t-bad"><b>' + errors.length + ' pregunta(s) con problemas</b> (corrígelas o bórralas y vuelve a revisar):</p><ul class="t-errs">' +
+      errors.slice(0, 30).map(e => '<li>Pregunta ' + e.n + (e.line ? ' (línea ' + e.line + ')' : '') + ': ' + escapeHtml(e.msg) + (e.stem ? '<br><i>«' + escapeHtml(e.stem) + '…»</i>' : '') + '</li>').join('') +
+      (errors.length > 30 ? '<li>… y ' + (errors.length - 30) + ' más.</li>' : '') + '</ul>');
+  }
+  if (questions.length) {
+    const worlds = splitIntoWorlds(questions);
+    const played = worlds.reduce((s, w) => s + w.draw, 0);
+    const fixed = questions.filter(q => q.noShuffle).length;
+    out.push('<p class="t-good"><b>' + questions.length + ' pregunta(s) válidas.</b> ' + worlds.length + ' pista(s): ' +
+      worlds.map(w => 'P' + w.id + ' = preguntas ' + w.from + '–' + w.to + (w.draw < w.questions.length ? ' (' + w.draw + ' al azar)' : '')).join(' · ') +
+      '. Cada estudiante responde <b>' + played + '</b>; la nota es sobre 10.' +
+      (fixed ? ' ' + fixed + ' pregunta(s) con «todas/ninguna de las anteriores» mantienen el orden de sus opciones.' : '') + '</p>');
+    if (banks.some(b => b.code === code)) out.push('<p class="t-warn">Ya existe una ADA con el código <b>' + escapeHtml(code) + '</b>. Si publicas, se reemplazan sus preguntas; las notas ya guardadas se conservan.</p>');
+  }
+  rep.innerHTML = out.join('');
+  if (title && code && questions.length && !errors.length) {
+    parsed = { title, code, level: LEVELS.includes($('aikLevel').value) ? $('aikLevel').value : '1BGU', questions };
+    $('aikCode').value = code;
+    $('btnAikPublish').disabled = false;
+  }
+}
+
+async function publishAiken() {
+  if (!parsed) return;
+  const p = parsed, btn = $('btnAikPublish'), res = $('aikResult');
+  btn.disabled = true; btn.textContent = 'PUBLICANDO…';
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.protocol === 'file:';
+  const warnLocal = local ? '<p class="t-warn">Estás usando el juego desde este computador (' + escapeHtml(location.host || 'archivo local') + '). Para compartir con los estudiantes, crea el enlace desde la página publicada del juego.</p>' : '';
+  let html = '';
+  try {
+    if (sampleMode) throw new Error('modo de muestra');
+    await uploadBank(p);
+    const link = shortLink(p.code);
+    html = '<p class="t-good"><b>¡ADA publicada!</b> Comparte este enlace con ' + escapeHtml(p.level) + ' (Hyperclass, Moodle o WhatsApp):</p>' +
+      '<div class="t-link"><input readonly value="' + escapeHtml(link) + '"><button class="mk-btn mk-blue mk-xs" data-copy="' + escapeHtml(link) + '">COPIAR</button>' +
+      '<a class="mk-btn mk-green mk-xs" href="' + escapeHtml(link) + '" target="_blank" rel="noopener">PROBAR</a></div>' +
+      '<p class="t-help">Las notas aparecen en la pestaña NOTAS al elegir «' + escapeHtml(p.level + ' · ' + p.title) + '».</p>';
+    examId = RESULT_PREFIX + p.code;
+    refreshBanks().then(load);
+  } catch (e) {
+    const link = await longLink(p);
+    html = '<p class="t-warn">No se pudo guardar el banco en el servidor (' + escapeHtml(e.message) + '). Puedes usar este <b>enlace largo</b>, que lleva las preguntas dentro y no necesita servidor (' + link.length + ' caracteres):</p>' +
+      '<div class="t-link"><input readonly value="' + escapeHtml(link) + '"><button class="mk-btn mk-blue mk-xs" data-copy="' + escapeHtml(link) + '">COPIAR</button>' +
+      '<a class="mk-btn mk-green mk-xs" href="' + escapeHtml(link) + '" target="_blank" rel="noopener">PROBAR</a></div>';
+  }
+  res.innerHTML = warnLocal + html; res.hidden = false;
+  res.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.copy, b)));
+  btn.textContent = 'PUBLICAR Y CREAR ENLACE'; btn.disabled = false;
+}
+
+function initAiken() {
+  $('tabNotas').addEventListener('click', () => setTab('notas'));
+  $('tabAiken').addEventListener('click', () => setTab('aiken'));
+  $('teacherExam').addEventListener('change', function () {
+    examId = this.value; $('teacherFilter').value = '';
+    const op = this.options[this.selectedIndex]; $('btnCopyExamLink').hidden = !(op && op.dataset.code);
+    load();
+  });
+  $('btnCopyExamLink').addEventListener('click', function () {
+    const op = $('teacherExam').options[$('teacherExam').selectedIndex];
+    if (op && op.dataset.code) copyText(shortLink(op.dataset.code), this);
+  });
+  $('aikTitle').addEventListener('input', () => { autoCode(); invalidate(); });
+  $('aikLevel').addEventListener('change', () => { autoCode(); invalidate(); });
+  $('aikCode').addEventListener('input', function () { this.dataset.touched = this.value ? '1' : '0'; invalidate(); });
+  $('aikText').addEventListener('input', invalidate);
+  $('aikFile').addEventListener('change', function () {
+    const f = this.files && this.files[0]; if (!f) return;
+    readFileSmart(f).then(t => {
+      $('aikText').value = t;
+      if (!$('aikTitle').value.trim()) { $('aikTitle').value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '); autoCode(); }
+      checkAiken();
+    });
+  });
+  $('btnAikCheck').addEventListener('click', checkAiken);
+  $('btnAikPublish').addEventListener('click', publishAiken);
+}
+
+/* ══════════ Ajustes de la evaluación y eliminar ADA ══════════ */
+function selectedCode() { const op = $('teacherExam').options[$('teacherExam').selectedIndex]; return op && op.dataset.code ? op.dataset.code : ''; }
+function loadSettingsUI() {
+  $('btnDeleteExam').hidden = !selectedCode();
+  $('setSaved').textContent = '';
+  if (sampleMode) return;
+  Store.getSettings(examId).then(st => {
+    $('setRanking').value = st.ranking || 'puntos';
+    $('setOpen').value = st.open === false ? '0' : '1';
+  }).catch(() => { $('setSaved').textContent = 'No se pudieron leer los ajustes.'; });
+}
+function saveSettingsUI() {
+  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1' };
+  if (sampleMode) { $('setSaved').textContent = '✔ Guardado'; return; }
+  $('setSaved').textContent = 'Guardando…';
+  Store.saveSettings(examId, st).then(() => { $('setSaved').textContent = '✔ Guardado'; })
+    .catch(e => { $('setSaved').textContent = 'No se pudo guardar (' + e.message + ').'; });
+}
+function deleteExam() {
+  const code = selectedCode(); if (!code) return;
+  armButton($('btnDeleteExam'), async () => {
+    $('setSaved').textContent = 'Eliminando ADA…';
+    try {
+      if (!sampleMode) { await Store.deleteAllResults(RESULT_PREFIX + code); await Store.deleteSettings(RESULT_PREFIX + code); await deleteBank(code); }
+      banks = banks.filter(b => b.code !== code);
+      examId = EXAM_ID; renderExamOptions(); load();
+      $('setSaved').textContent = '✔ ADA eliminada con todas sus notas';
+    } catch (e) { $('setSaved').textContent = 'No se pudo eliminar (' + e.message + ').'; }
+  }, 'ELIMINAR ADA');
+}
+function initSettings() {
+  $('setRanking').addEventListener('change', saveSettingsUI);
+  $('setOpen').addEventListener('change', saveSettingsUI);
+  $('btnDeleteExam').addEventListener('click', deleteExam);
+}

@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Super Economía Kart</title>
+<meta name="description" content="Juego de karts 3D que evalúa 20 preguntas de economía · Historia y Ciudadanía 1BGU">
+<meta name="theme-color" content="#0a2a8a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,600;0,700;0,800;0,900;1,800;1,900&family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="src/styles.css">
+<script type="importmap">{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body class="is-title">
+
+<!-- Lienzo del motor 3D -->
+<div id="game-root" aria-label="Carrera" role="application"></div>
+<div id="titleShade" aria-hidden="true"></div>
+
+<!-- ═════════ HUD estilo MK8 ═════════ -->
+<div id="hud" hidden aria-label="Marcador de carrera">
+  <div class="hud-item-slot" aria-label="Objeto">
+    <div class="item-ring"><canvas id="itemCanvas" width="128" height="128"></canvas></div>
+  </div>
+  <div class="hud-tr">
+    <div class="hud-time" aria-label="Tiempo de carrera"><span class="hud-k">TIEMPO</span><span id="hudTime">0:00.000</span></div>
+    <div class="hud-gates" id="hudGatesBox" aria-label="Portales respondidos"><span class="eco-ico">$</span><span id="hudGates">0/5</span></div>
+  </div>
+  <canvas id="minimap" width="220" height="220" aria-label="Minimapa"></canvas>
+  <div class="hud-bl">
+    <div class="hud-coins"><span class="coin3d" aria-hidden="true">$</span><span id="hudCoins">0</span></div>
+    <div class="hud-lap"><span class="hud-k">VUELTA</span><span id="hudLap">1</span><span class="lap-of">/<span id="hudLaps">3</span></span></div>
+  </div>
+  <div class="hud-br">
+    <div class="speedo" aria-label="Velocidad"><div class="speedo-arc" id="speedoArc"></div><div class="speedo-num"><span id="hudSpeed">0</span><small>km/h</small></div></div>
+    <div class="hud-pos" id="hudPos" data-pos="1" aria-live="polite"><span id="hudPosNum">1</span><sup>º</sup></div>
+  </div>
+  <div class="hud-btns">
+    <button class="hud-btn" id="hudSound" aria-label="Activar o silenciar sonido" title="Sonido (M)">♪</button>
+    <button class="hud-btn" id="hudPause" aria-label="Pausa" title="Pausa (P)">II</button>
+  </div>
+  <div class="final-lap" id="finalLapBanner" hidden aria-hidden="true"><span>¡VUELTA FINAL!</span></div>
+</div>
+
+<!-- Banner compacto de pregunta (mientras conduce) -->
+<div id="qBanner" hidden role="region" aria-label="Pregunta activa" aria-live="polite">
+  <div class="qb-head"><span class="qb-tag" id="qbTag">PORTAL 1/5</span><span class="qb-q" id="qbText">Pregunta</span></div>
+  <div class="qb-lane" id="qbLane">¡ELIGE TU CARRIL!</div>
+  <div class="qb-opts" id="qbOpts"></div>
+</div>
+
+<!-- ═════════ TÍTULO ═════════ -->
+<section id="screen-title" class="screen active" aria-labelledby="logoTitle">
+  <div class="title-scroll">
+    <div class="title-wrap">
+      <h1 class="kart-logo" id="logoTitle" aria-label="Super Economía Kart">
+        <span class="kl-super" aria-hidden="true">SUPER</span>
+        <span class="kl-main" aria-hidden="true">ECONOMÍA</span>
+        <span class="kl-kart" aria-hidden="true">KART</span>
+      </h1>
+      <p class="logo-sub" id="appSubtitle">Historia y Ciudadanía · 1BGU</p>
+
+      <div class="title-panel mk-panel" role="form" aria-label="Elige tu piloto">
+        <div class="fields">
+          <div class="field">
+            <label for="courseSelect">CURSO</label>
+            <div class="select-wrap"><select id="courseSelect"><option value="">Todos los cursos</option></select></div>
+          </div>
+          <div class="field field-grow">
+            <label for="studentSelect">PILOTO</label>
+            <div class="select-wrap"><select id="studentSelect"><option value="">Elige tu nombre</option></select></div>
+          </div>
+        </div>
+        <div id="nameError" class="msg msg-err" role="alert"></div>
+        <div id="resumeBox" class="msg msg-resume" hidden></div>
+        <button class="mk-btn mk-red mk-big" id="btnStart" disabled>COMENZAR CARRERA</button>
+        <p class="start-hint" id="startHint">Elige tu nombre para empezar</p>
+        <div class="title-row">
+          <button class="mk-btn mk-blue mk-sm" id="btnHowTo">CÓMO JUGAR</button>
+          <button class="mk-btn mk-green mk-sm" id="btnSoundTitle" aria-pressed="true">♪ SONIDO: SÍ</button>
+          <button class="mk-btn mk-yellow mk-sm" id="btnRankingTitle" hidden>🏆 RANKING</button>
+        </div>
+      </div>
+      <div class="press-start" aria-hidden="true">PULSA START</div>
+      <div id="engineError" class="engine-error" role="status" hidden></div>
+      <div class="title-foot" id="titleFoot" aria-hidden="true">4 PISTAS · 20 PORTALES <span class="eco-ico">$</span> · 1 INTENTO</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ SELECCIÓN DE PERSONAJE ═════════ -->
+<section id="screen-select" class="screen" aria-labelledby="selTitle">
+  <div class="sel-bg" aria-hidden="true"></div>
+  <div class="sel-wrap">
+    <h2 class="sel-title" id="selTitle"><span>ELIGE TU PILOTO</span></h2>
+    <div class="sel-body">
+      <div class="sel-preview mk-panel">
+        <div class="sel-stage"><canvas id="selCanvas" width="520" height="400" aria-hidden="true"></canvas><div class="sel-flat" id="selFlat"></div></div>
+        <div class="sel-info">
+          <div class="sel-name" id="selName">Héroe Económico</div>
+          <div class="sel-weight" id="selWeight">PESO MEDIO</div>
+          <div class="sel-stats" id="selStats"></div>
+        </div>
+      </div>
+      <div class="sel-grid" id="selGrid" role="listbox" aria-label="Personajes"></div>
+    </div>
+    <div class="sel-actions">
+      <button class="mk-btn mk-ghost" id="btnSelBack">VOLVER</button>
+      <button class="mk-btn mk-red mk-big" id="btnSelOk">¡LISTO!</button>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ REGLAS ═════════ -->
+<div class="overlay" id="modal-rules" hidden role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+  <div class="mk-panel modal-card">
+    <button class="x-btn" id="btnCloseRules" aria-label="Cerrar">X</button>
+    <h2 class="mk-h" id="rulesTitle">REGLAS DE LA EVALUACIÓN</h2>
+    <ul class="rules-list" id="rulesBody">
+      <li><span class="r-num" id="rulesWorldsNum">4</span><span>Corres <strong><span id="rulesWorlds">4</span> pistas</strong> de <strong>3 vueltas</strong> contra 7 rivales.</span></li>
+      <li><span class="eco-ico">$</span><span>Cada pista tiene <strong><span id="rulesPerTrack">5</span> portales de pregunta</strong> (<strong><span id="rulesCount">20</span></strong> en total). Antes de cada portal lees la pregunta con calma: la carrera se detiene.</span></li>
+      <li><span class="lane-mini" aria-hidden="true"><i class="la">A</i><i class="lb">B</i><i class="lc">C</i><i class="ld">D</i></span><span>Respondes <strong>conduciendo por el arco</strong> de la opción correcta: <strong>A</strong> rojo, <strong>B</strong> azul, <strong>C</strong> verde, <strong>D</strong> amarillo.</span></li>
+      <li><span class="r-num">★</span><span>Tu <strong>nota depende solo de tus respuestas</strong>: cada acierto vale <strong id="rulesPts">0,5</strong>; la nota es sobre <strong>10</strong>. La posición en la carrera <strong>no afecta la nota</strong>.</span></li>
+      <li><span class="coin3d sm" aria-hidden="true">$</span><span><span id="rulesHint">Puedes pedir una <strong>pista</strong> por 2 monedas. </span>Acertar da un mega turbo; fallar, un trompo.</span></li>
+      <li><span class="r-num">1</span><span><strong>Solo hay un intento.</strong> Al terminar la última pista, tu nota queda guardada y no puedes volver a jugar.</span></li>
+    </ul>
+    <label class="rules-check" for="rulesCheck">
+      <input type="checkbox" id="rulesCheck">
+      <span class="check-box" aria-hidden="true"></span>
+      <span>He leído las reglas y acepto empezar la evaluación.</span>
+    </label>
+    <div class="modal-actions">
+      <button class="mk-btn mk-red" id="btnAcceptRules" disabled>¡ACEPTO!</button>
+      <button class="mk-btn mk-ghost" id="btnCancelRules">MEJOR NO</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════ CÓMO JUGAR ═════════ -->
+<div class="overlay" id="modal-howto" hidden role="dialog" aria-modal="true" aria-labelledby="howTitle">
+  <div class="mk-panel modal-card">
+    <button class="x-btn" id="btnCloseHowTo" aria-label="Cerrar">X</button>
+    <h2 class="mk-h" id="howTitle">CÓMO JUGAR</h2>
+    <div class="howto-grid">
+      <div class="howto-item"><span class="keys"><kbd>↑</kbd><kbd>W</kbd></span><span>Acelerar</span></div>
+      <div class="howto-item"><span class="keys"><kbd>↓</kbd><kbd>S</kbd></span><span>Frenar / reversa</span></div>
+      <div class="howto-item"><span class="keys"><kbd>←</kbd><kbd>→</kbd><em>o</em><kbd>A</kbd><kbd>D</kbd></span><span>Girar</span></div>
+      <div class="howto-item"><span class="keys"><kbd class="wide">ESPACIO</kbd><kbd class="wide">SHIFT</kbd></span><span>Derrapar (mini-turbo)</span></div>
+      <div class="howto-item"><span class="keys"><kbd>X</kbd><kbd>E</kbd><kbd>Z</kbd></span><span>Usar objeto</span></div>
+      <div class="howto-item"><span class="keys"><kbd>C</kbd></span><span>Mirar atrás</span></div>
+      <div class="howto-item"><span class="keys"><kbd>P</kbd><kbd class="wide">ESC</kbd></span><span>Pausa</span></div>
+      <div class="howto-item"><span class="keys"><kbd>M</kbd></span><span>Silenciar</span></div>
+      <div class="howto-item"><span class="keys"><kbd class="wide">ENTER</kbd></span><span>¡A toda velocidad! (cerrar la pregunta)</span></div>
+      <div class="howto-item"><span class="keys"><kbd>H</kbd></span><span>Pedir pista (2 monedas)</span></div>
+    </div>
+    <p class="howto-note">En celular o tableta aparecen un volante virtual y botones de ACELERAR, DERRAPE e ÍTEM. Para responder, entra en el carril del arco con la letra correcta.</p>
+    <div class="modal-actions"><button class="mk-btn mk-yellow" id="btnHowToOk">¡ENTENDIDO!</button></div>
+  </div>
+</div>
+
+<!-- ═════════ TARJETA DE PREGUNTA ═════════ -->
+<div class="overlay q-overlay" id="modal-question" hidden role="dialog" aria-modal="true" aria-labelledby="qText">
+  <div class="q-flash" aria-hidden="true"></div>
+  <div class="q-card" id="qCard">
+    <div class="q-head">
+      <span class="q-gate" aria-hidden="true">$</span>
+      <div class="q-head-txt">
+        <div class="q-kicker">PORTAL ECONÓMICO</div>
+        <div class="q-meta" id="qMeta">Pregunta 1 de 20 · Pista P-1</div>
+      </div>
+      <div class="q-coins" aria-label="Monedas disponibles"><span class="coin3d sm" aria-hidden="true">$</span>×<span id="qCoins">0</span></div>
+    </div>
+    <div class="q-body">
+      <div class="q-topic" id="qTopic">Tema</div>
+      <p class="q-text" id="qText">Enunciado</p>
+      <div class="q-options" id="qOptions" role="group" aria-label="Opciones de respuesta"></div>
+      <div class="q-hint" id="qHint" hidden></div>
+      <div class="q-feedback" id="qFeedback" hidden aria-live="polite"></div>
+      <p class="q-instr" id="qInstr"><span class="q-instr-ico" aria-hidden="true">➜</span><span>Conduce por el <strong>arco de la respuesta correcta</strong>. Los muros cubren toda la pista: ¡elige bien tu carril!</span></p>
+      <div class="q-actions">
+        <button class="mk-btn mk-yellow mk-sm" id="btnHint"><span class="coin3d sm" aria-hidden="true">$</span> PISTA · 2 <kbd class="kb">H</kbd></button>
+        <button class="mk-btn mk-red mk-go" id="btnGo">¡A TODA VELOCIDAD! <kbd class="kb">ENTER</kbd></button>
+        <button class="mk-btn mk-green" id="btnContinue" hidden>CONTINUAR ▶</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════ PAUSA ═════════ -->
+<div class="overlay pause-overlay" id="modal-pause" hidden role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+  <div class="pause-card">
+    <h2 class="pause-title" id="pauseTitle">PAUSA</h2>
+    <div class="pause-menu">
+      <button class="mk-btn mk-red" id="btnResume">▶ CONTINUAR</button>
+      <button class="mk-btn mk-green" id="btnPauseSound">♪ SONIDO: SÍ</button>
+      <button class="mk-btn mk-blue" id="btnPauseControls">CONTROLES</button>
+    </div>
+    <p class="pause-tip">Pulsa <kbd>P</kbd> o <kbd>ESC</kbd> para volver</p>
+  </div>
+</div>
+
+<!-- ═════════ RESULTADOS DE CARRERA ═════════ -->
+<section class="screen results-screen" id="screen-results" aria-labelledby="resTitle">
+  <div class="res-wrap">
+    <div class="res-head">
+      <div class="res-track" id="resTrack">P-1 · CIRCUITO ALDEA DE LOS PÍCAROS</div>
+      <h2 class="res-title" id="resTitle">RESULTADOS</h2>
+    </div>
+    <ol class="res-table" id="resTable"></ol>
+    <div class="res-foot">
+      <div class="res-gates" id="resGates"></div>
+      <button class="mk-btn mk-red mk-big" id="btnResNext">SIGUIENTE PISTA ▶</button>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ PRESENTACIÓN DE PISTA ═════════ -->
+<div class="track-intro" id="screen-transition" hidden aria-live="polite">
+  <div class="ti-stripes" aria-hidden="true"></div>
+  <div class="ti-card">
+    <div class="ti-code" id="trCode">PISTA P-1</div>
+    <div class="ti-name" id="trName">Circuito Aldea de los Pícaros</div>
+    <p class="ti-intro" id="trIntro"></p>
+    <div class="ti-row">
+      <span class="ti-chip"><span class="eco-ico">$</span> <span id="trGates">5 PORTALES</span></span>
+      <span class="ti-chip">3 VUELTAS</span>
+      <span class="ti-chip" id="trChar">HÉROE ECONÓMICO</span>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════ FINAL ═════════ -->
+<section class="screen final-screen" id="screen-final" aria-labelledby="finalTitle">
+  <canvas id="fireworks" aria-hidden="true"></canvas>
+  <div class="final-wrap">
+    <div class="mk-panel final-card">
+      <div class="trophy" aria-hidden="true"><div class="trophy-cup"></div><div class="trophy-base"></div></div>
+      <h2 class="final-title" id="finalTitle">¡COPA COMPLETADA!</h2>
+      <p class="final-sub" id="finalSub">Terminaste el Gran Premio de la Economía.</p>
+      <div class="final-grade-row">
+        <div class="grade-block" aria-label="Tu nota">
+          <span class="grade-lbl">TU NOTA</span>
+          <span class="grade-num" id="finalGrade">0.0</span>
+          <span class="grade-den">/ 10</span>
+        </div>
+        <div class="final-stats">
+          <div class="fstat"><span class="fs-v" id="finCorrect">0/20</span><span class="fs-l">ACIERTOS</span></div>
+          <div class="fstat"><span class="fs-v" id="finWorlds">0/4</span><span class="fs-l">PISTAS</span></div>
+          <div class="fstat"><span class="fs-v" id="finPoints">0</span><span class="fs-l">PUNTOS GP</span></div>
+          <div class="fstat"><span class="fs-v" id="finCoins">0</span><span class="fs-l">MONEDAS</span></div>
+        </div>
+      </div>
+      <div class="save-status" id="saveStatus" role="status">Guardando tu resultado…</div>
+      <div class="final-actions">
+        <button class="mk-btn mk-blue" id="btnToggleReview" aria-expanded="false">VER REVISIÓN DE RESPUESTAS</button>
+        <button class="mk-btn mk-yellow mk-sm" id="btnRankingFinal" hidden>🏆 RANKING</button>
+        <button class="mk-btn mk-ghost mk-sm" id="btnHome">MENÚ PRINCIPAL</button>
+      </div>
+      <div class="review-box" id="reviewBox" hidden></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ PANEL DOCENTE ═════════ -->
+<div class="overlay" id="modal-teacher" hidden role="dialog" aria-modal="true" aria-labelledby="teacherTitle">
+  <div class="mk-panel modal-card teacher-card">
+    <button class="x-btn" id="btnCloseTeacher" aria-label="Cerrar">X</button>
+    <h2 class="mk-h" id="teacherTitle">PANEL DOCENTE</h2>
+    <div id="teacherLogin" class="teacher-login">
+      <label for="teacherKeyInput">Clave del docente</label>
+      <input type="password" id="teacherKeyInput" placeholder="Clave" autocomplete="off">
+      <button class="mk-btn mk-blue mk-sm" id="btnValidateKey">INGRESAR</button>
+      <div id="teacherKeyError" class="msg msg-err"></div>
+    </div>
+    <div id="teacherPanel" hidden>
+      <div class="t-tabs" role="tablist">
+        <button class="t-tab active" id="tabNotas" role="tab" aria-selected="true">NOTAS</button>
+        <button class="t-tab" id="tabAiken" role="tab" aria-selected="false">NUEVA ADA (AIKEN)</button>
+      </div>
+      <div id="paneNotas">
+      <div class="t-exam">
+        <label for="teacherExam">Evaluación</label>
+        <div class="select-wrap sm"><select id="teacherExam" aria-label="Evaluación"></select></div>
+        <button class="mk-btn mk-blue mk-xs" id="btnCopyExamLink" hidden>COPIAR ENLACE</button>
+      </div>
+      <div class="t-settings">
+        <label>Ranking para estudiantes
+          <div class="select-wrap sm"><select id="setRanking">
+            <option value="puntos">Visible · solo puntos de carrera</option>
+            <option value="nota">Visible · con la nota</option>
+            <option value="off">Oculto</option>
+          </select></div></label>
+        <label>Estado
+          <div class="select-wrap sm"><select id="setOpen">
+            <option value="1">Abierta · acepta intentos</option>
+            <option value="0">Cerrada · no acepta intentos</option>
+          </select></div></label>
+        <span class="t-saved" id="setSaved"></span>
+        <button class="mk-btn mk-red mk-xs" id="btnDeleteExam" hidden title="Borra el banco de preguntas, sus ajustes y todas sus notas (doble clic para confirmar)">ELIMINAR ADA</button>
+      </div>
+      <div class="teacher-controls">
+        <div class="select-wrap sm"><select id="teacherFilter" aria-label="Filtrar por curso"><option value="">Todos los cursos</option></select></div>
+        <button class="mk-btn mk-yellow mk-xs" id="btnExport">EXPORTAR CSV</button>
+        <button class="mk-btn mk-blue mk-xs" id="btnReloadTeacher">ACTUALIZAR</button>
+        <span id="teacherCount" class="t-count"></span>
+        <button class="mk-btn mk-red mk-xs" id="btnClearAll">BORRAR TODAS</button>
+      </div>
+      <div class="avg-row" id="teacherAverages"></div>
+      <div class="table-wrap" id="teacherTableWrap"></div>
+      </div>
+      <div id="paneAiken" hidden>
+        <p class="t-help">Sube el banco en <b>formato Aiken</b> (el mismo de Moodle): enunciado, opciones <b>A.</b> a <b>D.</b> y la línea <b>ANSWER:</b>. Cada pregunta debe tener exactamente 4 opciones, una por carril. Con más de 20 preguntas, cada estudiante recibe 20 al azar.</p>
+        <div class="t-form">
+          <label>Nombre de la ADA<input type="text" id="aikTitle" maxlength="80" placeholder="Ej.: ADA 3 · Externalidades"></label>
+          <label>Curso<div class="select-wrap sm"><select id="aikLevel"><option>1BGU</option><option>2BGU</option><option>3BGU</option></select></div></label>
+          <label>Código del enlace<input type="text" id="aikCode" maxlength="48" placeholder="2bgu-ada-3-externalidades"></label>
+        </div>
+        <div class="t-file">
+          <input type="file" id="aikFile" accept=".txt,text/plain">
+          <span class="t-or">o pega el texto aquí abajo</span>
+        </div>
+        <textarea id="aikText" rows="9" spellcheck="false" placeholder="¿Qué mide el PIB real?&#10;A. El valor de la producción a precios corrientes&#10;B. El valor de la producción a precios constantes&#10;C. El ingreso de los hogares&#10;D. El nivel general de precios&#10;ANSWER: B"></textarea>
+        <div class="t-actions">
+          <button class="mk-btn mk-yellow mk-sm" id="btnAikCheck">REVISAR BANCO</button>
+          <button class="mk-btn mk-green mk-sm" id="btnAikPublish" disabled>PUBLICAR Y CREAR ENLACE</button>
+        </div>
+        <div id="aikReport" class="t-report"></div>
+        <div id="aikResult" class="t-result" hidden></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="modal-ranking" hidden role="dialog" aria-modal="true" aria-labelledby="rankTitle">
+  <div class="mk-panel modal-card rank-card">
+    <button class="x-btn" id="btnCloseRanking" aria-label="Cerrar">X</button>
+    <h2 class="mk-h" id="rankTitle">🏆 RANKING</h2>
+    <p class="rk-sub" id="rankSub"></p>
+    <div id="rankBody"></div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<button class="teacher-trigger" id="teacherTrigger" title="Acceso del docente" aria-label="Acceso del docente">●</button>
+
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
