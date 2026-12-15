@@ -126,3 +126,16 @@ export async function deleteSettings(examId) {
   if (STORE_KIND === 'firebase') return fb('ajustes/' + fbKey(examId), 'DELETE');
   await supabaseSend('quiz_results?exam_id=eq.' + SB_SET + '&student_lastname=eq.' + encodeURIComponent(examId), 'DELETE');
 }
+
+/* ══════════ Clave del panel docente (solo la huella SHA-256) ══════════ */
+export async function getTeacherHash() {
+  if (STORE_KIND === 'firebase') { const v = await fbRetry('docente/claveHash'); return typeof v === 'string' ? v : null; }
+  const rows = await supabaseGetWithRetry('quiz_results?exam_id=eq.' + SB_SET + '&student_lastname=eq.__docente__&select=answers&limit=1', 2);
+  return (rows && rows[0] && rows[0].answers && rows[0].answers.claveHash) || null;
+}
+export async function saveTeacherHash(hash) {
+  if (STORE_KIND === 'firebase') return fb('docente/claveHash', 'PUT', hash);
+  const row = { student_name: 'AJUSTES', student_lastname: '__docente__', course: '', exam_id: SB_SET, score: 0, total: 0, grade: 0, timestamp: new Date().toISOString(), attempt: 1, answers: { claveHash: hash } };
+  const r = await supabaseSend('quiz_results?on_conflict=exam_id,student_name,student_lastname', 'POST', row, 'resolution=merge-duplicates,return=minimal');
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+}

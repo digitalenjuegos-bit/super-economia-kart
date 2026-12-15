@@ -9,7 +9,6 @@ import { LS_KEY as BASE_LS_KEY } from './config.js';
 import { ROSTER } from './roster.js';
 import * as L from './ui/logic.js';
 import * as Store from './ui/store.js';
-import { initTeacher, openTeacher, closeTeacher, isTeacherOpen } from './ui/teacher.js';
 
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1021,13 +1020,12 @@ function launchFireworks(duration) {
    la tecla no llega al motor (stopImmediatePropagation). Durante la conducción solo se interceptan P/Esc/M.
    Nunca se bloquea keyup. */
 let titleMusicOn = false;
-function overlayOpen() { return ['modal-rules', 'modal-howto', 'modal-teacher', 'modal-pause', 'screen-transition'].some(id => !$(id).hidden); }
+function overlayOpen() { return ['modal-rules', 'modal-howto', 'modal-pause', 'screen-transition'].some(id => !$(id).hidden); }
 document.addEventListener('keydown', e => {
   const k = e.key;
   /* Atajo del docente en cualquier momento: Alt + Shift + D (pausa la carrera) */
   if (e.altKey && e.shiftKey && (e.code === 'KeyD' || k === 'd' || k === 'D')) { e.preventDefault(); e.stopImmediatePropagation(); openTeacherFromGame(); return; }
   if (cardOpen) { e.stopImmediatePropagation(); cardKey(e); return; }
-  if (isTeacherOpen()) { e.stopImmediatePropagation(); if (k === 'Escape') closeTeacher(); return; }
   if (!$('modal-howto').hidden) { e.stopImmediatePropagation(); if (k === 'Escape') $('modal-howto').hidden = true; return; }
   if (!$('modal-rules').hidden) { e.stopImmediatePropagation(); if (k === 'Escape') closeRulesModal(); return; }
   if (mode === 'play') {
@@ -1074,7 +1072,6 @@ function bindEvents() {
   $('btnGo').addEventListener('click', closeCard);
   $('btnContinue').addEventListener('click', closeCard);
   $('btnResume').addEventListener('click', () => togglePause(false));
-  $('btnPauseTeacher').addEventListener('click', openTeacherFromGame);
   $('btnPauseSound').addEventListener('click', () => setMuted(!localMuted));
   $('btnPauseControls').addEventListener('click', () => { $('modal-howto').hidden = false; setTimeout(() => $('btnHowToOk').focus(), 50); });
   $('hudPause').addEventListener('click', () => togglePause());
@@ -1101,15 +1098,6 @@ function sampleAnswered() {
   }));
   return out;
 }
-function sampleTeacherRows() {
-  const names = [['ALBAN ALTAMIRANO', 'IVANNA', '1BGU A', 18], ['ARTEAGA PLAZA', 'MARIA', '1BGU A', 15], ['CARRILLO PEREZ', 'MIGUEL', '1BGU A', 11],
-    ['AGUILAR BANCHON', 'FELIPE', '1BGU B', 20], ['DARQUEA GUERRERO', 'ISABELLA', '1BGU B', 9], ['ALAVA PONCE', 'ISABELLA', '1BGU C', 16], ['CRUZ PINEDA', 'DOMENICA', '1BGU C', 13]];
-  return names.map((n, i) => ({
-    id: 1000 + i, student_lastname: n[0], student_name: n[1], course: n[2], exam_id: EXAM_ID, score: n[3], total: 20,
-    grade: L.computeGrade(n[3], 20), timestamp: new Date(Date.UTC(2026, 9, 20, 14, 5 + i * 7)).toISOString(), attempt: 1,
-    answers: { completed: true, coins: 20 + i * 3, score_game: 30 + i * 4, character: FALLBACK_CHARS[i].id, items: [] }
-  }));
-}
 function sampleResults() {
   const list = chars(), times = [252340, 253910, 255020, 256870, 258400, 260150, 262980, 266410];
   const order = [1, 0, 2, 3, 4, 5, 6, 7];
@@ -1119,7 +1107,6 @@ async function runShot() {
   const shot = SHOT;
   const w = Math.max(0, Math.min(WORLDS.length - 1, parseInt(PARAMS.get('w'), 10) || 0));
   if (shot === 'title') { await startAttract(); return; }
-  if (shot === 'teacher') { startAttract(); openTeacher({ sampleRows: sampleTeacherRows() }); return; }
   if (shot === 'select') { startAttract(); S.heroName = 'ESTUDIANTE'; await Promise.race([showSelect('heroe'), sleep(50)]); return; }
   if (shot === 'final') {
     mode = 'final'; setBodyMode('final');
@@ -1228,11 +1215,15 @@ function openRanking() {
   Sound.sfx('select');
 }
 
-/* Panel docente desde la carrera: pausa primero y, al cerrar, vuelve al menú de pausa */
+/* Atajo oculto del docente: pausa la carrera y abre el panel en una ventana aparte (pide la clave).
+   El estudiante no ve ningún botón del panel. */
 function openTeacherFromGame() {
   if (cardOpen) return;
   if (mode === 'play' && !pauseOpen) togglePause(true);
-  openTeacher();
+  const q = new URLSearchParams();
+  if (EXAM.custom && EXAM.code) q.set('ada', EXAM.code);
+  if (PARAMS.get('db')) q.set('db', PARAMS.get('db'));
+  window.open('docente.html' + (q.toString() ? '?' + q : ''), 'kart-docente', 'width=1180,height=860');
 }
 
 /* Enlace de ADA roto o inexistente: no se deja jugar con el banco por defecto */
@@ -1248,7 +1239,6 @@ function blockStart(msg) {
   $('titleFoot').innerHTML = WORLDS.length + (WORLDS.length === 1 ? ' PISTA' : ' PISTAS') + ' · ' + TOTAL_QUESTIONS + ' PORTALES <span class="eco-ico">$</span> · 1 INTENTO';
   if (EXAM.custom) document.title = EXAM.title + ' · Super Economía Kart';
   buildRoster();
-  initTeacher();
   bindEvents();
   updateSoundLabels();
   $('btnStart').disabled = true;

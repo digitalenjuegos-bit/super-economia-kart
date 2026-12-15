@@ -9,5 +9,7 @@ export const FIREBASE_ROOT = 'kart_economia';
 export const EXAM_ID = 'mario-bros-3d-economia-1bgu';
 export const SUPABASE_URL = 'https://iitjrrnndfxqjzkggtog.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_90BfL8Ncg9WyceCdTE5Wzg_9kj14ubv';
-export const TEACHER_KEY = 'DOCENTE2026';
+/* Clave del panel docente: solo se guarda su huella SHA-256 (no la clave). Si el docente la cambia
+   desde el panel, la nueva huella queda en el servidor y reemplaza a esta. */
+export const TEACHER_KEY_HASH = '7e1d67c1260f8592ee80e0eac8535a2b2aee7c80a92f9be791b7d4acbda7b699';
 export const LS_KEY = 'super_economia_bros_3d_v1';

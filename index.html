@@ -197,9 +197,8 @@
       <button class="mk-btn mk-red" id="btnResume">▶ CONTINUAR</button>
       <button class="mk-btn mk-green" id="btnPauseSound">♪ SONIDO: SÍ</button>
       <button class="mk-btn mk-blue" id="btnPauseControls">CONTROLES</button>
-      <button class="mk-btn mk-ghost mk-sm" id="btnPauseTeacher">PANEL DOCENTE</button>
     </div>
-    <p class="pause-tip">Pulsa <kbd>P</kbd> o <kbd>ESC</kbd> para volver · Docente: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd></p>
+    <p class="pause-tip">Pulsa <kbd>P</kbd> o <kbd>ESC</kbd> para volver</p>
   </div>
 </div>
 
@@ -266,81 +265,6 @@
 </section>
 
 <!-- ═════════ PANEL DOCENTE ═════════ -->
-<div class="overlay" id="modal-teacher" hidden role="dialog" aria-modal="true" aria-labelledby="teacherTitle">
-  <div class="mk-panel modal-card teacher-card">
-    <button class="x-btn" id="btnCloseTeacher" aria-label="Cerrar">X</button>
-    <h2 class="mk-h" id="teacherTitle">PANEL DOCENTE</h2>
-    <div id="teacherLogin" class="teacher-login">
-      <label for="teacherKeyInput">Clave del docente</label>
-      <input type="password" id="teacherKeyInput" placeholder="Clave" autocomplete="off">
-      <button class="mk-btn mk-blue mk-sm" id="btnValidateKey">INGRESAR</button>
-      <div id="teacherKeyError" class="msg msg-err"></div>
-    </div>
-    <div id="teacherPanel" hidden>
-      <div class="t-tabs" role="tablist">
-        <button class="t-tab active" id="tabNotas" role="tab" aria-selected="true">NOTAS</button>
-        <button class="t-tab" id="tabAiken" role="tab" aria-selected="false">NUEVA ADA (AIKEN)</button>
-      </div>
-      <div id="paneNotas">
-      <div class="t-exam">
-        <label for="teacherExam">Evaluación</label>
-        <div class="select-wrap sm"><select id="teacherExam" aria-label="Evaluación"></select></div>
-        <button class="mk-btn mk-blue mk-xs" id="btnCopyExamLink" hidden>COPIAR ENLACE</button>
-      </div>
-      <div class="t-settings">
-        <label>Ranking para estudiantes
-          <div class="select-wrap sm"><select id="setRanking">
-            <option value="puntos">Visible · solo puntos de carrera</option>
-            <option value="nota">Visible · con la nota</option>
-            <option value="off">Oculto</option>
-          </select></div></label>
-        <label>Estado
-          <div class="select-wrap sm"><select id="setOpen">
-            <option value="1">Abierta · acepta intentos</option>
-            <option value="0">Cerrada · no acepta intentos</option>
-          </select></div></label>
-        <label>Vueltas por pista
-          <div class="select-wrap sm"><select id="setLaps"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div></label>
-        <label id="setQWrap">Preguntas por estudiante
-          <input type="number" id="setQuestions" min="1" max="20" step="1" placeholder="todas"></label>
-        <span class="t-saved" id="setSaved"></span>
-        <button class="mk-btn mk-yellow mk-xs" id="btnEditBank">EDITAR PREGUNTAS</button>
-        <p class="t-help t-note">Los cambios se aplican a quien abra o recargue el juego después de guardarlos. Un estudiante que ya está corriendo termina con los ajustes con los que empezó.</p>
-        <button class="mk-btn mk-red mk-xs" id="btnDeleteExam" hidden title="Borra el banco de preguntas, sus ajustes y todas sus notas (doble clic para confirmar)">ELIMINAR ADA</button>
-      </div>
-      <div class="teacher-controls">
-        <div class="select-wrap sm"><select id="teacherFilter" aria-label="Filtrar por curso"><option value="">Todos los cursos</option></select></div>
-        <button class="mk-btn mk-yellow mk-xs" id="btnExport">EXPORTAR CSV</button>
-        <button class="mk-btn mk-blue mk-xs" id="btnReloadTeacher">ACTUALIZAR</button>
-        <span id="teacherCount" class="t-count"></span>
-        <button class="mk-btn mk-red mk-xs" id="btnClearAll">BORRAR TODAS</button>
-      </div>
-      <div class="avg-row" id="teacherAverages"></div>
-      <div class="table-wrap" id="teacherTableWrap"></div>
-      </div>
-      <div id="paneAiken" hidden>
-        <p class="t-help">Sube el banco en <b>formato Aiken</b> (el mismo de Moodle): enunciado, opciones <b>A.</b> a <b>D.</b> y la línea <b>ANSWER:</b>. Cada pregunta debe tener exactamente 4 opciones, una por carril. Con más de 20 preguntas, cada estudiante recibe 20 al azar.</p>
-        <div class="t-form">
-          <label>Nombre de la ADA<input type="text" id="aikTitle" maxlength="80" placeholder="Ej.: ADA 3 · Externalidades"></label>
-          <label>Curso<div class="select-wrap sm"><select id="aikLevel"><option>1BGU</option><option>2BGU</option><option>3BGU</option></select></div></label>
-          <label>Código del enlace<input type="text" id="aikCode" maxlength="48" placeholder="2bgu-ada-3-externalidades"></label>
-        </div>
-        <div class="t-file">
-          <input type="file" id="aikFile" accept=".txt,text/plain">
-          <span class="t-or">o pega el texto aquí abajo</span>
-        </div>
-        <textarea id="aikText" rows="9" spellcheck="false" placeholder="¿Qué mide el PIB real?&#10;A. El valor de la producción a precios corrientes&#10;B. El valor de la producción a precios constantes&#10;C. El ingreso de los hogares&#10;D. El nivel general de precios&#10;ANSWER: B"></textarea>
-        <div class="t-actions">
-          <button class="mk-btn mk-yellow mk-sm" id="btnAikCheck">REVISAR BANCO</button>
-          <button class="mk-btn mk-green mk-sm" id="btnAikPublish" disabled>PUBLICAR Y CREAR ENLACE</button>
-        </div>
-        <div id="aikReport" class="t-report"></div>
-        <div id="aikResult" class="t-result" hidden></div>
-      </div>
-    </div>
-  </div>
-</div>
-
 <div class="overlay" id="modal-ranking" hidden role="dialog" aria-modal="true" aria-labelledby="rankTitle">
   <div class="mk-panel modal-card rank-card">
     <button class="x-btn" id="btnCloseRanking" aria-label="Cerrar">X</button>
@@ -351,7 +275,6 @@
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
-<button class="teacher-trigger" id="teacherTrigger" title="Acceso del docente" aria-label="Acceso del docente">●</button>
 
 <script type="module" src="src/app.js"></script>
 </body>

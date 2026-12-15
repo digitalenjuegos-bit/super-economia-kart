@@ -711,3 +711,13 @@ body.is-playing .teacher-trigger, body.is-select .teacher-trigger{ display:none;
 .t-settings input[type=number]{ width:110px; font:700 14px var(--mk); padding:8px 10px; border:2px solid var(--ink); border-radius:8px; }
 .t-note{ flex:1 1 100%; margin:0; font-size:12px; }
 .pause-tip kbd{ font-size:11px; }
+
+/* ── Página del panel docente (docente.html) ── */
+body.docente-page{ overflow:auto; background:linear-gradient(160deg,#0b2a8a,#06123f); min-height:100%; }
+.docente-overlay{ position:static !important; display:block !important; background:none !important; padding:20px 12px 40px; }
+.docente-overlay .teacher-card{ width:min(1100px, 100%); max-height:none; margin:0 auto; }
+.t-center{ text-align:center; }
+.link-btn{ background:none; border:none; padding:0; font:inherit; color:var(--blue); text-decoration:underline; cursor:pointer; }
+.t-form-2{ grid-template-columns:1fr 1fr; }
+#keyMsg{ font-size:13px; padding:6px 10px; border-radius:8px; }
+#keyMsg:empty{ display:none; }

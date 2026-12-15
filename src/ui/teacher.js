@@ -1,6 +1,6 @@
 /* Panel docente: clave, notas por ADA (tabla, filtro por curso, promedios, eliminar, borrar, CSV)
    y creación de ADAs desde un banco Aiken. */
-import { EXAM_ID, TEACHER_KEY } from '../config.js';
+import { EXAM_ID, TEACHER_KEY_HASH } from '../config.js';
 import * as Store from './store.js';
 import { escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions } from './logic.js';
 import { QUESTION_BANK } from '../bank.js';
@@ -107,6 +107,7 @@ function load() {
 }
 
 function showPanel() {
+  if ($('btnLogout')) $('btnLogout').hidden = sampleMode;
   $('teacherLogin').hidden = true;
   $('teacherPanel').hidden = false;
   renderExamOptions();
@@ -121,7 +122,11 @@ export function openTeacher(opts = {}) {
   requestAnimationFrame(() => m.classList.add('open'));
   if (opts.sampleRows) { sampleMode = true; authenticated = true; allRows = opts.sampleRows.slice(); }
   if (authenticated) showPanel();
-  else {
+  else if (!opts.sampleRows) { restoreSession().then(ok => { if (!ok) showLogin(); }); }
+  else showLogin();
+}
+function showLogin() {
+  {
     $('teacherLogin').hidden = false; $('teacherPanel').hidden = true;
     $('teacherKeyError').classList.remove('show');
     $('teacherKeyInput').value = '';
@@ -129,6 +134,7 @@ export function openTeacher(opts = {}) {
   }
 }
 export function closeTeacher() {
+  if (document.body.classList.contains('docente-page')) { window.close(); return; }   /* ventana aparte */
   const m = $('modal-teacher');
   m.classList.remove('open');
   m.hidden = true;
@@ -136,13 +142,47 @@ export function closeTeacher() {
 }
 export function isTeacherOpen() { return !$('modal-teacher').hidden; }
 
-function validateKey() {
+/* ── Clave: se compara la huella SHA-256 (la del servidor, si el docente la cambió; si no, la de config.js) ── */
+const SESSION_KEY = 'kart_docente_sesion';
+async function sha256(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function currentHash() {
+  try { return (await Store.getTeacherHash()) || TEACHER_KEY_HASH; } catch (e) { return TEACHER_KEY_HASH; }
+}
+async function validateKey() {
   const key = $('teacherKeyInput').value.trim();
   const err = $('teacherKeyError');
-  if (key !== TEACHER_KEY) { err.textContent = 'Clave incorrecta.'; err.classList.add('show'); return; }
+  if (!key) return;
+  const [h, good] = await Promise.all([sha256(key), currentHash()]);
+  if (h !== good) { err.textContent = 'Clave incorrecta.'; err.classList.add('show'); $('teacherKeyInput').select(); return; }
   err.classList.remove('show');
+  try { sessionStorage.setItem(SESSION_KEY, h); } catch (e) {}
   authenticated = true;
   showPanel();
+}
+async function restoreSession() {
+  let h = null; try { h = sessionStorage.getItem(SESSION_KEY); } catch (e) {}
+  if (h && h === await currentHash()) { authenticated = true; showPanel(); return true; }
+  return false;
+}
+function logout() {
+  try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+  authenticated = false; location.reload();
+}
+async function changeKey() {
+  const a = $('newKey1').value.trim(), b = $('newKey2').value.trim(), msg = $('keyMsg');
+  if (a.length < 6) { msg.className = 't-bad'; msg.textContent = 'La clave nueva debe tener al menos 6 caracteres.'; return; }
+  if (a !== b) { msg.className = 't-bad'; msg.textContent = 'Las dos claves no coinciden.'; return; }
+  if (sampleMode) { msg.className = 't-good'; msg.textContent = '✔ (modo de muestra) Clave cambiada.'; return; }
+  try {
+    const h = await sha256(a);
+    await Store.saveTeacherHash(h);
+    try { sessionStorage.setItem(SESSION_KEY, h); } catch (e) {}
+    $('newKey1').value = $('newKey2').value = '';
+    msg.className = 't-good'; msg.textContent = '✔ Clave cambiada. Desde ahora el panel solo se abre con la clave nueva.';
+  } catch (e) { msg.className = 't-bad'; msg.textContent = 'No se pudo guardar la clave (' + e.message + ').'; }
 }
 
 /* Borra exactamente las notas que se ven (todas o las del curso filtrado) */
@@ -173,7 +213,9 @@ function exportCSV() {
 }
 
 export function initTeacher() {
-  $('teacherTrigger').addEventListener('click', () => openTeacher());
+  if ($('teacherTrigger')) $('teacherTrigger').addEventListener('click', () => openTeacher());
+  if ($('btnLogout')) $('btnLogout').addEventListener('click', logout);
+  if ($('btnChangeKey')) $('btnChangeKey').addEventListener('click', changeKey);
   $('btnCloseTeacher').addEventListener('click', closeTeacher);
   $('btnValidateKey').addEventListener('click', validateKey);
   $('teacherKeyInput').addEventListener('keydown', e => { if (e.key === 'Enter') validateKey(); });
@@ -216,10 +258,11 @@ function fallbackCopy(text, done) {
 /* ══════════ Nueva ADA desde Aiken ══════════ */
 let parsed = null;
 function setTab(which) {
-  const aik = which === 'aiken';
-  $('paneNotas').hidden = aik; $('paneAiken').hidden = !aik;
-  $('tabNotas').classList.toggle('active', !aik); $('tabAiken').classList.toggle('active', aik);
-  $('tabNotas').setAttribute('aria-selected', String(!aik)); $('tabAiken').setAttribute('aria-selected', String(aik));
+  [['notas', 'tabNotas', 'paneNotas'], ['aiken', 'tabAiken', 'paneAiken'], ['clave', 'tabClave', 'paneClave']].forEach(([k, t, p]) => {
+    if (!$(t)) return;
+    const on = k === which;
+    $(p).hidden = !on; $(t).classList.toggle('active', on); $(t).setAttribute('aria-selected', String(on));
+  });
 }
 function autoCode() {
   if ($('aikCode').dataset.touched === '1') return;
@@ -301,6 +344,7 @@ async function publishAiken() {
 function initAiken() {
   $('tabNotas').addEventListener('click', () => setTab('notas'));
   $('tabAiken').addEventListener('click', () => setTab('aiken'));
+  if ($('tabClave')) $('tabClave').addEventListener('click', () => setTab('clave'));
   $('teacherExam').addEventListener('change', function () {
     examId = this.value; $('teacherFilter').value = '';
     const op = this.options[this.selectedIndex]; $('btnCopyExamLink').hidden = !(op && op.dataset.code);
