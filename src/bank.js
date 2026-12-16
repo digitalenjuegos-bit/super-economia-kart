@@ -2,7 +2,7 @@
 export const QUESTION_BANK = {
  "exam_id": "mario-bros-3d-economia-1bgu",
  "title": "Super Economía Kart",
- "subtitle": "Economía IB · Introducción a la Economía",
+ "subtitle": "Economía IB",
  "points_per_question": 0.5,
  "total_questions": 20,
  "worlds": [

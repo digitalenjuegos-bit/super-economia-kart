@@ -59,7 +59,7 @@ function start() {
   clearTimeout(timer); refresh();
 }
 
-$('lvTitle').textContent = EXAM.blocked ? 'ADA no disponible' : (EXAM.custom ? EXAM.title : 'Economía IB · Introducción a la Economía');
+$('lvTitle').textContent = EXAM.blocked ? 'ADA no disponible' : (EXAM.custom ? EXAM.title : 'Economía IB');
 document.title = 'Ranking en vivo · ' + $('lvTitle').textContent;
 $('lvCourse').addEventListener('change', render);
 $('lvMode').addEventListener('change', render);
