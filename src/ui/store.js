@@ -138,6 +138,39 @@ export async function saveActive(code) {
   return code ? fb('activa', 'PUT', code) : fb('activa', 'DELETE');
 }
 
+/* ══════════ Nóminas por periodo lectivo ══════════
+   nominas/<periodo>/{ label, cursos: { <curso>: { course, students[], updated } } }
+   nominas_activo = <periodo> que usa el juego (sin él: listas incluidas en roster.js) */
+export async function getActivePeriod() {
+  if (STORE_KIND !== 'firebase') return null;
+  const v = await fbRetry('nominas_activo'); return typeof v === 'string' && v ? v : null;
+}
+export async function setActivePeriod(key) {
+  if (STORE_KIND !== 'firebase') throw new Error('solo disponible con Firebase');
+  return key ? fb('nominas_activo', 'PUT', key) : fb('nominas_activo', 'DELETE');
+}
+export async function listPeriods() {
+  if (STORE_KIND !== 'firebase') return [];
+  const o = await fbRetry('nominas');
+  return Object.entries(o || {}).map(([key, p]) => ({ key, label: (p && p.label) || key,
+    courses: Object.values((p && p.cursos) || {}).filter(c => c && c.course).map(c => ({ course: c.course, students: c.students || [], updated: c.updated }))
+      .sort((a, b) => a.course.localeCompare(b.course)) })).sort((a, b) => b.label.localeCompare(a.label));
+}
+export async function getPeriod(key) {
+  const p = await fbRetry('nominas/' + fbKey(key));
+  if (!p) return null;
+  return { key, label: p.label || key, courses: Object.values(p.cursos || {}).filter(c => c && c.course) };
+}
+export async function saveCourseRoster(key, label, course, students) {
+  if (STORE_KIND !== 'firebase') throw new Error('solo disponible con Firebase');
+  await fb('nominas/' + fbKey(key) + '/label', 'PUT', label);
+  await fb('nominas/' + fbKey(key) + '/cursos/' + fbKey(course), 'PUT', { course, students, updated: new Date().toISOString() });
+  const back = await fb('nominas/' + fbKey(key) + '/cursos/' + fbKey(course));
+  if (!back || (back.students || []).length !== students.length) throw new Error('la verificación de la subida no coincidió');
+}
+export async function deleteCourseRoster(key, course) { return fb('nominas/' + fbKey(key) + '/cursos/' + fbKey(course), 'DELETE'); }
+export async function deletePeriod(key) { return fb('nominas/' + fbKey(key), 'DELETE'); }
+
 /* ══════════ Clave del panel docente (solo la huella SHA-256) ══════════ */
 export async function getTeacherHash() {
   if (STORE_KIND === 'firebase') { const v = await fbRetry('docente/claveHash'); return typeof v === 'string' ? v : null; }

@@ -319,3 +319,38 @@ export function rankRows(rows, mode = 'nota') {
   return list;
 }
 export function studentKeyOf(r) { return normalizeName((r.student_lastname || '') + ', ' + (r.student_name || '')); }
+
+
+/* ─── Nóminas: texto pegado (Word, Excel, PDF) → "APELLIDOS, NOMBRES" ───
+   Quita números de fila, cédulas, correos y encabezados. Con dos columnas de
+   texto toma la 1.ª como apellidos y la 2.ª como nombres; con una sola usa
+   la coma o, sin coma, los dos primeros nombres como apellidos. */
+const HEADER_RE = /^(n[º°o]?\.?|#|apellidos?|nombres?|apellidos? y nombres?|nombres? y apellidos?|estudiantes?|alumnos?|c[eé]dula|correo|email|curso|paralelo)$/i;
+export function parseRosterText(text) {
+  const students = [], skipped = [], seen = new Map(), dupes = [];
+  String(text || '').split(/\r?\n/).forEach((raw, i) => {
+    let line = raw.replace(/ /g, ' ').trim();
+    if (!line) return;
+    let cells = /[\t;]/.test(line) ? line.split(/[\t;]/) : [line];
+    cells = cells.map(c => c.trim().replace(/^"|"$/g, '').trim())
+      .map(c => c.replace(/^\d{1,3}\s*[.)\-–]?\s+(?=\D)/, ''))          /* "12. PÉREZ…" */
+      .map(c => c.replace(/\S+@\S+/g, '').replace(/\b\d{9,13}\b/g, '').trim())   /* correos y cédulas */
+      .filter(c => c && !/^[\d.,\-–\s]+$/.test(c));
+    if (!cells.length) return;
+    if (cells.every(c => HEADER_RE.test(c.replace(/[:.]$/, '')))) { skipped.push({ line: i + 1, text: raw.trim(), why: 'encabezado' }); return; }
+    let lastname, name;
+    if (cells.length >= 2) { lastname = cells[0]; name = cells[1]; if (lastname.includes(',')) { const p = parseName(lastname); lastname = p.lastname; name = p.name || name; } }
+    else { const p = parseName(cells[0]); lastname = p.lastname; name = p.name; }
+    lastname = normalizeName(lastname).replace(/,/g, ''); name = normalizeName(name).replace(/,/g, '');
+    if (!lastname || !/[A-ZÁÉÍÓÚÑÜ]/.test(lastname)) { skipped.push({ line: i + 1, text: raw.trim(), why: 'sin nombre' }); return; }
+    const full = name ? lastname + ', ' + name : lastname;
+    const key = slugify(full);
+    if (seen.has(key)) { dupes.push({ line: i + 1, full }); return; }
+    seen.set(key, true);
+    students.push(full);
+  });
+  return { students, skipped, dupes };
+}
+export const PARALELOS = ['', 'A', 'B', 'C', 'D', 'E', 'F'];
+export function courseName(level, paralelo) { return paralelo ? level + ' ' + paralelo : level; }
+export function periodKey(label) { return slugify(label) || 'periodo'; }

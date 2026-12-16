@@ -2,9 +2,11 @@
    y creación de ADAs desde un banco Aiken. */
 import { EXAM_ID, TEACHER_KEY_HASH } from '../config.js';
 import * as Store from './store.js';
-import { escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions } from './logic.js';
+import { escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions, parseRosterText, courseName, periodKey } from './logic.js';
 import { QUESTION_BANK } from '../bank.js';
-import { ROSTER } from '../roster.js';
+import { ROSTER as ROSTER_START, ROSTER_INFO } from '../rosterLive.js';
+import { ROSTER as ROSTER_BUILTIN } from '../roster.js';
+let ROSTER = ROSTER_START;   /* se actualiza al cambiar el periodo activo desde la pestaña NÓMINAS */
 import { EXAM, RESULT_PREFIX, LEVELS, listBanks, uploadBank, deleteBank, shortLink, longLink, gameBaseUrl } from '../exam.js';
 
 const $ = id => document.getElementById(id);
@@ -228,12 +230,14 @@ async function exportXLSX() {
   try {
     const XLSX = await import('../vendor/xlsx.mjs');
     const info = examInfo(), f = $('teacherFilter').value;
+    const per = ROSTER_INFO.period || '';
+    const rowsP = allRows.filter(r => !per || !(r.answers && r.answers.periodo) || r.answers.periodo === per);   /* notas de otro periodo, fuera */
     const byKey = new Map();
-    allRows.forEach(r => {   /* si hubiera dos filas del mismo estudiante, gana la más reciente */
+    rowsP.forEach(r => {   /* si hubiera dos filas del mismo estudiante, gana la más reciente */
       const k = Store.studentKey(r), prev = byKey.get(k);
       if (!prev || String(r.timestamp) > String(prev.timestamp)) byKey.set(k, r);
     });
-    const rowCourses = [...new Set(allRows.map(r => r.course || '1BGU'))];
+    const rowCourses = [...new Set(rowsP.map(r => r.course || '1BGU'))];
     let courses = Object.keys(ROSTER).filter(c => info.level ? c.indexOf(info.level) === 0 : rowCourses.includes(c));
     rowCourses.forEach(c => { if (!courses.includes(c)) courses.push(c); });
     if (f) courses = courses.filter(c => c === f);
@@ -243,7 +247,7 @@ async function exportXLSX() {
     courses.forEach(course => {
       const lista = (ROSTER[course] || []).map(full => { const p = L_parse(full); return { lastname: p.lastname, name: p.name }; });
       /* estudiantes que jugaron pero no están en la lista del curso: al final */
-      allRows.filter(r => (r.course || '1BGU') === course).forEach(r => {
+      rowsP.filter(r => (r.course || '1BGU') === course).forEach(r => {
         if (!lista.some(s => Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }) === Store.studentKey(r)))
           lista.push({ lastname: r.student_lastname || '', name: r.student_name || '', extra: true });
       });
@@ -261,7 +265,7 @@ async function exportXLSX() {
       for (let i = 1; i < aoa.length; i++) { const c = ws[XLSX.utils.encode_cell({ r: i, c: 3 })]; if (c && c.t === 'n') c.z = '0.00'; }
       XLSX.utils.book_append_sheet(wb, ws, course.slice(0, 31));
     });
-    const head = [['Super Economía Kart · ' + info.title], ['Exportado: ' + new Date().toLocaleString('es-EC') + (f ? ' · ' + f : '')], [],
+    const head = [['Super Economía Kart · ' + info.title], ['Exportado: ' + new Date().toLocaleString('es-EC') + (f ? ' · ' + f : '') + (per ? ' · Periodo ' + per : '')], [],
       ['Curso', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha']];
     const wsR = XLSX.utils.aoa_to_sheet(head.concat(resumen));
     wsR['!cols'] = [{ wch: 9 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }];
@@ -279,6 +283,149 @@ async function exportXLSX() {
 function L_parse(full) {
   const s = String(full).trim(), i = s.indexOf(',');
   return i > 0 ? { lastname: s.slice(0, i).trim(), name: s.slice(i + 1).trim() } : { lastname: s, name: '' };
+}
+
+/* ══════════ NÓMINAS por periodo lectivo ══════════ */
+let periods = [], activePeriod = null, nomParsed = null;
+function nomCourse() { return courseName($('nomLevel').value, $('nomPar').value); }
+function nomInvalidate() { nomParsed = null; $('btnNomSave').disabled = true; }
+function renderNomNow() {
+  const p = periods.find(x => x.key === activePeriod);
+  $('nomNow').innerHTML = p
+    ? 'Periodo en uso en el juego: <b>' + escapeHtml(p.label) + '</b> · ' + p.courses.length + ' curso(s), ' + p.courses.reduce((s, c) => s + c.students.length, 0) + ' estudiantes'
+    : 'El juego usa las <b>listas incluidas</b> (' + Object.keys(ROSTER_BUILTIN).join(', ') + '). Carga las nóminas de un periodo y pulsa <b>USAR ESTE PERIODO</b>.';
+}
+function renderNomList() {
+  const box = $('nomList');
+  $('nomPeriodList').innerHTML = periods.map(p => '<option value="' + escapeHtml(p.label) + '">').join('');
+  if (!periods.length) {
+    box.innerHTML = '<p class="t-help">Todavía no hay nóminas guardadas. <button class="mk-btn mk-blue mk-xs" id="btnNomSeed">COPIAR LAS LISTAS INCLUIDAS A UN PERIODO</button></p>';
+    $('btnNomSeed').addEventListener('click', seedPeriod);
+    return;
+  }
+  box.innerHTML = periods.map(p => {
+    const on = p.key === activePeriod;
+    return '<div class="nm-period' + (on ? ' on' : '') + '"><div class="nm-ph"><b>' + escapeHtml(p.label) + '</b>' + (on ? '<span class="nm-badge">EN USO</span>' : '') +
+      '<span class="nm-sp"></span>' +
+      (on ? '<button class="mk-btn mk-blue mk-xs" data-nom-off="1">VOLVER A LAS LISTAS INCLUIDAS</button>' : '<button class="mk-btn mk-green mk-xs" data-nom-use="' + escapeHtml(p.key) + '">USAR ESTE PERIODO</button>') +
+      '<button class="mk-btn mk-red mk-xs" data-nom-delp="' + escapeHtml(p.key) + '">BORRAR PERIODO</button></div>' +
+      (p.courses.length ? '<table class="nm-t"><tbody>' + p.courses.map(c =>
+        '<tr><td><b>' + escapeHtml(c.course) + '</b></td><td>' + c.students.length + ' estudiantes</td>' +
+        '<td class="nm-act"><button class="link-btn" data-nom-edit="' + escapeHtml(p.key) + '|' + escapeHtml(c.course) + '">ver / editar</button> · ' +
+        '<button class="link-btn nm-del" data-nom-delc="' + escapeHtml(p.key) + '|' + escapeHtml(c.course) + '">borrar</button></td></tr>').join('') + '</tbody></table>'
+        : '<p class="t-help">Sin cursos.</p>') + '</div>';
+  }).join('');
+  box.querySelectorAll('[data-nom-use]').forEach(b => b.addEventListener('click', () => usePeriod(b.dataset.nomUse)));
+  box.querySelectorAll('[data-nom-off]').forEach(b => b.addEventListener('click', () => usePeriod(null)));
+  box.querySelectorAll('[data-nom-delp]').forEach(b => b.addEventListener('click', () => armButton(b, () => delPeriod(b.dataset.nomDelp), 'BORRAR PERIODO')));
+  box.querySelectorAll('[data-nom-delc]').forEach(b => b.addEventListener('click', () => armButton(b, () => { const [k, c] = b.dataset.nomDelc.split('|'); delCourse(k, c); }, 'borrar')));
+  box.querySelectorAll('[data-nom-edit]').forEach(b => b.addEventListener('click', () => { const [k, c] = b.dataset.nomEdit.split('|'); editCourse(k, c); }));
+}
+function refreshPeriods() {
+  if (sampleMode) { renderNomNow(); renderNomList(); return Promise.resolve(); }
+  return Promise.all([Store.listPeriods(), Store.getActivePeriod()]).then(([ps, a]) => {
+    periods = ps; activePeriod = a;
+    if (!$('nomPeriod').value) $('nomPeriod').value = (periods.find(p => p.key === a) || periods[0] || { label: defaultPeriod() }).label;
+    renderNomNow(); renderNomList();
+  }).catch(e => { $('nomNow').textContent = 'No se pudieron leer las nóminas (' + e.message + ').'; });
+}
+function defaultPeriod() { const d = new Date(), y = d.getFullYear(); return d.getMonth() >= 3 ? y + '-' + (y + 1) : (y - 1) + '-' + y; }
+async function applyActiveRoster() {   /* el Excel y la lista del panel usan el periodo nuevo sin recargar */
+  const p = periods.find(x => x.key === activePeriod);
+  if (!p) { ROSTER = ROSTER_BUILTIN; Object.assign(ROSTER_INFO, { source: 'builtin', period: '', periodKey: '' }); return; }
+  const r = {}; p.courses.forEach(c => { if (c.students.length) r[c.course] = c.students.slice(); });
+  ROSTER = r; Object.assign(ROSTER_INFO, { source: 'server', period: p.label, periodKey: p.key });
+}
+async function usePeriod(key) {
+  try {
+    if (!sampleMode) await Store.setActivePeriod(key);
+    activePeriod = key; await applyActiveRoster();
+    renderNomNow(); renderNomList();
+    toastT(key ? '✔ El juego usa ahora las nóminas de ' + (periods.find(p => p.key === key) || {}).label : '✔ El juego usa las listas incluidas');
+  } catch (e) { toastT('No se pudo cambiar el periodo (' + e.message + ')'); }
+}
+async function delPeriod(key) {
+  try {
+    if (key === activePeriod) { await Store.setActivePeriod(null); activePeriod = null; }
+    await Store.deletePeriod(key); await refreshPeriods(); await applyActiveRoster();
+    toastT('✔ Periodo borrado');
+  } catch (e) { toastT('No se pudo borrar (' + e.message + ')'); }
+}
+async function delCourse(key, course) {
+  try { await Store.deleteCourseRoster(key, course); await refreshPeriods(); await applyActiveRoster(); toastT('✔ Nómina de ' + course + ' borrada'); }
+  catch (e) { toastT('No se pudo borrar (' + e.message + ')'); }
+}
+function editCourse(key, course) {
+  const p = periods.find(x => x.key === key), c = p && p.courses.find(x => x.course === course);
+  if (!c) return;
+  $('nomPeriod').value = p.label;
+  const m = course.match(/^(\dBGU)(?:\s+(\S+))?$/);
+  if (m) { $('nomLevel').value = m[1]; $('nomPar').value = m[2] || ''; }
+  $('nomText').value = c.students.join('\n');
+  checkNomina();
+  $('nomText').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+async function seedPeriod() {
+  const label = ($('nomPeriod').value || defaultPeriod()).trim(), key = periodKey(label);
+  try {
+    for (const [course, students] of Object.entries(ROSTER_BUILTIN)) await Store.saveCourseRoster(key, label, course, students);
+    await refreshPeriods();
+    toastT('✔ Listas copiadas a ' + label + '. Revisa y pulsa USAR ESTE PERIODO.');
+  } catch (e) { toastT('No se pudo copiar (' + e.message + ')'); }
+}
+function checkNomina() {
+  nomInvalidate();
+  const label = $('nomPeriod').value.trim(), course = nomCourse();
+  const { students, skipped, dupes } = parseRosterText($('nomText').value);
+  const out = [];
+  if (!label) out.push('<p class="t-bad">Escribe el periodo lectivo (por ejemplo 2026-2027).</p>');
+  if (!students.length) out.push('<p class="t-bad">No encontré nombres. Pega la lista o sube el archivo.</p>');
+  if (dupes.length) out.push('<p class="t-warn">Nombres repetidos que se omiten: ' + dupes.map(d => escapeHtml(d.full)).join('; ') + '. Si son dos estudiantes distintos, agrega el segundo nombre a uno de ellos.</p>');
+  if (skipped.length) out.push('<p class="t-help">Líneas ignoradas: ' + skipped.slice(0, 8).map(s => 'línea ' + s.line + ' (' + escapeHtml(s.why) + ')').join(', ') + (skipped.length > 8 ? '…' : '') + '</p>');
+  if (students.length) {
+    const p = periods.find(x => x.key === periodKey(label)), prev = p && p.courses.find(c => c.course === course);
+    out.push('<p class="t-good"><b>' + students.length + ' estudiantes</b> para <b>' + escapeHtml(course) + '</b> · periodo <b>' + escapeHtml(label) + '</b>. Revisa que apellidos y nombres estén bien separados:</p>' +
+      '<div class="nm-prev"><table class="nm-t"><thead><tr><th>Nº</th><th>Apellidos</th><th>Nombres</th></tr></thead><tbody>' +
+      students.map((s, i) => { const k = s.indexOf(','); return '<tr><td>' + (i + 1) + '</td><td>' + escapeHtml(k > 0 ? s.slice(0, k) : s) + '</td><td>' + escapeHtml(k > 0 ? s.slice(k + 1).trim() : '') + '</td></tr>'; }).join('') +
+      '</tbody></table></div>' +
+      (prev ? '<p class="t-warn">Ya hay una nómina de ' + escapeHtml(course) + ' en ' + escapeHtml(p.label) + ' (' + prev.students.length + ' estudiantes). Si guardas, se reemplaza.</p>' : '') +
+      '<p class="t-help">Si un nombre quedó mal separado, escríbelo como <b>APELLIDOS, NOMBRES</b> (con coma) y vuelve a revisar.</p>');
+  }
+  $('nomReport').innerHTML = out.join('');
+  if (label && students.length) { nomParsed = { label, key: periodKey(label), course, students }; $('btnNomSave').disabled = false; }
+}
+async function saveNomina() {
+  if (!nomParsed) return;
+  const p = nomParsed, btn = $('btnNomSave');
+  btn.disabled = true; btn.textContent = 'GUARDANDO…';
+  try {
+    if (!sampleMode) await Store.saveCourseRoster(p.key, p.label, p.course, p.students);
+    await refreshPeriods(); await applyActiveRoster();
+    const inUse = p.key === activePeriod;
+    $('nomReport').innerHTML = '<p class="t-good"><b>✔ Nómina guardada:</b> ' + escapeHtml(p.course) + ' · ' + escapeHtml(p.label) + ' · ' + p.students.length + ' estudiantes.' +
+      (inUse ? ' Ya aparece en el juego.' : ' Este periodo <b>no está en uso</b>: cuando termines de cargar todos los cursos, pulsa <b>USAR ESTE PERIODO</b>.') + '</p>';
+    $('nomText').value = ''; $('nomFile').value = ''; nomParsed = null;
+  } catch (e) { $('nomReport').insertAdjacentHTML('beforeend', '<p class="t-bad">No se pudo guardar (' + escapeHtml(e.message) + ').</p>'); }
+  btn.textContent = 'GUARDAR NÓMINA'; btn.disabled = !nomParsed;
+}
+async function readRosterFile(f) {
+  if (/\.xlsx?$/i.test(f.name)) {
+    const XLSX = await import('../vendor/xlsx.mjs');
+    const wb = XLSX.read(await f.arrayBuffer());
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+    return rows.map(r => r.map(c => String(c).trim()).filter(Boolean).join('\t')).filter(Boolean).join('\n');
+  }
+  return readFileSmart(f);
+}
+function initNominas() {
+  ['nomPeriod', 'nomLevel', 'nomPar', 'nomText'].forEach(id => $(id).addEventListener(id === 'nomText' || id === 'nomPeriod' ? 'input' : 'change', nomInvalidate));
+  $('nomFile').addEventListener('change', function () {
+    const f = this.files && this.files[0]; if (!f) return;
+    readRosterFile(f).then(t => { $('nomText').value = t; checkNomina(); })
+      .catch(e => { $('nomReport').innerHTML = '<p class="t-bad">No se pudo leer el archivo (' + escapeHtml(e.message) + ').</p>'; });
+  });
+  $('btnNomCheck').addEventListener('click', checkNomina);
+  $('btnNomSave').addEventListener('click', saveNomina);
 }
 
 export function initTeacher() {
@@ -357,7 +504,7 @@ function fallbackCopy(text, done) {
 /* ══════════ Nueva ADA desde Aiken ══════════ */
 let parsed = null;
 function setTab(which) {
-  [['notas', 'tabNotas', 'paneNotas'], ['aiken', 'tabAiken', 'paneAiken'], ['clave', 'tabClave', 'paneClave']].forEach(([k, t, p]) => {
+  [['notas', 'tabNotas', 'paneNotas'], ['aiken', 'tabAiken', 'paneAiken'], ['nominas', 'tabNominas', 'paneNominas'], ['clave', 'tabClave', 'paneClave']].forEach(([k, t, p]) => {
     if (!$(t)) return;
     const on = k === which;
     $(p).hidden = !on; $(t).classList.toggle('active', on); $(t).setAttribute('aria-selected', String(on));
@@ -447,6 +594,7 @@ function initAiken() {
   $('tabNotas').addEventListener('click', () => setTab('notas'));
   $('tabAiken').addEventListener('click', () => setTab('aiken'));
   if ($('tabClave')) $('tabClave').addEventListener('click', () => setTab('clave'));
+  if ($('tabNominas')) { $('tabNominas').addEventListener('click', () => { setTab('nominas'); refreshPeriods(); }); initNominas(); }
   $('teacherExam').addEventListener('change', function () {
     examId = this.value; $('teacherFilter').value = '';
     const op = this.options[this.selectedIndex]; $('btnCopyExamLink').hidden = !(op && op.dataset.code);

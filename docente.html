@@ -29,6 +29,7 @@
       <div class="t-tabs" role="tablist">
         <button class="t-tab active" id="tabNotas" role="tab" aria-selected="true">NOTAS</button>
         <button class="t-tab" id="tabAiken" role="tab" aria-selected="false">NUEVA ADA (AIKEN)</button>
+        <button class="t-tab" id="tabNominas" role="tab" aria-selected="false">NÓMINAS</button>
         <button class="t-tab" id="tabClave" role="tab" aria-selected="false">CLAVE</button>
       </div>
       <div id="paneNotas">
@@ -96,6 +97,27 @@
         </div>
         <div id="aikReport" class="t-report"></div>
         <div id="aikResult" class="t-result" hidden></div>
+      </div>
+      <div id="paneNominas" hidden>
+        <p class="nm-now" id="nomNow">Cargando…</p>
+        <p class="t-help">Carga la lista de cada curso y paralelo del <b>periodo lectivo</b>. Pega la lista desde Excel, Word, Idukay o un PDF (una fila por estudiante), o sube un archivo <b>.xlsx</b>, <b>.csv</b> o <b>.txt</b>. Se quitan solos los números de fila, cédulas y correos: solo se guardan apellidos y nombres.</p>
+        <div class="t-form nm-form">
+          <label>Periodo lectivo<input type="text" id="nomPeriod" list="nomPeriodList" maxlength="40" placeholder="2026-2027"><datalist id="nomPeriodList"></datalist></label>
+          <label>Curso<div class="select-wrap sm"><select id="nomLevel"><option>1BGU</option><option>2BGU</option><option>3BGU</option></select></div></label>
+          <label>Paralelo<div class="select-wrap sm"><select id="nomPar"><option value="">Único</option><option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option></select></div></label>
+        </div>
+        <div class="t-file">
+          <input type="file" id="nomFile" accept=".xlsx,.xls,.csv,.txt,text/plain">
+          <span class="t-or">o pega la lista aquí abajo</span>
+        </div>
+        <textarea id="nomText" rows="8" spellcheck="false" placeholder="ALBAN ALTAMIRANO, IVANNA&#10;ARTEAGA PLAZA, MARIA&#10;…&#10;(también sirve: 1&#9;ALBAN ALTAMIRANO&#9;IVANNA)"></textarea>
+        <div class="t-actions">
+          <button class="mk-btn mk-yellow mk-sm" id="btnNomCheck">REVISAR LISTA</button>
+          <button class="mk-btn mk-green mk-sm" id="btnNomSave" disabled>GUARDAR NÓMINA</button>
+        </div>
+        <div id="nomReport" class="t-report"></div>
+        <h3 class="nm-h">Nóminas guardadas</h3>
+        <div id="nomList" class="nm-list"></div>
       </div>
       <div id="paneClave" hidden>
         <p class="t-help">Cambia la clave del panel docente. Se guarda solo su huella cifrada: ni el código del juego ni el servidor muestran la clave. Usa al menos 6 caracteres y no la compartas con estudiantes.</p>

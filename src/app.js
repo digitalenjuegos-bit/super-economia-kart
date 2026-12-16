@@ -6,7 +6,7 @@
    ══════════════════════════════════════════════════════════════════════════ */
 import { EXAM } from './exam.js';
 import { LS_KEY as BASE_LS_KEY, TEACHER_KEY_HASH } from './config.js';
-import { ROSTER } from './roster.js';
+import { ROSTER, ROSTER_INFO } from './rosterLive.js';
 import * as L from './ui/logic.js';
 import * as Store from './ui/store.js';
 
@@ -294,7 +294,8 @@ let lastRacers = null;
 
 /* ══════════ ROSTER Y SELECCIÓN DE ESTUDIANTE ══════════ */
 /* Solo los paralelos del nivel de la ADA (1BGU, 2BGU o 3BGU) */
-function courses() { const k = Object.keys(ROSTER).filter(c => c.indexOf(EXAM.level) === 0); return k.length ? k : Object.keys(ROSTER); }
+/* Con nóminas cargadas por el docente no se muestran cursos de otro nivel: si falta la del nivel, se avisa */
+function courses() { const k = Object.keys(ROSTER).filter(c => c.indexOf(EXAM.level) === 0); return k.length || ROSTER_INFO.source !== 'builtin' ? k : Object.keys(ROSTER); }
 function buildRoster() {
   const csel = $('courseSelect');
   courses().forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = c; csel.appendChild(o); });
@@ -1019,7 +1020,7 @@ function saveResult(nota) {
     studentName: S.name, studentLastname: S.lastname, course: S.course, examId: EXAM_ID,
     answered: S.answered, total: TOTAL_QUESTIONS, coins: S.carry.coins, scoreGame: gpPoints(),
     worlds: WORLDS, grade: nota,
-    extra: { game: 'kart', exam_title: EXAM.title, exam_code: EXAM.code || '', character: S.characterId, races: S.gp.map(r => ({ track: (track(r.w).code || ''), position: r.position, timeMs: r.timeMs, points: r.points })) }
+    extra: { game: 'kart', periodo: ROSTER_INFO.period || '', exam_title: EXAM.title, exam_code: EXAM.code || '', character: S.characterId, races: S.gp.map(r => ({ track: (track(r.w).code || ''), position: r.position, timeMs: r.timeMs, points: r.points })) }
   });
   function saveLocalFallback() {
     saveLocalRecord({ full: S.full, course: S.course, completed: true, score: correctCount(), total: TOTAL_QUESTIONS, grade: nota, timestamp: sbRow.timestamp });
@@ -1365,6 +1366,7 @@ function enableTestMode() {
   $('btnRankingFinal').addEventListener('click', openRanking);
   $('btnCloseRanking').addEventListener('click', () => { $('modal-ranking').hidden = true; });
   $('modal-ranking').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
+  if (!EXAM.blocked && !courses().length) { EXAM.blocked = true; EXAM.error = 'Todavía no está cargada la lista de ' + EXAM.level + (ROSTER_INFO.period ? ' del periodo ' + ROSTER_INFO.period : '') + '. Avísale a tu docente.'; }
   if (EXAM.blocked) { blockStart(EXAM.error); $('appSubtitle').textContent = 'ADA no disponible'; $('titleFoot').textContent = ''; }
   else checkTeacherTest().then(ok => { if (ok) enableTestMode(); }).catch(e => console.warn('modo prueba:', e));
   await loadModules();
