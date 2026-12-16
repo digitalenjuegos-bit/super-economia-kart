@@ -2,7 +2,7 @@
    y creación de ADAs desde un banco Aiken. */
 import { EXAM_ID, TEACHER_KEY_HASH } from '../config.js';
 import * as Store from './store.js';
-import { escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions, parseRosterText, courseName, periodKey, rankRows, raceTimeMs, bestLapMs, fmtMs } from './logic.js';
+import { escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions, parseRosterText, courseName, periodKey, rankRows, raceTimeMs, bestLapMs, fmtMs, itemAnalysis } from './logic.js';
 import { QUESTION_BANK } from '../bank.js';
 import { ROSTER as ROSTER_START, ROSTER_INFO } from '../rosterLive.js';
 import { ROSTER as ROSTER_BUILTIN } from '../roster.js';
@@ -98,7 +98,18 @@ function renderTable() {
   });
 }
 
-function refresh() { renderFilterOptions(); renderAverages(); renderTable(); updateClearBtn(); }
+function refresh() { renderFilterOptions(); renderAverages(); renderTable(); renderItems(); updateClearBtn(); }
+function renderItems() {
+  const a = itemAnalysis(filteredRows());
+  $('itemsCount').textContent = a.length ? '(' + a.length + ' preguntas)' : '';
+  if (!a.length) { $('itemsWrap').innerHTML = '<p class="t-msg">Aún no hay respuestas para analizar.</p>'; return; }
+  const cls = p => p >= 70 ? 'g-ok' : (p >= 50 ? 'g-mid' : 'g-low');
+  $('itemsWrap').innerHTML = '<table><thead><tr><th>#</th><th>Pregunta</th><th>Aciertos</th><th>Respondieron</th><th>Respuesta correcta</th><th>Error más común</th></tr></thead><tbody>' +
+    a.map((x, i) => '<tr><td>' + (i + 1) + '</td><td class="it-q">' + escapeHtml(x.question) + '</td>' +
+      '<td><strong class="grade-pill ' + cls(x.pct) + '">' + x.pct + ' %</strong></td><td>' + x.ok + ' de ' + x.n + '</td>' +
+      '<td class="it-o">' + escapeHtml(x.correctText) + '</td>' +
+      '<td class="it-o">' + (x.topWrongN ? escapeHtml(x.topWrong) + ' <small>(' + x.topWrongN + ')</small>' : '—') + '</td></tr>').join('') + '</tbody></table>';
+}
 function updateClearBtn() { const b = $('btnClearAll'); if (b.dataset.armed === '1') return; b.textContent = clearLabel(); b.dataset.label = b.textContent; b.disabled = !filteredRows().length; }
 
 function load() {
@@ -275,7 +286,14 @@ async function exportXLSX() {
     wsR['!cols'] = [{ wch: 9 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 12 }];
     for (let i = head.length; i < head.length + resumen.length; i++) { const c = wsR[XLSX.utils.encode_cell({ r: i, c: 3 })]; if (c && c.t === 'n') c.z = '0.00'; }
     XLSX.utils.book_append_sheet(wb, wsR, 'Resumen');
-    wb.SheetNames.unshift(wb.SheetNames.pop());   /* «Resumen» primero */
+    const ia = itemAnalysis([...byKey.values()].filter(r => !f || (r.course || '1BGU') === f));
+    if (ia.length) {
+      const wsI = XLSX.utils.aoa_to_sheet([['Nº', 'Pregunta', '% aciertos', 'Aciertos', 'Respondieron', 'Respuesta correcta', 'Error más común', 'Veces']]
+        .concat(ia.map((x, i) => [i + 1, x.question, x.pct, x.ok, x.n, x.correctText, x.topWrong || '', x.topWrongN || ''])));
+      wsI['!cols'] = [{ wch: 4 }, { wch: 70 }, { wch: 10 }, { wch: 9 }, { wch: 12 }, { wch: 40 }, { wch: 40 }, { wch: 7 }];
+      XLSX.utils.book_append_sheet(wb, wsI, 'Por pregunta');
+    }
+    wb.SheetNames.splice(wb.SheetNames.indexOf('Resumen'), 1); wb.SheetNames.unshift('Resumen');   /* «Resumen» primero */
     const done = resumen.filter(r => r[6] === 'Completado').length;
     XLSX.writeFile(wb, 'notas_' + info.file + (f ? '_' + f.replace(/\s+/g, '_') : '') + '.xlsx');
     $('teacherCount').textContent = 'Excel listo: ' + done + ' con nota de ' + resumen.length + ' estudiantes.';
@@ -479,11 +497,12 @@ async function setActive(code) {
   } catch (e) { toastT('No se pudo cambiar el tema (' + e.message + ')'); renderActive(); }
 }
 function toastT(msg) { const t = $('toast'); if (!t) return; t.textContent = msg; t.classList.add('show'); clearTimeout(toastT.h); toastT.h = setTimeout(() => t.classList.remove('show'), 2600); }
+const deletedCodes = new Set();   /* ADAs borradas en esta sesión: no se vuelven a listar aunque el enlace las nombre */
 function renderExamOptions() {
   const sel = $('teacherExam');
   const opts = [{ id: EXAM_ID, label: (activeCode ? '' : '⭐ ') + 'Banco original · 1BGU · Introducción a la Economía (20 preguntas)' }]
     .concat(banks.map(b => ({ id: RESULT_PREFIX + b.code, label: (b.code === activeCode ? '⭐ ' : '') + examLabel(b) + ' (' + b.total + ' preguntas)', code: b.code })));
-  if (EXAM.custom && !opts.some(o => o.id === EXAM.examId)) opts.push({ id: EXAM.examId, label: examLabel(EXAM), code: EXAM.code });
+  if (EXAM.custom && !EXAM.blocked && !deletedCodes.has(EXAM.code) && !opts.some(o => o.id === EXAM.examId)) opts.push({ id: EXAM.examId, label: examLabel(EXAM), code: EXAM.code });
   sel.innerHTML = opts.map(o => '<option value="' + escapeHtml(o.id) + '"' + (o.code ? ' data-code="' + escapeHtml(o.code) + '"' : '') + '>' + escapeHtml(o.label) + '</option>').join('');
   sel.value = examId;
   if (sel.value !== examId) { examId = sel.value; }
@@ -675,7 +694,7 @@ function deleteExam() {
         if (code === activeCode) { await Store.saveActive(null); activeCode = null; }   /* el enlace general vuelve al banco original */
         await Store.deleteAllResults(RESULT_PREFIX + code); await Store.deleteSettings(RESULT_PREFIX + code); await deleteBank(code);
       }
-      banks = banks.filter(b => b.code !== code);
+      banks = banks.filter(b => b.code !== code); deletedCodes.add(code);
       examId = EXAM_ID; renderExamOptions(); load();
       $('setSaved').textContent = '✔ ADA eliminada con todas sus notas';
     } catch (e) { $('setSaved').textContent = 'No se pudo eliminar (' + e.message + ').'; }

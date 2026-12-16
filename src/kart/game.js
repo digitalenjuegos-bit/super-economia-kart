@@ -156,6 +156,8 @@ export class KartGame {
     // estado
     this.state = 'grid'; this.raceTime = 0; this.cdT = 0; this.freeze = null; this.slowmo = 1; this.slowTarget = 1;
     this.lapTimes = []; this._lapStart = 0; this.lapRecordMs = opts.lapRecordMs > 0 ? opts.lapRecordMs : 0;
+    /* pista retomada tras recargar: el reloj sigue desde donde iba (recargar no da un cronómetro nuevo) */
+    if (opts.startTimeMs > 0) { this.raceTime = opts.startTimeMs; this._lapStart = opts.startTimeMs; }
     this.finishOrder = []; this.autoDrive = false; this.paused = false;
     this.powersOn = opts.powers !== false; this.powerOffer = null; this.powerT = nextPowerDelay(true);
     this.autoAI = new AIDriver(this.player, this.T, 1, { rubber: false, offset: 0 });

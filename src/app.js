@@ -340,6 +340,28 @@ function forgetLocalRecord(fullName) {
   const all = getLocalAll(); delete all[L.normalizeName(fullName)];
   try { localStorage.setItem(LS_KEY, JSON.stringify(all)); } catch (e) {}
 }
+/* Notas que no llegaron al servidor: se reenvían solas (misma clave del estudiante, no se duplican) */
+const PENDING_KEY = 'kart_notas_pendientes_v1';
+function getPending() { try { return JSON.parse(localStorage.getItem(PENDING_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function setPending(p) { try { if (Object.keys(p).length) localStorage.setItem(PENDING_KEY, JSON.stringify(p)); else localStorage.removeItem(PENDING_KEY); } catch (e) {} }
+function addPending(row) { const p = getPending(); p[row.exam_id + '|' + Store.studentKey(row)] = row; setPending(p); schedulePendingRetry(); }
+let pendingTimer = 0, pendingBusy = false;
+function schedulePendingRetry(ms) { clearTimeout(pendingTimer); pendingTimer = setTimeout(flushPending, ms || 30000); }
+async function flushPending() {
+  if (pendingBusy || !Store.STORE_CONFIGURED || NO_WRITE) return;
+  const p = getPending(), keys = Object.keys(p); if (!keys.length) return;
+  pendingBusy = true; let sent = 0;
+  for (const k of keys) {
+    try { await Store.saveResult(p[k]); delete p[k]; sent++; } catch (e) { /* sigue sin conexión */ }
+  }
+  setPending(p); pendingBusy = false;
+  if (sent) {
+    showToast(sent === 1 ? '✔ Se envió al docente un resultado que había quedado pendiente.' : '✔ Se enviaron al docente ' + sent + ' resultados pendientes.');
+    const st = $('saveStatus'); if (st && st.classList.contains('warn') && !Object.keys(p).length) { st.className = 'save-status ok'; st.textContent = '✔ Resultado guardado correctamente. ¡Buen trabajo!'; }
+  }
+  if (Object.keys(p).length) schedulePendingRetry();
+}
+addEventListener('online', () => schedulePendingRetry(1500));
 function correctCount() { return S.answered.filter(a => a.ok).length; }
 function gpPoints() { return S.gp.reduce((s, r) => s + (r.points || 0), 0); }
 function saveProgress() {
@@ -349,7 +371,7 @@ function saveProgress() {
     worldIndex: S.worldIndex, questionIndex: S.answered.length,
     plan: S.plan, slotMap: S.slotMap,
     correct: correctCount(), answered: S.answered, clearedWorlds: S.clearedWorlds, gp: S.gp,
-    carry: S.carry, gameScore: gpPoints(), coins: currentCoins(),
+    carry: S.carry, gameScore: gpPoints(), coins: currentCoins(), raceClock: S.raceClock || null,
     completed: S.completed, score: correctCount(), total: TOTAL_QUESTIONS,
     grade: L.computeGrade(correctCount(), TOTAL_QUESTIONS),
     timestamp: new Date().toISOString()
@@ -453,6 +475,10 @@ const hooks = {
     if (!h) return;
     Object.assign(S.hud, h);
     if (mode === 'play' && h.coins != null) S.carry.coins = currentCoins();
+    if (mode === 'play' && h.raceTimeMs > 0 && !S.clearedWorlds.includes(S.worldIndex)) {
+      S.raceClock = { w: S.worldIndex, ms: h.raceTimeMs };
+      if (h.raceTimeMs - (S._clockSaved || 0) > 3000) { S._clockSaved = h.raceTimeMs; saveProgress(); }
+    }
     if (mode === 'play' || mode === 'shot') renderHud();
   },
   onMinimap: m => { if (mode === 'play' || mode === 'shot') drawMinimap(m); },
@@ -621,7 +647,7 @@ async function launchGame(fullName, course) {
   S.lastname = parsed.lastname; S.name = parsed.name;
   S.heroName = (String(parsed.name).trim().split(/\s+/)[0] || 'PILOTO').toUpperCase();
   S.course = course || selectedCourse();
-  S.worldIndex = 0; S.answered = []; S.clearedWorlds = []; S.gp = []; S.completed = false; S.finished = false;
+  S.worldIndex = 0; S.answered = []; S.clearedWorlds = []; S.gp = []; S.completed = false; S.finished = false; S.raceClock = null; S._clockSaved = 0;
   S.slotMap = L.emptySlotMap(WORLDS.length); S.plan = null; S.coinsSpent = 0; S.carry = { coins: 0 };
   const local = getLocalRecord(fullName);
   let resumed = false;
@@ -634,6 +660,7 @@ async function launchGame(fullName, course) {
     S.worldIndex = Math.min(local.worldIndex || 0, WORLDS.length - 1);
     S.characterId = local.characterId || 'heroe';
     if (local.carry) S.carry = Object.assign(S.carry, local.carry);
+    S.raceClock = local.raceClock || null;
     resumed = S.answered.length > 0 || S.clearedWorlds.length > 0;
   }
   if (!S.plan) S.plan = L.buildPlan(WORLDS);   /* prepareAllQuestions */
@@ -666,7 +693,9 @@ async function startRace(i) {
   let ok = false;
   if (ensureGame()) {
     call('setAttractMode', false);
-    ok = await loadRaceSafe(i, { answeredSlots: S.answered.filter(a => a.wi === i).map(a => a.slot), gateCount: L.drawCount(WORLDS[i]), laps: LAPS, powers: S.settings.powers !== false, characterId: S.characterId, coins: S.carry.coins || 0, lapRecordMs: (S.lapRec[track(i).code || ''] || {}).ms || 0 });
+    ok = await loadRaceSafe(i, { answeredSlots: S.answered.filter(a => a.wi === i).map(a => a.slot), gateCount: L.drawCount(WORLDS[i]), laps: LAPS, powers: S.settings.powers !== false, characterId: S.characterId, coins: S.carry.coins || 0, lapRecordMs: (S.lapRec[track(i).code || ''] || {}).ms || 0,
+      startTimeMs: S.raceClock && S.raceClock.w === i && !TEST_MODE ? S.raceClock.ms : 0 });
+    S._clockSaved = S.raceClock && S.raceClock.w === i ? S.raceClock.ms : 0;
     if (ok) pauseGame();
   }
   const wait = 2600 - (performance.now() - t0);
@@ -906,6 +935,7 @@ function onRaceFinished(w, res) {
   S.gp = S.gp.filter(r => r.w !== w);
   const lapsMs = Array.isArray(res.lapsMs) ? res.lapsMs.map(x => Math.round(x)).filter(x => x > 0) : [];
   S.gp.push({ w, position: pos, timeMs: res.timeMs || 0, points: GP_POINTS[pos - 1] || 0, lapsMs });
+  S.raceClock = null; S._clockSaved = 0;
   const tc = track(w).code || '', best = lapsMs.length ? Math.min(...lapsMs) : 0;
   if (best && (!S.lapRec[tc] || best < S.lapRec[tc].ms)) S.lapRec[tc] = { ms: best, name: 'TÚ', track: track(w).name };
   if (!S.clearedWorlds.includes(w)) S.clearedWorlds.push(w);
@@ -1037,8 +1067,11 @@ function saveResult(nota) {
   });
   function saveLocalFallback() {
     saveLocalRecord({ full: S.full, course: S.course, completed: true, score: correctCount(), total: TOTAL_QUESTIONS, grade: nota, timestamp: sbRow.timestamp });
+    if (Store.STORE_CONFIGURED) addPending(sbRow);
     statusEl.className = 'save-status warn';
-    statusEl.textContent = 'Sin conexión con el servidor. Tu resultado se guardó solo en este dispositivo. Avísale al docente.';
+    statusEl.textContent = Store.STORE_CONFIGURED
+      ? 'Sin conexión con el servidor. Tu resultado quedó guardado en este dispositivo y se enviará solo apenas vuelva el internet (deja abierta esta página o vuelve a abrir el juego en este mismo equipo).'
+      : 'Sin conexión con el servidor. Tu resultado se guardó solo en este dispositivo. Avísale al docente.';
   }
   if (NO_WRITE) { statusEl.className = 'save-status warn'; statusEl.textContent = 'Modo demostración: este resultado no se guarda.'; return; }
   if (TEST_MODE) { statusEl.className = 'save-status warn'; statusEl.textContent = 'Modo prueba del docente: esta nota no se guarda y ningún estudiante pierde su intento.'; return; }
@@ -1380,6 +1413,7 @@ function enableTestMode() {
   $('btnStart').disabled = true;
   loadSettings();
   loadLapRecords();
+  schedulePendingRetry(2500);
   $('btnRankingTitle').addEventListener('click', openRanking);
   $('btnRankingFinal').addEventListener('click', openRanking);
   $('btnCloseRanking').addEventListener('click', () => { $('modal-ranking').hidden = true; });

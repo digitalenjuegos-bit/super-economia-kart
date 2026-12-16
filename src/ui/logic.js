@@ -343,6 +343,27 @@ export function fmtMs(ms) {
 export function studentKeyOf(r) { return normalizeName((r.student_lastname || '') + ', ' + (r.student_name || '')); }
 
 
+/* ─── Análisis por pregunta (solo para el docente) ───
+   Las opciones se barajan por estudiante: se agrupa por el texto de la
+   pregunta y de la opción elegida, nunca por el índice. */
+export function itemAnalysis(rows) {
+  const map = new Map();
+  (rows || []).filter(isCompletedRow).forEach(r => (r.answers.items || []).forEach(it => {
+    const q = String(it.question || '').trim(); if (!q) return;
+    const opts = Array.isArray(it.options) ? it.options : [];
+    let e = map.get(q);
+    if (!e) { e = { question: q, topic: it.topic || '', correctText: opts[it.correct] != null ? String(opts[it.correct]) : '', n: 0, ok: 0, wrong: new Map() }; map.set(q, e); }
+    e.n++;
+    if (it.ok) e.ok++;
+    else { const t = opts[it.selected] != null ? String(opts[it.selected]) : '(sin respuesta)'; e.wrong.set(t, (e.wrong.get(t) || 0) + 1); }
+  }));
+  return [...map.values()].map(e => {
+    const top = [...e.wrong.entries()].sort((a, b) => b[1] - a[1])[0] || null;
+    return { question: e.question, topic: e.topic, correctText: e.correctText, n: e.n, ok: e.ok, pct: e.n ? Math.round(e.ok / e.n * 100) : 0,
+      topWrong: top ? top[0] : '', topWrongN: top ? top[1] : 0 };
+  }).sort((a, b) => a.pct - b.pct || b.n - a.n || a.question.localeCompare(b.question));
+}
+
 /* ─── Nóminas: texto pegado (Word, Excel, PDF) → "APELLIDOS, NOMBRES" ───
    Quita números de fila, cédulas, correos y encabezados. Con dos columnas de
    texto toma la 1.ª como apellidos y la 2.ª como nombres; con una sola usa
