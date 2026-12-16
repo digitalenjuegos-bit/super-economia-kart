@@ -21,7 +21,6 @@
     </div>
     <div class="lv-tools" id="lvTools" hidden>
       <div class="select-wrap sm"><select id="lvCourse" aria-label="Curso"><option value="">Todos los cursos</option></select></div>
-      <div class="select-wrap sm"><select id="lvMode" aria-label="Orden"><option value="puntos">Por puntos de carrera</option><option value="nota">Por nota</option></select></div>
       <button class="mk-btn mk-blue mk-xs" id="lvFull">PANTALLA COMPLETA</button>
     </div>
   </header>
@@ -35,6 +34,8 @@
   </section>
   <section id="lvBoard" hidden>
     <div class="lv-stats"><span id="lvCount">0 pilotos terminaron</span><span id="lvUpdated"></span></div>
+    <div class="lv-records" id="lvRecords" hidden></div>
+    <div class="lv-row lv-headrow" aria-hidden="true"><span>#</span><span>PILOTO</span><span>CURSO</span><span class="lv-time">TIEMPO TOTAL</span><span class="lv-best">MEJOR VUELTA</span></div>
     <ol class="lv-list" id="lvList"></ol>
     <p class="lv-empty" id="lvEmpty" hidden>Esperando a los primeros pilotos… el ranking se actualiza solo.</p>
   </section>

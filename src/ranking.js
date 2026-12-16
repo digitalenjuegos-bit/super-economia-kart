@@ -17,11 +17,12 @@ async function keyOk(key) {
   try { good = (await Store.getTeacherHash()) || TEACHER_KEY_HASH; } catch (e) {}
   return (await sha256(key)) === good;
 }
-function fmt(ms) { if (!ms) return '—'; const s = ms / 1000, m = Math.floor(s / 60); return m + ':' + (s - m * 60).toFixed(1).padStart(4, '0'); }
 
 function render() {
-  const course = $('lvCourse').value, mode = $('lvMode').value;
-  const list = L.rankRows(rows.filter(r => !course || r.course === course), mode);
+  const course = $('lvCourse').value;
+  const mine = rows.filter(r => !course || r.course === course);
+  const list = L.rankRows(mine);
+  renderRecords(mine);
   $('lvCount').textContent = list.length + (list.length === 1 ? ' piloto terminó' : ' pilotos terminaron');
   $('lvEmpty').hidden = list.length > 0;
   $('lvList').innerHTML = list.slice(0, MAX_ROWS).map(x => {
@@ -32,10 +33,15 @@ function render() {
       '<span class="lv-pos">' + (x.pos <= 3 ? ['🥇', '🥈', '🥉'][x.pos - 1] : x.pos) + '</span>' +
       '<span class="lv-name">' + L.escapeHtml(x.name) + (fresh ? ' <em>¡NUEVO!</em>' : '') + '</span>' +
       '<span class="lv-course">' + L.escapeHtml(x.course) + '</span>' +
-      (mode === 'nota' ? '<span class="lv-grade">' + x.grade.toFixed(1) + '</span>' : '') +
-      '<span class="lv-pts">' + x.points + ' pts</span><span class="lv-time">' + fmt(x.timeMs) + '</span></li>';
+      '<span class="lv-time">' + L.fmtMs(x.timeMs) + '</span><span class="lv-best">' + L.fmtMs(x.bestLapMs) + '</span></li>';
   }).join('') + (list.length > MAX_ROWS ? '<li class="lv-more">… y ' + (list.length - MAX_ROWS) + ' más</li>' : '');
   first = false;
+}
+function renderRecords(list) {
+  const rec = L.lapRecords(list), keys = Object.keys(rec).sort();
+  $('lvRecords').hidden = !keys.length;
+  $('lvRecords').innerHTML = '<span class="lv-rec-k">🏆 RÉCORD DE VUELTA</span>' + keys.map(k =>
+    '<span class="lv-rec"><b>' + L.escapeHtml(rec[k].track) + '</b> ' + L.fmtMs(rec[k].ms) + ' · ' + L.escapeHtml(rec[k].name) + '</span>').join('');
 }
 function fillCourses() {
   const sel = $('lvCourse'), cur = sel.value;
@@ -62,7 +68,6 @@ function start() {
 $('lvTitle').textContent = EXAM.blocked ? 'ADA no disponible' : (EXAM.custom ? EXAM.title : 'Economía IB');
 document.title = 'Ranking en vivo · ' + $('lvTitle').textContent;
 $('lvCourse').addEventListener('change', render);
-$('lvMode').addEventListener('change', render);
 $('lvFull').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });
 $('lvForm').addEventListener('submit', async e => {
   e.preventDefault();

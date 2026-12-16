@@ -2,7 +2,7 @@
    y creación de ADAs desde un banco Aiken. */
 import { EXAM_ID, TEACHER_KEY_HASH } from '../config.js';
 import * as Store from './store.js';
-import { escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions, parseRosterText, courseName, periodKey } from './logic.js';
+import { escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions, parseRosterText, courseName, periodKey, rankRows, raceTimeMs, bestLapMs, fmtMs } from './logic.js';
 import { QUESTION_BANK } from '../bank.js';
 import { ROSTER as ROSTER_START, ROSTER_INFO } from '../rosterLive.js';
 import { ROSTER as ROSTER_BUILTIN } from '../roster.js';
@@ -68,8 +68,9 @@ function renderTable() {
   const rows = filteredRows();
   $('teacherCount').textContent = rows.length ? rows.length + ' registro(s)' : '';
   if (!rows.length) { setMsg('No hay notas guardadas todavía.'); return; }
+  const place = new Map(rankRows(rows).map(x => [x.row, x.pos]));
   let html = '<table><thead><tr><th>Nombre</th><th>Apellido</th><th>Nota /10</th><th>Curso</th><th>Correctas</th><th>Total</th>' +
-    '<th>Puntos GP</th><th>Fecha</th><th></th></tr></thead><tbody>';
+    '<th>Lugar</th><th>Tiempo total</th><th>Mejor vuelta</th><th>Fecha</th><th></th></tr></thead><tbody>';
   rows.forEach(r => {
     const date = r.timestamp || r.created_at || '';
     const g = Number(r.grade || 0);
@@ -77,7 +78,8 @@ function renderTable() {
     html += '<tr><td class="c-name">' + escapeHtml(r.student_name || '') + '</td><td class="c-last">' + escapeHtml(r.student_lastname || '') + '</td>' +
       '<td class="c-grade"><strong class="grade-pill ' + cls + '">' + g.toFixed(1) + '</strong></td>' +
       '<td class="c-extra">' + escapeHtml(r.course || '1BGU') + '</td><td class="c-extra c-hide-m">' + (r.score || 0) + '</td><td class="c-extra c-hide-m">' + (r.total || 0) + '</td>' +
-      '<td class="c-extra c-hide-m">' + ((r.answers && r.answers.score_game) || 0) + '</td>' +
+      '<td class="c-extra">' + (place.get(r) || '—') + '</td>' +
+      '<td class="c-extra nowrap">' + fmtMs(raceTimeMs(r)) + '</td><td class="c-extra c-hide-m nowrap">' + fmtMs(bestLapMs(r)) + '</td>' +
       '<td class="c-extra c-hide-m">' + (date ? new Date(date).toLocaleString('es-EC') : '-') + '</td>' +
       '<td class="c-del nowrap"><button class="del-btn" data-del="' + escapeHtml(String(r.id)) + '" title="Eliminar (doble clic para confirmar)" aria-label="Eliminar nota de ' + escapeHtml(r.student_name || '') + '">🗑</button></td></tr>';
   });
@@ -244,6 +246,8 @@ async function exportXLSX() {
     courses.sort();
     const wb = XLSX.utils.book_new(), resumen = [], used = new Set();
     const fecha = r => r && r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '';
+    const place = new Map(rankRows([...byKey.values()]).map(x => [x.row, x.pos]));
+    const tiempos = r => r ? [fmtMs(raceTimeMs(r)), fmtMs(bestLapMs(r)), place.get(r) || ''] : ['', '', ''];
     courses.forEach(course => {
       const lista = (ROSTER[course] || []).map(full => { const p = L_parse(full); return { lastname: p.lastname, name: p.name }; });
       /* estudiantes que jugaron pero no están en la lista del curso: al final */
@@ -251,24 +255,24 @@ async function exportXLSX() {
         if (!lista.some(s => Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }) === Store.studentKey(r)))
           lista.push({ lastname: r.student_lastname || '', name: r.student_name || '', extra: true });
       });
-      const aoa = [['Nº', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha']];
+      const aoa = [['Nº', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Tiempo total', 'Mejor vuelta', 'Lugar ranking']];
       lista.forEach((s, i) => {
         const k = Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }), r = byKey.get(k);
         if (r) used.add(k);
         const row = [i + 1, s.lastname, s.name, r ? round2(r.grade) : '', r ? (r.score || 0) : '', r ? (r.total || 0) : '',
-          r ? 'Completado' : 'Sin intento', fecha(r)];
+          r ? 'Completado' : 'Sin intento', fecha(r)].concat(tiempos(r));
         aoa.push(row);
         resumen.push([course].concat(row.slice(1)));
       });
       const ws = XLSX.utils.aoa_to_sheet(aoa);
-      ws['!cols'] = [{ wch: 4 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }];
+      ws['!cols'] = [{ wch: 4 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 12 }];
       for (let i = 1; i < aoa.length; i++) { const c = ws[XLSX.utils.encode_cell({ r: i, c: 3 })]; if (c && c.t === 'n') c.z = '0.00'; }
       XLSX.utils.book_append_sheet(wb, ws, course.slice(0, 31));
     });
     const head = [['Super Economía Kart · ' + info.title], ['Exportado: ' + new Date().toLocaleString('es-EC') + (f ? ' · ' + f : '') + (per ? ' · Periodo ' + per : '')], [],
-      ['Curso', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha']];
+      ['Curso', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Tiempo total', 'Mejor vuelta', 'Lugar ranking']];
     const wsR = XLSX.utils.aoa_to_sheet(head.concat(resumen));
-    wsR['!cols'] = [{ wch: 9 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }];
+    wsR['!cols'] = [{ wch: 9 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 12 }];
     for (let i = head.length; i < head.length + resumen.length; i++) { const c = wsR[XLSX.utils.encode_cell({ r: i, c: 3 })]; if (c && c.t === 'n') c.z = '0.00'; }
     XLSX.utils.book_append_sheet(wb, wsR, 'Resumen');
     wb.SheetNames.unshift(wb.SheetNames.pop());   /* «Resumen» primero */
@@ -648,7 +652,7 @@ function loadSettingsUI() {
   $('setQuestions').placeholder = 'todas (' + Math.min(20, (bank && bank.total) || 20) + ')';
   $('btnEditBank').textContent = code ? 'EDITAR PREGUNTAS' : 'COPIAR COMO NUEVA ADA';
   Store.getSettings(examId).then(st => {
-    $('setRanking').value = st.ranking || 'puntos';
+    $('setRanking').value = st.ranking === 'off' ? 'off' : 'puntos';
     $('setOpen').value = st.open === false ? '0' : '1';
     $('setLaps').value = String(st.laps || 3);
     $('setPowers').value = st.powers === false ? '0' : '1';

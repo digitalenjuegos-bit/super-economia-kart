@@ -92,7 +92,7 @@ function charColors(c) {
 const S = {
   full: '', name: '', lastname: '', course: '', heroName: 'PILOTO', characterId: 'heroe',
   plan: null, slotMap: L.emptySlotMap(WORLDS.length), answered: [],
-  worldIndex: 0, clearedWorlds: [], gp: [], completed: false, finished: false, starting: false,
+  worldIndex: 0, clearedWorlds: [], gp: [], lapRec: {}, completed: false, finished: false, starting: false,
   carry: { coins: 0 },
   hud: { lap: 1, laps: 3, position: 8, coins: 0, item: null, itemRolling: false, speedKmh: 0, answered: 0, totalQ: 5, raceTimeMs: 0, finalLap: false },
   coinsSpent: 0, pendingName: '', pendingCourse: ''
@@ -212,6 +212,10 @@ function renderHud() {
   $('hudCoins').textContent = currentCoins();
   $('qCoins').textContent = currentCoins();
   $('hudTime').textContent = fmtTime(h.raceTimeMs);
+  $('hudLapTime').textContent = L.fmtMs(h.lapTimeMs);
+  $('hudBest').textContent = L.fmtMs(h.bestLapMs);
+  $('hudRecWrap').hidden = !(h.lapRecordMs > 0);
+  $('hudRecord').textContent = L.fmtMs(h.lapRecordMs);
   const kmh = Math.round(h.speedKmh || 0);
   $('hudSpeed').textContent = kmh;
   const p = Math.min(1, kmh / 150);
@@ -662,7 +666,7 @@ async function startRace(i) {
   let ok = false;
   if (ensureGame()) {
     call('setAttractMode', false);
-    ok = await loadRaceSafe(i, { answeredSlots: S.answered.filter(a => a.wi === i).map(a => a.slot), gateCount: L.drawCount(WORLDS[i]), laps: LAPS, powers: S.settings.powers !== false, characterId: S.characterId, coins: S.carry.coins || 0 });
+    ok = await loadRaceSafe(i, { answeredSlots: S.answered.filter(a => a.wi === i).map(a => a.slot), gateCount: L.drawCount(WORLDS[i]), laps: LAPS, powers: S.settings.powers !== false, characterId: S.characterId, coins: S.carry.coins || 0, lapRecordMs: (S.lapRec[track(i).code || ''] || {}).ms || 0 });
     if (ok) pauseGame();
   }
   const wait = 2600 - (performance.now() - t0);
@@ -900,7 +904,10 @@ function onRaceFinished(w, res) {
   res = res || {};
   const pos = Math.max(1, Math.min(8, res.position || 8));
   S.gp = S.gp.filter(r => r.w !== w);
-  S.gp.push({ w, position: pos, timeMs: res.timeMs || 0, points: GP_POINTS[pos - 1] || 0 });
+  const lapsMs = Array.isArray(res.lapsMs) ? res.lapsMs.map(x => Math.round(x)).filter(x => x > 0) : [];
+  S.gp.push({ w, position: pos, timeMs: res.timeMs || 0, points: GP_POINTS[pos - 1] || 0, lapsMs });
+  const tc = track(w).code || '', best = lapsMs.length ? Math.min(...lapsMs) : 0;
+  if (best && (!S.lapRec[tc] || best < S.lapRec[tc].ms)) S.lapRec[tc] = { ms: best, name: 'TÚ', track: track(w).name };
   if (!S.clearedWorlds.includes(w)) S.clearedWorlds.push(w);
   S.carry.coins = currentCoins();
   saveProgress();
@@ -926,6 +933,11 @@ function showResults(w, res) {
         '<span class="res-pts">+' + (GP_POINTS[(r.position || i + 1) - 1] || 0) + '</span></li>';
     }).join('');
     const ans = S.answered.filter(a => a.wi === w);
+    const myLaps = ((S.gp.find(r => r.w === w) || {}).lapsMs) || [];
+    const bestI = myLaps.length ? myLaps.indexOf(Math.min(...myLaps)) : -1;
+    const rec = S.lapRec[tr.code || ''];
+    $('resLaps').innerHTML = myLaps.length ? 'Tus vueltas: ' + myLaps.map((ms, i) => '<span class="' + (i === bestI ? 'best' : '') + '">V' + (i + 1) + ' ' + L.fmtMs(ms) + '</span>').join(' ') +
+      (rec ? ' · Récord de la pista: <b>' + L.fmtMs(rec.ms) + '</b> (' + L.escapeHtml(rec.name) + ')' : '') : '';
     $('resGates').innerHTML = 'Portales respondidos en esta pista: <b>' + ans.length + '/' + L.drawCount(WORLDS[w]) + '</b> · Puntos del Gran Premio: <b>' + gpPoints() + '</b>';
     $('btnResNext').textContent = w + 1 < WORLDS.length ? 'SIGUIENTE PISTA ▶' : 'VER MI NOTA ▶';
     showScreen('screen-results');
@@ -995,8 +1007,9 @@ function renderFinal(d) {
   $('finalGrade').textContent = d.nota.toFixed(1);
   $('finCorrect').textContent = d.correct + '/' + d.total;
   $('finWorlds').textContent = d.worlds + '/' + WORLDS.length;
-  $('finPoints').textContent = d.points || 0;
-  $('finCoins').textContent = d.coins || 0;
+  const gpRows = { answers: { races: S.gp } };
+  $('finPoints').textContent = L.fmtMs(L.raceTimeMs(gpRows));
+  $('finCoins').textContent = L.fmtMs(L.bestLapMs(gpRows));
   $('reviewBox').hidden = true;
   $('btnToggleReview').textContent = 'VER REVISIÓN DE RESPUESTAS';
   $('btnToggleReview').setAttribute('aria-expanded', 'false');
@@ -1020,7 +1033,7 @@ function saveResult(nota) {
     studentName: S.name, studentLastname: S.lastname, course: S.course, examId: EXAM_ID,
     answered: S.answered, total: TOTAL_QUESTIONS, coins: S.carry.coins, scoreGame: gpPoints(),
     worlds: WORLDS, grade: nota,
-    extra: { game: 'kart', periodo: ROSTER_INFO.period || '', exam_title: EXAM.title, exam_code: EXAM.code || '', character: S.characterId, races: S.gp.map(r => ({ track: (track(r.w).code || ''), position: r.position, timeMs: r.timeMs, points: r.points })) }
+    extra: { game: 'kart', periodo: ROSTER_INFO.period || '', exam_title: EXAM.title, exam_code: EXAM.code || '', character: S.characterId, races: S.gp.map(r => ({ track: (track(r.w).code || ''), trackName: track(r.w).name, position: r.position, timeMs: r.timeMs, points: r.points, lapsMs: r.lapsMs || [] })), best_lap_ms: L.bestLapMs({ answers: { races: S.gp } }) }
   });
   function saveLocalFallback() {
     saveLocalRecord({ full: S.full, course: S.course, completed: true, score: correctCount(), total: TOTAL_QUESTIONS, grade: nota, timestamp: sbRow.timestamp });
@@ -1215,8 +1228,8 @@ async function runShot() {
     startAttract().then(() => pauseGame());
     S.heroName = 'ESTUDIANTE'; S.characterId = 'heroe';
     S.answered = sampleAnswered().filter(a => a.wi === w);
-    S.gp = [{ w, position: 2, timeMs: 253910, points: 12 }];
-    showResults(w, { position: 2, timeMs: 253910, results: sampleResults() });
+    S.gp = [{ w, position: 2, timeMs: 253910, points: 12, lapsMs: [86120, 83480, 84310] }];
+    showResults(w, { position: 2, timeMs: 253910, lapsMs: [86120, 83480, 84310], results: sampleResults() });
     return;
   }
   /* carrera / portal / tarjeta */
@@ -1225,7 +1238,7 @@ async function runShot() {
   S.worldIndex = shot === 'question' ? 0 : w;
   S.plan = L.buildPlan(WORLDS, mulberry(3));
   mode = 'shot'; setBodyMode('shot');
-  Object.assign(S.hud, { lap: 2, laps: 3, position: 3, coins: 7, item: 'mushroom', itemRolling: false, speedKmh: 92, answered: shot === 'gate' ? 0 : 2, totalQ: 5, raceTimeMs: 84213, finalLap: false });
+  Object.assign(S.hud, { lap: 2, laps: 3, position: 3, coins: 7, item: 'mushroom', itemRolling: false, speedKmh: 92, answered: shot === 'gate' ? 0 : 2, totalQ: 5, raceTimeMs: 84213, finalLap: false, lapTimeMs: 21540, bestLapMs: 62673, lapRecordMs: 60110 });
   showHud(true); renderHud();
   if (ensureGame()) {
     const ok = await loadRaceSafe(S.worldIndex, { answeredSlots: shot === 'gate' ? [] : [0, 1], characterId: 'heroe', coins: 7 });
@@ -1286,20 +1299,24 @@ function refreshRankingButtons() {
   const on = S.settings.ranking !== 'off' && Store.STORE_CONFIGURED && !EXAM.blocked;
   ['btnRankingTitle', 'btnRankingFinal'].forEach(id => { if ($(id)) $(id).hidden = !on; });
 }
-function fmtRaceTime(ms) { if (!(ms > 0)) return '—'; const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function loadLapRecords() {
+  if (!Store.STORE_CONFIGURED || EXAM.blocked) return;
+  Store.listResults(EXAM_ID).then(rows => { S.rows = rows; S.lapRec = Object.assign(L.lapRecords(rows), S.lapRec); }).catch(() => {});
+}
 function renderRanking(rows) {
-  const mode = S.settings.ranking === 'nota' ? 'nota' : 'puntos';
-  const list = L.rankRows(rows, mode);
+  const list = L.rankRows(rows);
   const me = S.myRow ? L.studentKeyOf(S.myRow) : (S.full ? L.normalizeName(S.full) : null);
   const isMe = x => me && (L.studentKeyOf(x.row) === me || L.normalizeName((x.row.student_lastname || '') + ', ' + (x.row.student_name || '')) === me);
   const line = x => '<tr class="' + (isMe(x) ? 'me' : '') + '"><td class="rk-pos">' + (x.pos <= 3 ? ['🥇', '🥈', '🥉'][x.pos - 1] : x.pos) + '</td><td class="rk-name">' + L.escapeHtml(x.name) +
-    '</td><td class="rk-course">' + L.escapeHtml(x.course) + '</td>' + (mode === 'nota' ? '<td class="rk-grade">' + x.grade.toFixed(1) + '</td>' : '') +
-    '<td class="rk-pts">' + x.points + '</td><td class="rk-time">' + fmtRaceTime(x.timeMs) + '</td></tr>';
+    '</td><td class="rk-course">' + L.escapeHtml(x.course) + '</td><td class="rk-time">' + L.fmtMs(x.timeMs) + '</td><td class="rk-best">' + L.fmtMs(x.bestLapMs) + '</td></tr>';
   const top = list.slice(0, 10), mine = list.find(isMe);
+  const rec = L.lapRecords(rows), keys = Object.keys(rec).sort();
   $('rankBody').innerHTML = !list.length ? '<p class="rk-empty">Todavía no hay resultados. ¡Sé el primero en terminar el Gran Premio!</p>' :
-    '<table class="rk-table"><thead><tr><th>#</th><th>Piloto</th><th>Curso</th>' + (mode === 'nota' ? '<th>Nota</th>' : '') + '<th>Puntos</th><th>Tiempo</th></tr></thead><tbody>' +
-    top.map(line).join('') + (mine && !top.includes(mine) ? '<tr class="rk-gap"><td colspan="6">⋯</td></tr>' + line(mine) : '') + '</tbody></table>';
-  $('rankSub').textContent = EXAM.title + ' · ' + list.length + ' piloto' + (list.length === 1 ? '' : 's') + (mode === 'nota' ? ' · ordenado por nota' : ' · ordenado por puntos del Gran Premio');
+    (keys.length ? '<p class="rk-rec">🏆 Récord de vuelta: ' + keys.map(k => '<span><b>' + L.escapeHtml(rec[k].track) + '</b> ' + L.fmtMs(rec[k].ms) + ' · ' + L.escapeHtml(rec[k].name) + '</span>').join('') + '</p>' : '') +
+    '<table class="rk-table"><thead><tr><th>#</th><th>Piloto</th><th>Curso</th><th class="rk-time">Tiempo total</th><th class="rk-best">Mejor vuelta</th></tr></thead><tbody>' +
+    top.map(line).join('') + (mine && !top.includes(mine) ? '<tr class="rk-gap"><td colspan="5">⋯</td></tr>' + line(mine) : '') + '</tbody></table>' +
+    '<p class="rk-note">Gana quien acierta más portales; entre iguales, el menor tiempo total y luego la mejor vuelta.</p>';
+  $('rankSub').textContent = EXAM.title + ' · ' + list.length + ' piloto' + (list.length === 1 ? '' : 's');
 }
 function openRanking() {
   const m = $('modal-ranking'); m.hidden = false;
@@ -1362,6 +1379,7 @@ function enableTestMode() {
   updateSoundLabels();
   $('btnStart').disabled = true;
   loadSettings();
+  loadLapRecords();
   $('btnRankingTitle').addEventListener('click', openRanking);
   $('btnRankingFinal').addEventListener('click', openRanking);
   $('btnCloseRanking').addEventListener('click', () => { $('modal-ranking').hidden = true; });

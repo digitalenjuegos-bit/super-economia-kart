@@ -293,30 +293,52 @@ export function hashStr(s) {
 }
 
 /* ─── Ranking ───
-   mode 'nota': nota ↓, puntos del Gran Premio ↓, tiempo total ↑
-   mode 'puntos': puntos ↓, tiempo ↑ (no muestra la nota) */
+   Orden: aciertos (la nota, que no se muestra) ↓, tiempo total ↑, mejor vuelta ↑.
+   El ranking que ven los estudiantes solo muestra lugar, nombre, curso,
+   tiempo total y mejor vuelta; la nota queda para el docente. */
+function racesOf(r) { return (r && r.answers && Array.isArray(r.answers.races)) ? r.answers.races : []; }
 export function raceTimeMs(r) {
-  const races = (r && r.answers && Array.isArray(r.answers.races)) ? r.answers.races : [];
-  return races.reduce((s, x) => s + (Number(x && x.timeMs) || 0), 0);
+  return racesOf(r).reduce((s, x) => s + (Number(x && x.timeMs) || 0), 0);
+}
+export function lapsOf(race) {
+  return (race && Array.isArray(race.lapsMs) ? race.lapsMs : []).map(Number).filter(x => x > 0);
+}
+export function bestLapMs(r) {
+  const all = racesOf(r).flatMap(lapsOf);
+  return all.length ? Math.min(...all) : 0;
 }
 export function shortName(r) {
   const first = String(r.student_name || '').trim().split(/\s+/)[0] || '';
   const ini = String(r.student_lastname || '').trim().charAt(0);
   return (first + (ini ? ' ' + ini + '.' : '')).trim() || 'Piloto';
 }
-export function rankRows(rows, mode = 'nota') {
+export function rankRows(rows) {
   const list = (rows || []).filter(isCompletedRow).map(r => ({
     row: r, name: shortName(r), course: r.course || '', grade: Number(r.grade || 0),
-    points: Number((r.answers && r.answers.score_game) || 0), timeMs: raceTimeMs(r)
+    points: Number((r.answers && r.answers.score_game) || 0), timeMs: raceTimeMs(r), bestLapMs: bestLapMs(r)
   }));
-  const t = x => x.timeMs > 0 ? x.timeMs : Infinity;
-  list.sort((a, b) => (mode === 'nota' ? b.grade - a.grade : 0) || b.points - a.points || t(a) - t(b) || a.name.localeCompare(b.name));
+  const t = v => v > 0 ? v : Infinity;
+  const cmp = (a, b) => (b.grade - a.grade) || (t(a.timeMs) - t(b.timeMs)) || (t(a.bestLapMs) - t(b.bestLapMs));
+  list.sort((a, b) => cmp(a, b) || a.name.localeCompare(b.name));
   let prev = null;
-  list.forEach((x, i) => {
-    const same = prev && (mode !== 'nota' || prev.grade === x.grade) && prev.points === x.points && prev.timeMs === x.timeMs;
-    x.pos = same ? prev.pos : i + 1; prev = x;
-  });
+  list.forEach((x, i) => { x.pos = prev && cmp(prev, x) === 0 ? prev.pos : i + 1; prev = x; });
   return list;
+}
+/* Récord de vuelta por pista (código de pista → { ms, name, course }) */
+export function lapRecords(rows) {
+  const rec = {};
+  (rows || []).filter(isCompletedRow).forEach(r => racesOf(r).forEach(race => {
+    const laps = lapsOf(race); if (!laps.length) return;
+    const ms = Math.min(...laps), key = race.track || '?';
+    if (!rec[key] || ms < rec[key].ms) rec[key] = { ms, name: shortName(r), course: r.course || '', track: race.trackName || key };
+  }));
+  return rec;
+}
+/* 1:23.456 (milésimas, para que los empates se vean distintos) */
+export function fmtMs(ms) {
+  if (!(ms > 0)) return '—';
+  const t = Math.round(ms), m = Math.floor(t / 60000), s = Math.floor(t / 1000) % 60;
+  return m + ':' + String(s).padStart(2, '0') + '.' + String(t % 1000).padStart(3, '0');
 }
 export function studentKeyOf(r) { return normalizeName((r.student_lastname || '') + ', ' + (r.student_name || '')); }
 

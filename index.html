@@ -27,6 +27,7 @@
   </div>
   <div class="hud-tr">
     <div class="hud-time" aria-label="Tiempo de carrera"><span class="hud-k">TIEMPO</span><span id="hudTime">0:00.000</span></div>
+    <div class="hud-laps" aria-label="Tiempos de vuelta"><span>VUELTA <b id="hudLapTime">—</b></span><span>MEJOR <b id="hudBest">—</b></span><span id="hudRecWrap" hidden>RÉCORD <b id="hudRecord">—</b></span></div>
     <div class="hud-gates" id="hudGatesBox" aria-label="Portales respondidos"><span class="eco-ico">$</span><span id="hudGates">0/5</span></div>
   </div>
   <canvas id="minimap" width="220" height="220" aria-label="Minimapa"></canvas>
@@ -129,7 +130,7 @@
       <li><span class="r-num" id="rulesWorldsNum">4</span><span>Corres <strong><span id="rulesWorlds">4</span> <span id="rulesWorldsWord">pistas</span></strong> de <strong id="rulesLaps">3 vueltas</strong> contra 7 rivales.</span></li>
       <li><span class="eco-ico">$</span><span>Cada pista tiene <strong><span id="rulesPerTrack">5</span> portales de pregunta</strong> (<strong><span id="rulesCount">20</span></strong> en total). Antes de cada portal lees la pregunta con calma: la carrera se detiene.</span></li>
       <li><span class="lane-mini" aria-hidden="true"><i class="la">A</i><i class="lb">B</i><i class="lc">C</i><i class="ld">D</i></span><span>Respondes <strong>conduciendo por el arco</strong> de la opción correcta: <strong>A</strong> rojo, <strong>B</strong> azul, <strong>C</strong> verde, <strong>D</strong> amarillo.</span></li>
-      <li><span class="r-num">★</span><span>Tu <strong>nota depende solo de tus respuestas</strong>: cada acierto vale <strong id="rulesPts">0,5</strong>; la nota es sobre <strong>10</strong>. La posición en la carrera <strong>no afecta la nota</strong>.</span></li>
+      <li><span class="r-num">★</span><span>Tu <strong>nota depende solo de tus respuestas</strong>: cada acierto vale <strong id="rulesPts">0,5</strong>; la nota es sobre <strong>10</strong>. La posición en la carrera <strong>no afecta la nota</strong>. En el ranking gana quien acierta más; entre iguales, el <strong>menor tiempo total</strong> y luego la mejor vuelta.</span></li>
       <li><span class="coin3d sm" aria-hidden="true">$</span><span><span id="rulesHint">Puedes pedir una <strong>pista</strong> por 2 monedas. </span>Acertar da un mega turbo; fallar, un trompo.</span></li>
       <li><span class="r-num">1</span><span><strong>Solo hay un intento.</strong> Al terminar la última pista, tu nota queda guardada y no puedes volver a jugar.</span></li>
     </ul>
@@ -214,6 +215,7 @@
   <div class="res-wrap">
     <div class="res-head">
       <div class="res-track" id="resTrack">P-1 · CIRCUITO ALDEA DE LOS PÍCAROS</div>
+      <p class="res-laps" id="resLaps"></p>
       <h2 class="res-title" id="resTitle">RESULTADOS</h2>
     </div>
     <ol class="res-table" id="resTable"></ol>
@@ -256,8 +258,8 @@
         <div class="final-stats">
           <div class="fstat"><span class="fs-v" id="finCorrect">0/20</span><span class="fs-l">ACIERTOS</span></div>
           <div class="fstat"><span class="fs-v" id="finWorlds">0/4</span><span class="fs-l">PISTAS</span></div>
-          <div class="fstat"><span class="fs-v" id="finPoints">0</span><span class="fs-l">PUNTOS GP</span></div>
-          <div class="fstat"><span class="fs-v" id="finCoins">0</span><span class="fs-l">MONEDAS</span></div>
+          <div class="fstat"><span class="fs-v" id="finPoints">—</span><span class="fs-l">TIEMPO TOTAL</span></div>
+          <div class="fstat"><span class="fs-v" id="finCoins">—</span><span class="fs-l">MEJOR VUELTA</span></div>
         </div>
       </div>
       <div class="save-status" id="saveStatus" role="status">Guardando tu resultado…</div>

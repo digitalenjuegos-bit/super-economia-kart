@@ -28,6 +28,8 @@ function snd(fn) { if (SILENT) return; try { fn(); } catch (e) { /* audio opcion
 const WEIGHT = { ligero: 0.85, medio: 1, pesado: 1.2 };
 const MODEL_YAW = 0; // los modelos miran hacia +Z
 
+function fmtLap(ms) { const s = ms / 1000; return Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0'); }
+
 export class KartGame {
   constructor(container, hooks = {}) {
     this.container = container || document.body;
@@ -153,6 +155,7 @@ export class KartGame {
     this.gates.arm(1);
     // estado
     this.state = 'grid'; this.raceTime = 0; this.cdT = 0; this.freeze = null; this.slowmo = 1; this.slowTarget = 1;
+    this.lapTimes = []; this._lapStart = 0; this.lapRecordMs = opts.lapRecordMs > 0 ? opts.lapRecordMs : 0;
     this.finishOrder = []; this.autoDrive = false; this.paused = false;
     this.powersOn = opts.powers !== false; this.powerOffer = null; this.powerT = nextPowerDelay(true);
     this.autoAI = new AIDriver(this.player, this.T, 1, { rubber: false, offset: 0 });
@@ -440,6 +443,14 @@ export class KartGame {
   _lapChange(R, prev) {
     const k = R.k;
     if (k.lap <= prev) return;
+    // tiempo por vuelta del jugador (la salida 0→1 no es una vuelta; la 1.ª cuenta desde el ¡YA!)
+    if (R.isPlayer && !this.attract && prev >= 1) {
+      const lt = this.raceTime - this._lapStart; this._lapStart = this.raceTime;
+      const best = this.lapTimes.length ? Math.min(...this.lapTimes) : Infinity;
+      this.lapTimes.push(Math.round(lt));
+      if (this.lapRecordMs > 0 && lt < this.lapRecordMs) { this.lapRecordMs = lt; this._toast('🏆 ¡Nuevo récord de vuelta! ' + fmtLap(lt)); snd(() => Sound.sfx('cheer')); }
+      else if (lt < best && this.lapTimes.length > 1) this._toast('Mejor vuelta: ' + fmtLap(lt));
+    }
     if (k.lap > this.laps) {
       if (R.isPlayer && !this.attract) {
         if (this.answered.size < (this.gates.list.length || 5)) {
@@ -475,7 +486,7 @@ export class KartGame {
     setTimeout(async () => {
       if (id !== this._loadId || this._disposed) return;
       const res = this._results();
-      try { if (this.hooks.onRaceFinished) await this.hooks.onRaceFinished(this.worldIndex, { position: P.position, timeMs: Math.round(P.finishTime), results: res }); } catch (e) { console.warn(e); }
+      try { if (this.hooks.onRaceFinished) await this.hooks.onRaceFinished(this.worldIndex, { position: P.position, timeMs: Math.round(P.finishTime), lapsMs: this.lapTimes.slice(), results: res }); } catch (e) { console.warn(e); }
     }, 4200);
   }
 
@@ -857,8 +868,9 @@ export class KartGame {
     const P = this.player; if (!P || !this.hooks.onHud || this.attract) return;
     const k = P.k;
     const h = { lap: Math.max(1, Math.min(this.laps, k.lap)), laps: this.laps, position: P.position, racers: 8, coins: k.coins, item: P.item, itemRolling: P.rollT > 0,
-      speedKmh: Math.round(Math.max(0, k.fwd) * KMH), answered: this.answered.size, totalQ: 5, trackName: this.def.name, code: this.def.code, raceTimeMs: Math.round(this.raceTime), finalLap: k.lap >= this.laps };
-    const key = h.lap + '|' + h.position + '|' + h.coins + '|' + h.item + '|' + h.itemRolling + '|' + h.speedKmh + '|' + h.answered + '|' + Math.floor(h.raceTimeMs / 100);
+      speedKmh: Math.round(Math.max(0, k.fwd) * KMH), answered: this.answered.size, totalQ: 5, trackName: this.def.name, code: this.def.code, raceTimeMs: Math.round(this.raceTime), finalLap: k.lap >= this.laps,
+      lapTimeMs: Math.round(this.raceTime - (this._lapStart || 0)), bestLapMs: this.lapTimes && this.lapTimes.length ? Math.min(...this.lapTimes) : 0, lapRecordMs: Math.round(this.lapRecordMs || 0) };
+    const key = h.bestLapMs + '|' + h.lap + '|' + h.position + '|' + h.coins + '|' + h.item + '|' + h.itemRolling + '|' + h.speedKmh + '|' + h.answered + '|' + Math.floor(h.raceTimeMs / 100);
     if (!force && key === this._hudLast) return;
     this._hudLast = key;
     try { this.hooks.onHud(h); } catch (e) { console.warn(e); }
