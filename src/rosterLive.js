@@ -8,7 +8,7 @@ import { ROSTER as BUILTIN } from './roster.js';
 import * as Store from './ui/store.js';
 
 const CACHE = 'kart_nomina_cache';
-export const ROSTER_INFO = { source: 'builtin', period: '', periodKey: '' };
+export const ROSTER_INFO = { source: 'builtin', period: '', periodKey: '', activeCourse: null };
 
 function toRoster(p) {
   const out = {};
@@ -18,6 +18,13 @@ function toRoster(p) {
 async function load() {
   const qa = typeof location !== 'undefined' && new URLSearchParams(location.search).get('shot') != null;
   if (!Store.STORE_CONFIGURED || qa) return BUILTIN;
+  /* Curso habilitado desde el panel: se lee aparte, para que valga también con las listas incluidas */
+  const courseP = Promise.race([Store.getActiveCourse(), new Promise((_, rej) => setTimeout(() => rej(new Error('tiempo de espera agotado')), 7000))])
+    .then(c => { ROSTER_INFO.activeCourse = c; try { c ? localStorage.setItem(CACHE + '_curso', c) : localStorage.removeItem(CACHE + '_curso'); } catch (e) {} })
+    .catch(e => { console.warn('[curso habilitado]', e); try { ROSTER_INFO.activeCourse = localStorage.getItem(CACHE + '_curso') || null; } catch (_) {} });
+  try { return await loadRoster(); } finally { await courseP; }
+}
+async function loadRoster() {
   try {
     const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('tiempo de espera agotado')), 7000));
     const res = await Promise.race([(async () => {

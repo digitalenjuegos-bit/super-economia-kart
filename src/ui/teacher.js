@@ -354,9 +354,10 @@ function refreshPeriods() {
 function defaultPeriod() { const d = new Date(), y = d.getFullYear(); return d.getMonth() >= 3 ? y + '-' + (y + 1) : (y - 1) + '-' + y; }
 async function applyActiveRoster() {   /* el Excel y la lista del panel usan el periodo nuevo sin recargar */
   const p = periods.find(x => x.key === activePeriod);
-  if (!p) { ROSTER = ROSTER_BUILTIN; Object.assign(ROSTER_INFO, { source: 'builtin', period: '', periodKey: '' }); return; }
+  if (!p) { ROSTER = ROSTER_BUILTIN; Object.assign(ROSTER_INFO, { source: 'builtin', period: '', periodKey: '' }); renderActiveCourse(); return; }
   const r = {}; p.courses.forEach(c => { if (c.students.length) r[c.course] = c.students.slice(); });
   ROSTER = r; Object.assign(ROSTER_INFO, { source: 'server', period: p.label, periodKey: p.key });
+  renderActiveCourse();
 }
 async function usePeriod(key) {
   try {
@@ -496,6 +497,29 @@ async function setActive(code) {
     toastT('✔ Tema en juego: ' + activeLabel());
   } catch (e) { toastT('No se pudo cambiar el tema (' + e.message + ')'); renderActive(); }
 }
+/* ─── Curso habilitado: el único curso que aparece en el juego ─── */
+let activeCourse = null;         /* null = todos los cursos del nivel del tema */
+function renderActiveCourse() {
+  const sel = $('activeCourse'); if (!sel) return;
+  const list = Object.keys(ROSTER).sort();
+  if (activeCourse && !list.includes(activeCourse)) list.push(activeCourse);
+  sel.innerHTML = '<option value="">Todos los cursos del nivel del tema</option>' +
+    list.map(c => '<option value="' + escapeHtml(c) + '">' + escapeHtml(c) + (ROSTER[c] ? ' (' + ROSTER[c].length + ')' : ' (sin nómina)') + '</option>').join('');
+  sel.value = activeCourse || '';
+}
+function loadActiveCourse() {
+  if (sampleMode) { renderActiveCourse(); return Promise.resolve(); }
+  return Store.getActiveCourse().then(c => { activeCourse = c; renderActiveCourse(); }).catch(() => renderActiveCourse());
+}
+async function setActiveCourse(course) {
+  const sel = $('activeCourse'); sel.disabled = true;
+  try {
+    if (!sampleMode) await Store.saveActiveCourse(course || null);
+    activeCourse = course || null;
+    toastT(activeCourse ? '✔ Solo aparece el curso ' + activeCourse : '✔ Aparecen todos los cursos del nivel del tema');
+  } catch (e) { toastT('No se pudo cambiar el curso (' + e.message + ')'); }
+  sel.disabled = false; renderActiveCourse();
+}
 function toastT(msg) { const t = $('toast'); if (!t) return; t.textContent = msg; t.classList.add('show'); clearTimeout(toastT.h); toastT.h = setTimeout(() => t.classList.remove('show'), 2600); }
 const deletedCodes = new Set();   /* ADAs borradas en esta sesión: no se vuelven a listar aunque el enlace las nombre */
 function renderExamOptions() {
@@ -511,7 +535,7 @@ function renderExamOptions() {
   renderActive();
 }
 function refreshBanks() {
-  return listBanks().then(b => { banks = b; renderExamOptions(); loadSettingsUI(); return loadActive(); }).catch(() => {});
+  return listBanks().then(b => { banks = b; renderExamOptions(); loadSettingsUI(); return Promise.all([loadActive(), loadActiveCourse()]); }).catch(() => {});
 }
 function copyText(text, btn) {
   const done = () => { const t = btn.textContent; btn.textContent = '¡COPIADO!'; setTimeout(() => { btn.textContent = t; }, 1500); };
@@ -625,6 +649,7 @@ function initAiken() {
     load();
   });
   if ($('btnSetActive')) $('btnSetActive').addEventListener('click', () => setActive(selectedCode()));
+  if ($('activeCourse')) $('activeCourse').addEventListener('change', function () { setActiveCourse(this.value); });
   if ($('btnCopyGameLink')) $('btnCopyGameLink').addEventListener('click', function () { copyText(gameBaseUrl(), this); });
   if ($('btnLiveRanking')) $('btnLiveRanking').addEventListener('click', () => {
     const code = selectedCode(), q = new URLSearchParams();

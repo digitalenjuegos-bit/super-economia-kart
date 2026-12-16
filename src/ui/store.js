@@ -138,6 +138,18 @@ export async function saveActive(code) {
   return code ? fb('activa', 'PUT', code) : fb('activa', 'DELETE');
 }
 
+/* ══════════ Curso habilitado: el único curso que ve el estudiante ══════════
+   curso_activo = '1BGU B', '2BGU'… Sin él, los cursos del nivel del tema. */
+export async function getActiveCourse() {
+  if (STORE_KIND !== 'firebase') return null;
+  const v = await fbRetry('curso_activo');
+  return typeof v === 'string' && v ? v : null;
+}
+export async function saveActiveCourse(course) {
+  if (STORE_KIND !== 'firebase') throw new Error('solo disponible con Firebase');
+  return course ? fb('curso_activo', 'PUT', course) : fb('curso_activo', 'DELETE');
+}
+
 /* ══════════ Nóminas por periodo lectivo ══════════
    nominas/<periodo>/{ label, cursos: { <curso>: { course, students[], updated } } }
    nominas_activo = <periodo> que usa el juego (sin él: listas incluidas en roster.js) */

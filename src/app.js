@@ -299,11 +299,17 @@ let lastRacers = null;
 /* ══════════ ROSTER Y SELECCIÓN DE ESTUDIANTE ══════════ */
 /* Solo los paralelos del nivel de la ADA (1BGU, 2BGU o 3BGU) */
 /* Con nóminas cargadas por el docente no se muestran cursos de otro nivel: si falta la del nivel, se avisa */
-function courses() { const k = Object.keys(ROSTER).filter(c => c.indexOf(EXAM.level) === 0); return k.length || ROSTER_INFO.source !== 'builtin' ? k : Object.keys(ROSTER); }
+function courses() {
+  const only = ROSTER_INFO.activeCourse;   /* curso habilitado desde el panel: solo ese */
+  if (only) return ROSTER[only] ? [only] : [];
+  const k = Object.keys(ROSTER).filter(c => c.indexOf(EXAM.level) === 0); return k.length || ROSTER_INFO.source !== 'builtin' ? k : Object.keys(ROSTER);
+}
 function buildRoster() {
   const csel = $('courseSelect');
   courses().forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = c; csel.appendChild(o); });
-  fillStudents('');
+  const only = ROSTER_INFO.activeCourse && courses().length === 1 ? courses()[0] : '';
+  if (only) { csel.innerHTML = ''; const o = document.createElement('option'); o.value = only; o.textContent = only; csel.appendChild(o); csel.value = only; }
+  fillStudents(only);
 }
 function fillStudents(course) {
   const sel = $('studentSelect');
@@ -1418,7 +1424,7 @@ function enableTestMode() {
   $('btnRankingFinal').addEventListener('click', openRanking);
   $('btnCloseRanking').addEventListener('click', () => { $('modal-ranking').hidden = true; });
   $('modal-ranking').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
-  if (!EXAM.blocked && !courses().length) { EXAM.blocked = true; EXAM.error = 'Todavía no está cargada la lista de ' + EXAM.level + (ROSTER_INFO.period ? ' del periodo ' + ROSTER_INFO.period : '') + '. Avísale a tu docente.'; }
+  if (!EXAM.blocked && !courses().length) { EXAM.blocked = true; EXAM.error = 'Todavía no está cargada la lista de ' + (ROSTER_INFO.activeCourse || EXAM.level) + (ROSTER_INFO.period ? ' del periodo ' + ROSTER_INFO.period : '') + '. Avísale a tu docente.'; }
   if (EXAM.blocked) { blockStart(EXAM.error); $('appSubtitle').textContent = 'ADA no disponible'; $('titleFoot').textContent = ''; }
   else {
     $('startHint').textContent = 'Elige tu nombre para empezar';   /* exam.js deja «Cargando la ADA…» mientras lee el banco */
