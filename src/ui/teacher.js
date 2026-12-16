@@ -4,6 +4,7 @@ import { EXAM_ID, TEACHER_KEY_HASH } from '../config.js';
 import * as Store from './store.js';
 import { escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions } from './logic.js';
 import { QUESTION_BANK } from '../bank.js';
+import { ROSTER } from '../roster.js';
 import { EXAM, RESULT_PREFIX, LEVELS, listBanks, uploadBank, deleteBank, shortLink, longLink, gameBaseUrl } from '../exam.js';
 
 const $ = id => document.getElementById(id);
@@ -212,6 +213,74 @@ function exportCSV() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+/* ══════════ Excel por curso (para pasar notas a Idukay) ══════════
+   Hoja «Resumen» + una hoja por paralelo con la lista COMPLETA del curso en orden
+   alfabético: quien no jugó queda con la nota vacía y «Sin intento». */
+function examInfo() {
+  if (examId === EXAM_ID) return { title: 'Banco original · Introducción a la Economía', level: '1BGU', file: 'kart_banco_original' };
+  const code = examId.slice(RESULT_PREFIX.length), b = banks.find(x => x.code === code);
+  return { title: b ? b.title : code, level: (b && b.level) || (EXAM.examId === examId ? EXAM.level : ''), file: 'kart_' + code };
+}
+function round2(n) { return Math.round(Number(n || 0) * 100) / 100; }
+async function exportXLSX() {
+  const btn = $('btnExportXlsx'), label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'GENERANDO…';
+  try {
+    const XLSX = await import('../vendor/xlsx.mjs');
+    const info = examInfo(), f = $('teacherFilter').value;
+    const byKey = new Map();
+    allRows.forEach(r => {   /* si hubiera dos filas del mismo estudiante, gana la más reciente */
+      const k = Store.studentKey(r), prev = byKey.get(k);
+      if (!prev || String(r.timestamp) > String(prev.timestamp)) byKey.set(k, r);
+    });
+    const rowCourses = [...new Set(allRows.map(r => r.course || '1BGU'))];
+    let courses = Object.keys(ROSTER).filter(c => info.level ? c.indexOf(info.level) === 0 : rowCourses.includes(c));
+    rowCourses.forEach(c => { if (!courses.includes(c)) courses.push(c); });
+    if (f) courses = courses.filter(c => c === f);
+    courses.sort();
+    const wb = XLSX.utils.book_new(), resumen = [], used = new Set();
+    const fecha = r => r && r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '';
+    courses.forEach(course => {
+      const lista = (ROSTER[course] || []).map(full => { const p = L_parse(full); return { lastname: p.lastname, name: p.name }; });
+      /* estudiantes que jugaron pero no están en la lista del curso: al final */
+      allRows.filter(r => (r.course || '1BGU') === course).forEach(r => {
+        if (!lista.some(s => Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }) === Store.studentKey(r)))
+          lista.push({ lastname: r.student_lastname || '', name: r.student_name || '', extra: true });
+      });
+      const aoa = [['Nº', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha']];
+      lista.forEach((s, i) => {
+        const k = Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }), r = byKey.get(k);
+        if (r) used.add(k);
+        const row = [i + 1, s.lastname, s.name, r ? round2(r.grade) : '', r ? (r.score || 0) : '', r ? (r.total || 0) : '',
+          r ? 'Completado' : 'Sin intento', fecha(r)];
+        aoa.push(row);
+        resumen.push([course].concat(row.slice(1)));
+      });
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws['!cols'] = [{ wch: 4 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }];
+      for (let i = 1; i < aoa.length; i++) { const c = ws[XLSX.utils.encode_cell({ r: i, c: 3 })]; if (c && c.t === 'n') c.z = '0.00'; }
+      XLSX.utils.book_append_sheet(wb, ws, course.slice(0, 31));
+    });
+    const head = [['Super Economía Kart · ' + info.title], ['Exportado: ' + new Date().toLocaleString('es-EC') + (f ? ' · ' + f : '')], [],
+      ['Curso', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha']];
+    const wsR = XLSX.utils.aoa_to_sheet(head.concat(resumen));
+    wsR['!cols'] = [{ wch: 9 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }];
+    for (let i = head.length; i < head.length + resumen.length; i++) { const c = wsR[XLSX.utils.encode_cell({ r: i, c: 3 })]; if (c && c.t === 'n') c.z = '0.00'; }
+    XLSX.utils.book_append_sheet(wb, wsR, 'Resumen');
+    wb.SheetNames.unshift(wb.SheetNames.pop());   /* «Resumen» primero */
+    const done = resumen.filter(r => r[6] === 'Completado').length;
+    XLSX.writeFile(wb, 'notas_' + info.file + (f ? '_' + f.replace(/\s+/g, '_') : '') + '.xlsx');
+    $('teacherCount').textContent = 'Excel listo: ' + done + ' con nota de ' + resumen.length + ' estudiantes.';
+  } catch (e) {
+    console.warn('[excel]', e);
+    $('teacherCount').textContent = 'No se pudo generar el Excel (' + e.message + ').';
+  } finally { btn.disabled = false; btn.textContent = label; }
+}
+function L_parse(full) {
+  const s = String(full).trim(), i = s.indexOf(',');
+  return i > 0 ? { lastname: s.slice(0, i).trim(), name: s.slice(i + 1).trim() } : { lastname: s, name: '' };
+}
+
 export function initTeacher() {
   if ($('teacherTrigger')) $('teacherTrigger').addEventListener('click', () => openTeacher());
   if ($('btnLogout')) $('btnLogout').addEventListener('click', logout);
@@ -220,6 +289,7 @@ export function initTeacher() {
   $('btnValidateKey').addEventListener('click', validateKey);
   $('teacherKeyInput').addEventListener('keydown', e => { if (e.key === 'Enter') validateKey(); });
   $('btnExport').addEventListener('click', exportCSV);
+  if ($('btnExportXlsx')) $('btnExportXlsx').addEventListener('click', exportXLSX);
   $('btnClearAll').addEventListener('click', clearAll);
   $('btnReloadTeacher').addEventListener('click', load);
   $('teacherFilter').addEventListener('change', () => { renderTable(); updateClearBtn(); });
