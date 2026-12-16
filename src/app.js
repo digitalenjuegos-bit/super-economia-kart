@@ -299,15 +299,23 @@ let lastRacers = null;
 /* ══════════ ROSTER Y SELECCIÓN DE ESTUDIANTE ══════════ */
 /* Solo los paralelos del nivel de la ADA (1BGU, 2BGU o 3BGU) */
 /* Con nóminas cargadas por el docente no se muestran cursos de otro nivel: si falta la del nivel, se avisa */
+/* Curso pedido en el enlace (?curso=2BGU, ?curso=1BGU-B): acepta mayúsculas, guiones o espacios */
+const URL_COURSE = (() => {
+  const raw = new URLSearchParams(location.search).get('curso');
+  if (!raw) return null;
+  const norm = x => String(x).toUpperCase().replace(/[^0-9A-Z]/g, '');
+  return Object.keys(ROSTER).find(c => norm(c) === norm(raw)) || String(raw).toUpperCase();
+})();
 function courses() {
-  const only = ROSTER_INFO.activeCourse;   /* curso habilitado desde el panel: solo ese */
+  const only = URL_COURSE || ROSTER_INFO.activeCourse;   /* curso del enlace o el habilitado en el panel: solo ese */
   if (only) return ROSTER[only] ? [only] : [];
+  if (!EXAM.custom) return Object.keys(ROSTER);          /* banco original sin curso: todos los cursos */
   const k = Object.keys(ROSTER).filter(c => c.indexOf(EXAM.level) === 0); return k.length || ROSTER_INFO.source !== 'builtin' ? k : Object.keys(ROSTER);
 }
 function buildRoster() {
   const csel = $('courseSelect');
   courses().forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = c; csel.appendChild(o); });
-  const only = ROSTER_INFO.activeCourse && courses().length === 1 ? courses()[0] : '';
+  const only = (URL_COURSE || ROSTER_INFO.activeCourse) && courses().length === 1 ? courses()[0] : '';
   if (only) { csel.innerHTML = ''; const o = document.createElement('option'); o.value = only; o.textContent = only; csel.appendChild(o); csel.value = only; }
   fillStudents(only);
 }
@@ -1424,7 +1432,7 @@ function enableTestMode() {
   $('btnRankingFinal').addEventListener('click', openRanking);
   $('btnCloseRanking').addEventListener('click', () => { $('modal-ranking').hidden = true; });
   $('modal-ranking').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
-  if (!EXAM.blocked && !courses().length) { EXAM.blocked = true; EXAM.error = 'Todavía no está cargada la lista de ' + (ROSTER_INFO.activeCourse || EXAM.level) + (ROSTER_INFO.period ? ' del periodo ' + ROSTER_INFO.period : '') + '. Avísale a tu docente.'; }
+  if (!EXAM.blocked && !courses().length) { EXAM.blocked = true; EXAM.error = 'Todavía no está cargada la lista de ' + (URL_COURSE || ROSTER_INFO.activeCourse || EXAM.level) + (ROSTER_INFO.period ? ' del periodo ' + ROSTER_INFO.period : '') + '. Avísale a tu docente.'; }
   if (EXAM.blocked) { blockStart(EXAM.error); $('appSubtitle').textContent = 'ADA no disponible'; $('titleFoot').textContent = ''; }
   else {
     $('startHint').textContent = 'Elige tu nombre para empezar';   /* exam.js deja «Cargando la ADA…» mientras lee el banco */

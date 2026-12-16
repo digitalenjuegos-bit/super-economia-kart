@@ -503,7 +503,7 @@ function renderActiveCourse() {
   const sel = $('activeCourse'); if (!sel) return;
   const list = Object.keys(ROSTER).sort();
   if (activeCourse && !list.includes(activeCourse)) list.push(activeCourse);
-  sel.innerHTML = '<option value="">Todos los cursos del nivel del tema</option>' +
+  sel.innerHTML = '<option value="">Todos los cursos</option>' +
     list.map(c => '<option value="' + escapeHtml(c) + '">' + escapeHtml(c) + (ROSTER[c] ? ' (' + ROSTER[c].length + ')' : ' (sin nómina)') + '</option>').join('');
   sel.value = activeCourse || '';
 }
@@ -516,7 +516,7 @@ async function setActiveCourse(course) {
   try {
     if (!sampleMode) await Store.saveActiveCourse(course || null);
     activeCourse = course || null;
-    toastT(activeCourse ? '✔ Solo aparece el curso ' + activeCourse : '✔ Aparecen todos los cursos del nivel del tema');
+    toastT(activeCourse ? '✔ Solo aparece el curso ' + activeCourse : '✔ Aparecen todos los cursos');
   } catch (e) { toastT('No se pudo cambiar el curso (' + e.message + ')'); }
   sel.disabled = false; renderActiveCourse();
 }
@@ -650,7 +650,10 @@ function initAiken() {
   });
   if ($('btnSetActive')) $('btnSetActive').addEventListener('click', () => setActive(selectedCode()));
   if ($('activeCourse')) $('activeCourse').addEventListener('change', function () { setActiveCourse(this.value); });
-  if ($('btnCopyGameLink')) $('btnCopyGameLink').addEventListener('click', function () { copyText(gameBaseUrl(), this); });
+  if ($('btnCopyGameLink')) $('btnCopyGameLink').addEventListener('click', function () {   /* con un curso habilitado, el enlace lo lleva: ?curso=2BGU */
+    const c = $('activeCourse') && $('activeCourse').value;
+    copyText(gameBaseUrl() + (c ? '?curso=' + encodeURIComponent(c.replace(/\s+/g, '-')) : ''), this);
+  });
   if ($('btnLiveRanking')) $('btnLiveRanking').addEventListener('click', () => {
     const code = selectedCode(), q = new URLSearchParams();
     q.set('ada', code || 'original');
