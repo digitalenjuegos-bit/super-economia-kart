@@ -1368,7 +1368,10 @@ function enableTestMode() {
   $('modal-ranking').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
   if (!EXAM.blocked && !courses().length) { EXAM.blocked = true; EXAM.error = 'Todavía no está cargada la lista de ' + EXAM.level + (ROSTER_INFO.period ? ' del periodo ' + ROSTER_INFO.period : '') + '. Avísale a tu docente.'; }
   if (EXAM.blocked) { blockStart(EXAM.error); $('appSubtitle').textContent = 'ADA no disponible'; $('titleFoot').textContent = ''; }
-  else checkTeacherTest().then(ok => { if (ok) enableTestMode(); }).catch(e => console.warn('modo prueba:', e));
+  else {
+    $('startHint').textContent = 'Elige tu nombre para empezar';   /* exam.js deja «Cargando la ADA…» mientras lee el banco */
+    checkTeacherTest().then(ok => { if (ok) enableTestMode(); }).catch(e => console.warn('modo prueba:', e));
+  }
   await loadModules();
   if (SHOT != null) { try { await runShot(); } finally { window.__UI_READY = true; } return; }
   await startAttract();
