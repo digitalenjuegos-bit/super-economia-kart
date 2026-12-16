@@ -1,7 +1,9 @@
 /* ══════════════════════════════════════════════════════════════════════════
    ¿Qué evaluación se juega?
-   · Sin parámetros: el banco original de 1BGU (bank.js), con el mismo exam_id
-     y la misma clave local de siempre, para no perder notas ya guardadas.
+   · Sin parámetros: el TEMA ACTIVO que el docente eligió en el panel
+     (kart_economia/activa). Si no hay ninguno, el banco original (bank.js),
+     con el mismo exam_id y la misma clave local de siempre.
+   · ?ada=original: fuerza el banco original aunque haya un tema activo.
    · ?ada=<código>: banco Aiken que el docente subió desde el panel (se guarda
      en Supabase como una fila especial con exam_id "kartbanco-<código>").
    · #k=<datos>: banco Aiken comprimido dentro del propio enlace (no necesita
@@ -15,11 +17,12 @@ import * as Store from './ui/store.js';
 
 export const LEVELS = ['1BGU', '2BGU', '3BGU'];
 export const RESULT_PREFIX = 'kart-';
+export const ORIGINAL_CODE = 'original';   /* reservado: ?ada=original abre el banco original */
 
 const DEFAULT = Object.freeze({
   custom: false, bank: QUESTION_BANK, examId: EXAM_ID, lsKey: LS_KEY, level: '1BGU',
   code: '', title: QUESTION_BANK.title || 'Super Economía Kart',
-  subtitle: QUESTION_BANK.subtitle || 'Historia y Ciudadanía · 1BGU', error: null
+  subtitle: QUESTION_BANK.subtitle || 'Economía IB', error: null
 });
 
 /* ─── Compresión para enlaces sin servidor ─── */
@@ -74,7 +77,7 @@ export function examFromPayload(p, settings) {
   if (!questions.length) throw new Error('el banco no tiene preguntas válidas');
   const title = String(p.title || code).trim();
   const worlds = L.splitIntoWorlds(questions, settings && settings.questions).map(w => Object.assign(w, { subtopic: title + ' · preguntas ' + w.from + ' a ' + w.to }));
-  const bank = { exam_id: RESULT_PREFIX + code, title: 'Super Economía Kart', subtitle: 'Economía · ' + level + ' · ' + title, worlds };
+  const bank = { exam_id: RESULT_PREFIX + code, title: 'Super Economía Kart', subtitle: 'Economía IB · ' + title, worlds };
   return {
     custom: true, bank, examId: RESULT_PREFIX + code, level, code, title, subtitle: bank.subtitle,
     lsKey: LS_KEY + '_' + code + '_' + L.hashStr(JSON.stringify(questions) + '|' + L.totalQuestions(worlds)), error: null, bankSize: questions.length,
@@ -92,10 +95,31 @@ async function loadSettings(examId) {
 
 async function resolve() {
   const params = new URLSearchParams(location.search);
-  const ada = params.get('ada');
+  let ada = params.get('ada');
   const hash = location.hash.indexOf('#k=') === 0 ? location.hash.slice(3) : null;
   const qa = params.get('shot') != null;
-  if (!ada && !hash) return Object.assign({}, DEFAULT, { settings: qa ? Object.assign({}, Store.DEFAULT_SETTINGS) : await loadSettings(EXAM_ID) });
+  const original = async () => Object.assign({}, DEFAULT, { settings: qa ? Object.assign({}, Store.DEFAULT_SETTINGS) : await loadSettings(EXAM_ID) });
+  if (ada && L.slugify(ada) === ORIGINAL_CODE) return original();
+  /* Sin enlace de ADA: el tema activo del panel. Si no se puede leer, se bloquea:
+     nunca se cae al banco original, para que nadie rinda el tema equivocado. */
+  if (!ada && !hash && !qa && Store.STORE_CONFIGURED) {
+    const hint = document.getElementById('startHint'); if (hint) hint.textContent = 'Cargando el tema…';
+    try {
+      const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('tiempo de espera agotado')), 10000));
+      ada = await Promise.race([Store.getActive(), timeout]);
+    } catch (e) {
+      console.warn('[exam] tema activo', e);
+      return Object.assign({}, DEFAULT, { settings: Object.assign({}, Store.DEFAULT_SETTINGS), blocked: true,
+        error: 'No se pudo cargar el tema de hoy (sin conexión con el servidor). Revisa tu internet y recarga la página.' });
+    }
+    if (ada) {
+      const ex = await resolveCode(ada);
+      if (ex.blocked && /No existe/.test(ex.error || '')) ex.error = 'El tema que eligió tu docente ya no está disponible. Avísale para que elija otro.';
+      return Object.assign(ex, { active: true });
+    }
+  }
+  if (!ada && !hash) return original();
+  if (!hash) return resolveCode(ada);
   try {
     let p = null;
     if (hash) p = await decodePayload(hash);
@@ -115,6 +139,21 @@ async function resolve() {
                   : 'No se pudo cargar la ADA (sin conexión con el servidor). Revisa tu internet y recarga la página.',
       blocked: true
     });
+  }
+}
+
+async function resolveCode(ada) {
+  try {
+    const hint = document.getElementById('startHint'); if (hint) hint.textContent = 'Cargando la ADA…';
+    const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('tiempo de espera agotado')), 12000));
+    const p = await Promise.race([fetchBank(L.slugify(ada)), timeout]);
+    if (!p) return Object.assign({}, DEFAULT, { error: 'No existe ninguna ADA con el código «' + ada + '». Revisa el enlace que te dio tu docente.', blocked: true, settings: Object.assign({}, Store.DEFAULT_SETTINGS) });
+    const code = L.slugify(p.code || p.title) || 'ada';
+    return examFromPayload(p, await loadSettings(RESULT_PREFIX + code));
+  } catch (e) {
+    console.warn('[exam]', e);
+    return Object.assign({}, DEFAULT, { settings: Object.assign({}, Store.DEFAULT_SETTINGS), blocked: true,
+      error: 'No se pudo cargar la ADA (sin conexión con el servidor). Revisa tu internet y recarga la página.' });
   }
 }
 

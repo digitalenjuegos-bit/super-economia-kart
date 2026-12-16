@@ -1135,12 +1135,12 @@ function bindEvents() {
   });
   $('tkPanel').addEventListener('click', openTeacherPanelWindow);
   $('tkLive').addEventListener('click', () => {
-    const q = new URLSearchParams(); if (EXAM.custom && EXAM.code) q.set('ada', EXAM.code);
+    const q = new URLSearchParams(); q.set('ada', EXAM.custom && EXAM.code ? EXAM.code : 'original');
     if (PARAMS.get('db')) q.set('db', PARAMS.get('db'));
     window.open('ranking.html' + (q.toString() ? '?' + q : ''), 'kart-ranking');
   });
   $('tkTest').addEventListener('click', () => {
-    const q = new URLSearchParams(); if (EXAM.custom && EXAM.code) q.set('ada', EXAM.code); q.set('prueba', '1');
+    const q = new URLSearchParams(); q.set('ada', EXAM.custom && EXAM.code ? EXAM.code : 'original'); q.set('prueba', '1');
     if (PARAMS.get('db')) q.set('db', PARAMS.get('db'));
     location.href = location.pathname + '?' + q.toString();
   });
@@ -1305,7 +1305,7 @@ function showTeacherMenu() { $('tkLogin').hidden = true; $('tkMenu').hidden = fa
 function closeTeacherAccess() { $('modal-tkey').hidden = true; }
 function openTeacherPanelWindow() {
   const q = new URLSearchParams();
-  if (EXAM.custom && EXAM.code) q.set('ada', EXAM.code);
+  q.set('ada', EXAM.custom && EXAM.code ? EXAM.code : 'original');
   if (PARAMS.get('db')) q.set('db', PARAMS.get('db'));
   window.open('docente.html' + (q.toString() ? '?' + q : ''), 'kart-docente', 'width=1180,height=860');   /* hereda la clave de esta pestaña */
 }
@@ -1333,7 +1333,7 @@ function enableTestMode() {
 }
 
 (async function init() {
-  $('appSubtitle').textContent = EXAM.subtitle || BANK.subtitle || 'Historia y Ciudadanía · 1BGU';
+  $('appSubtitle').textContent = EXAM.subtitle || BANK.subtitle || 'Economía IB';
   $('titleFoot').innerHTML = WORLDS.length + (WORLDS.length === 1 ? ' PISTA' : ' PISTAS') + ' · ' + TOTAL_QUESTIONS + ' PORTALES <span class="eco-ico">$</span> · 1 INTENTO';
   if (EXAM.custom) document.title = EXAM.title + ' · Super Economía Kart';
   buildRoster();

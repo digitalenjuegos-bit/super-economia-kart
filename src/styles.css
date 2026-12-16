@@ -795,3 +795,9 @@ body.live-page{ overflow:auto; min-height:100vh; color:#fff; background:radial-g
 .lv-time{ text-align:right; font-variant-numeric:tabular-nums; }
 .lv-more{ text-align:center; opacity:.75; font:800 clamp(14px,1.5vw,22px) var(--mk); }
 .lv-empty{ text-align:center; font:800 clamp(18px,2.2vw,34px) var(--mk); opacity:.85; padding-top:8vh; }
+
+/* Tema en juego (panel docente) */
+.t-active{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:-2px 0 12px; padding:8px 10px; border-radius:10px;
+  background:rgba(255,214,0,.14); border:2px dashed rgba(255,190,0,.55); font-size:13px; font-weight:700; }
+.t-active-now{ flex:1 1 260px; min-width:0; }
+.t-active .mk-btn[disabled]{ opacity:.75; cursor:default; }

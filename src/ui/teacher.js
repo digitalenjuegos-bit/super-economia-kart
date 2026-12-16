@@ -230,19 +230,48 @@ export function initTeacher() {
 
 /* ══════════ Evaluaciones (banco original + ADAs subidas) ══════════ */
 function examLabel(b) { return (b.level ? b.level + ' · ' : '') + (b.title || b.code); }
+/* ─── Tema en juego (lo que abre el enlace general) ─── */
+let activeCode = null;          /* null = banco original */
+function activeLabel() {
+  if (!activeCode) return 'Banco original · 1BGU · Introducción a la Economía';
+  const b = banks.find(x => x.code === activeCode);
+  return b ? examLabel(b) : activeCode + ' (no encontrado)';
+}
+function renderActive() {
+  if (!$('activeName')) return;
+  $('activeName').textContent = activeLabel();
+  const sel = selectedCode() || null;
+  const btn = $('btnSetActive');
+  btn.disabled = sel === activeCode;
+  btn.textContent = sel === activeCode ? '⭐ ESTE ES EL TEMA EN JUEGO' : '⭐ PONER COMO TEMA EN JUEGO';
+}
+function loadActive() {
+  if (sampleMode) { renderActive(); return Promise.resolve(); }
+  return Store.getActive().then(c => { activeCode = c; renderExamOptions(); }).catch(() => { $('activeName').textContent = 'no se pudo leer'; });
+}
+async function setActive(code) {
+  const btn = $('btnSetActive'); btn.disabled = true; btn.textContent = 'GUARDANDO…';
+  try {
+    if (!sampleMode) await Store.saveActive(code || null);
+    activeCode = code || null; renderExamOptions();
+    toastT('✔ Tema en juego: ' + activeLabel());
+  } catch (e) { toastT('No se pudo cambiar el tema (' + e.message + ')'); renderActive(); }
+}
+function toastT(msg) { const t = $('toast'); if (!t) return; t.textContent = msg; t.classList.add('show'); clearTimeout(toastT.h); toastT.h = setTimeout(() => t.classList.remove('show'), 2600); }
 function renderExamOptions() {
   const sel = $('teacherExam');
-  const opts = [{ id: EXAM_ID, label: 'Banco original · Economía 1BGU (20 preguntas)' }]
-    .concat(banks.map(b => ({ id: RESULT_PREFIX + b.code, label: examLabel(b) + ' (' + b.total + ' preguntas)', code: b.code })));
+  const opts = [{ id: EXAM_ID, label: (activeCode ? '' : '⭐ ') + 'Banco original · 1BGU · Introducción a la Economía (20 preguntas)' }]
+    .concat(banks.map(b => ({ id: RESULT_PREFIX + b.code, label: (b.code === activeCode ? '⭐ ' : '') + examLabel(b) + ' (' + b.total + ' preguntas)', code: b.code })));
   if (EXAM.custom && !opts.some(o => o.id === EXAM.examId)) opts.push({ id: EXAM.examId, label: examLabel(EXAM), code: EXAM.code });
   sel.innerHTML = opts.map(o => '<option value="' + escapeHtml(o.id) + '"' + (o.code ? ' data-code="' + escapeHtml(o.code) + '"' : '') + '>' + escapeHtml(o.label) + '</option>').join('');
   sel.value = examId;
   if (sel.value !== examId) { examId = sel.value; }
   const op = sel.options[sel.selectedIndex];
   $('btnCopyExamLink').hidden = !(op && op.dataset.code);
+  renderActive();
 }
 function refreshBanks() {
-  return listBanks().then(b => { banks = b; renderExamOptions(); loadSettingsUI(); }).catch(() => {});
+  return listBanks().then(b => { banks = b; renderExamOptions(); loadSettingsUI(); return loadActive(); }).catch(() => {});
 }
 function copyText(text, btn) {
   const done = () => { const t = btn.textContent; btn.textContent = '¡COPIADO!'; setTimeout(() => { btn.textContent = t; }, 1500); };
@@ -288,6 +317,7 @@ function checkAiken() {
   const out = [];
   if (!title) out.push('<p class="t-bad">Escribe el nombre de la ADA.</p>');
   if (!code) out.push('<p class="t-bad">Escribe un código para el enlace.</p>');
+  if (code === 'original') out.push('<p class="t-bad">El código «original» está reservado. Elige otro.</p>');
   if (!questions.length && !errors.length) out.push('<p class="t-bad">No hay preguntas. Sube el archivo .txt o pega el texto.</p>');
   if (errors.length) {
     out.push('<p class="t-bad"><b>' + errors.length + ' pregunta(s) con problemas</b> (corrígelas o bórralas y vuelve a revisar):</p><ul class="t-errs">' +
@@ -306,7 +336,7 @@ function checkAiken() {
     if (banks.some(b => b.code === code)) out.push('<p class="t-warn">Ya existe una ADA con el código <b>' + escapeHtml(code) + '</b>. Si publicas, se reemplazan sus preguntas; las notas ya guardadas se conservan.</p>');
   }
   rep.innerHTML = out.join('');
-  if (title && code && questions.length && !errors.length) {
+  if (title && code && code !== 'original' && questions.length && !errors.length) {
     parsed = { title, code, level: LEVELS.includes($('aikLevel').value) ? $('aikLevel').value : '1BGU', questions };
     $('aikCode').value = code;
     $('btnAikPublish').disabled = false;
@@ -327,6 +357,7 @@ async function publishAiken() {
     html = '<p class="t-good"><b>¡ADA publicada!</b> Comparte este enlace con ' + escapeHtml(p.level) + ' (Hyperclass, Moodle o WhatsApp):</p>' +
       '<div class="t-link"><input readonly value="' + escapeHtml(link) + '"><button class="mk-btn mk-blue mk-xs" data-copy="' + escapeHtml(link) + '">COPIAR</button>' +
       '<a class="mk-btn mk-green mk-xs" href="' + escapeHtml(link) + '" target="_blank" rel="noopener">PROBAR</a></div>' +
+      '<p class="t-help">O, más fácil: <button class="mk-btn mk-green mk-xs" data-active="' + escapeHtml(p.code) + '">⭐ PONER COMO TEMA EN JUEGO</button> y los estudiantes solo abren el enlace general del juego.</p>' +
       '<p class="t-help">Las notas aparecen en la pestaña NOTAS al elegir «' + escapeHtml(p.level + ' · ' + p.title) + '».</p>';
     examId = RESULT_PREFIX + p.code;
     refreshBanks().then(load);
@@ -338,6 +369,7 @@ async function publishAiken() {
   }
   res.innerHTML = warnLocal + html; res.hidden = false;
   res.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.copy, b)));
+  res.querySelectorAll('[data-active]').forEach(b => b.addEventListener('click', () => { setActive(b.dataset.active).then(() => { b.textContent = '✔ TEMA EN JUEGO'; b.disabled = true; }); }));
   btn.textContent = 'PUBLICAR Y CREAR ENLACE'; btn.disabled = false;
 }
 
@@ -348,17 +380,20 @@ function initAiken() {
   $('teacherExam').addEventListener('change', function () {
     examId = this.value; $('teacherFilter').value = '';
     const op = this.options[this.selectedIndex]; $('btnCopyExamLink').hidden = !(op && op.dataset.code);
+    renderActive();
     load();
   });
+  if ($('btnSetActive')) $('btnSetActive').addEventListener('click', () => setActive(selectedCode()));
+  if ($('btnCopyGameLink')) $('btnCopyGameLink').addEventListener('click', function () { copyText(gameBaseUrl(), this); });
   if ($('btnLiveRanking')) $('btnLiveRanking').addEventListener('click', () => {
     const code = selectedCode(), q = new URLSearchParams();
-    if (code) q.set('ada', code);
+    q.set('ada', code || 'original');
     const db = new URLSearchParams(location.search).get('db'); if (db) q.set('db', db);
     window.open(gameBaseUrl() + 'ranking.html' + (q.toString() ? '?' + q : ''), 'kart-ranking');   /* hereda la clave del docente */
   });
   if ($('btnTestGame')) $('btnTestGame').addEventListener('click', () => {
     const code = selectedCode(), q = new URLSearchParams();
-    if (code) q.set('ada', code);
+    q.set('ada', code || 'original');
     q.set('prueba', '1');
     const db = new URLSearchParams(location.search).get('db'); if (db) q.set('db', db);
     window.open(gameBaseUrl() + '?' + q.toString(), '_blank');   /* la nueva pestaña hereda la sesión del docente */
@@ -414,7 +449,10 @@ function deleteExam() {
   armButton($('btnDeleteExam'), async () => {
     $('setSaved').textContent = 'Eliminando ADA…';
     try {
-      if (!sampleMode) { await Store.deleteAllResults(RESULT_PREFIX + code); await Store.deleteSettings(RESULT_PREFIX + code); await deleteBank(code); }
+      if (!sampleMode) {
+        if (code === activeCode) { await Store.saveActive(null); activeCode = null; }   /* el enlace general vuelve al banco original */
+        await Store.deleteAllResults(RESULT_PREFIX + code); await Store.deleteSettings(RESULT_PREFIX + code); await deleteBank(code);
+      }
       banks = banks.filter(b => b.code !== code);
       examId = EXAM_ID; renderExamOptions(); load();
       $('setSaved').textContent = '✔ ADA eliminada con todas sus notas';

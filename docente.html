@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Panel docente · Super Economía Kart</title>
 <meta name="robots" content="noindex">
-<meta name="description" content="Juego de karts 3D que evalúa 20 preguntas de economía · Historia y Ciudadanía 1BGU">
+<meta name="description" content="Juego de karts 3D para evaluar temas de Economía IB">
 <meta name="theme-color" content="#0a2a8a">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -38,6 +38,11 @@
         <button class="mk-btn mk-blue mk-xs" id="btnCopyExamLink" hidden>COPIAR ENLACE</button>
         <button class="mk-btn mk-yellow mk-xs" id="btnTestGame" title="Abre el juego como PROFESOR (PRUEBA): no guarda nota ni gasta intentos">PROBAR COMO DOCENTE</button>
         <button class="mk-btn mk-green mk-xs" id="btnLiveRanking" title="Ranking que se actualiza solo, para proyectar en clase">RANKING EN VIVO</button>
+      </div>
+      <div class="t-active">
+        <span class="t-active-now">Tema en juego: <b id="activeName">…</b></span>
+        <button class="mk-btn mk-green mk-xs" id="btnSetActive" title="Los estudiantes que abran el enlace general del juego jugarán este tema">⭐ PONER COMO TEMA EN JUEGO</button>
+        <button class="mk-btn mk-blue mk-xs" id="btnCopyGameLink" title="Enlace fijo: siempre abre el tema en juego">COPIAR ENLACE GENERAL</button>
       </div>
       <div class="t-settings">
         <label>Ranking para estudiantes
@@ -75,7 +80,7 @@
       <div id="paneAiken" hidden>
         <p class="t-help">Sube el banco en <b>formato Aiken</b> (el mismo de Moodle): enunciado, opciones <b>A.</b> a <b>D.</b> y la línea <b>ANSWER:</b>. Cada pregunta debe tener exactamente 4 opciones, una por carril. Con más de 20 preguntas, cada estudiante recibe 20 al azar.</p>
         <div class="t-form">
-          <label>Nombre de la ADA<input type="text" id="aikTitle" maxlength="80" placeholder="Ej.: ADA 3 · Externalidades"></label>
+          <label>Tema (nombre de la ADA)<input type="text" id="aikTitle" maxlength="80" placeholder="Ej.: ADA 3 · Externalidades"></label>
           <label>Curso<div class="select-wrap sm"><select id="aikLevel"><option>1BGU</option><option>2BGU</option><option>3BGU</option></select></div></label>
           <label>Código del enlace<input type="text" id="aikCode" maxlength="48" placeholder="2bgu-ada-3-externalidades"></label>
         </div>

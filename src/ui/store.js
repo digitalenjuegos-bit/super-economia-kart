@@ -127,6 +127,17 @@ export async function deleteSettings(examId) {
   await supabaseSend('quiz_results?exam_id=eq.' + SB_SET + '&student_lastname=eq.' + encodeURIComponent(examId), 'DELETE');
 }
 
+/* ══════════ Tema activo: la ADA que abre el enlace general del juego ══════════ */
+export async function getActive() {
+  if (STORE_KIND !== 'firebase') return null;
+  const v = await fbRetry('activa');
+  return typeof v === 'string' && v ? v : null;
+}
+export async function saveActive(code) {
+  if (STORE_KIND !== 'firebase') throw new Error('solo disponible con Firebase');
+  return code ? fb('activa', 'PUT', code) : fb('activa', 'DELETE');
+}
+
 /* ══════════ Clave del panel docente (solo la huella SHA-256) ══════════ */
 export async function getTeacherHash() {
   if (STORE_KIND === 'firebase') { const v = await fbRetry('docente/claveHash'); return typeof v === 'string' ? v : null; }
