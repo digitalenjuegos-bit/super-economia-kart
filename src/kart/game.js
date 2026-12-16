@@ -680,12 +680,14 @@ export class KartGame {
     G_state(this.gates, g, 'answering');
     this.freeze = 'answer';
     this.effects.burst(k.x, k.y + 1.5, k.z, [0xe8333a, 0x2f6bff, 0x26b84a, 0xffc61a][lane], 50, 7);
-    let ok = true;
+    let ok = true; const t0 = performance.now();
     try { ok = this.hooks.onQuestionAnswer ? !!(await this.hooks.onQuestionAnswer(this.worldIndex, g.slot, lane)) : true; } catch (e) { console.warn('[kart] onQuestionAnswer', e); }
     if (id !== this._loadId || this._disposed) return;
     this.answered.add(g.slot);
     G_state(this.gates, g, 'open');
-    this.freeze = null; this.slowTarget = 1; this.last = performance.now(); this.input.clear();
+    this.freeze = null; this.slowTarget = 1;
+    /* Si la respuesta fue instantánea (aviso sin pausa) no se sueltan las teclas: el jugador sigue derrapando */
+    if (performance.now() - t0 > 150) { this.last = performance.now(); this.input.clear(); }
     if (ok) {
       k.boostT = Math.max(k.boostT, 2.5); k.boostKind = 2; k.coins = Math.min(10, k.coins + 3);
       this.onBoost(P);

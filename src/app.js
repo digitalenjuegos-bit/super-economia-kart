@@ -714,8 +714,27 @@ function onQuestionAnswer(wi, slot, lane) {
   active = null;
   const idx = Math.max(0, Math.min(3, lane | 0));
   const ok = recordAnswer(ctx, idx);
-  return openCard('feedback', ctx, idx).then(() => ok);
+  showResultToast(ctx, idx, ok);   /* aviso transparente: la carrera NO se detiene */
+  return Promise.resolve(ok);
 }
+/* Resultado del portal sin pausar: panel semitransparente que no recibe clics y se va solo */
+let resultTimer = 0;
+function showResultToast(ctx, selectedIdx, ok) {
+  const { view } = ctx, c = view.answerIdx, el = $('qResult');
+  const exp = view.explanation ? String(view.explanation).split('\n').map(s => s.trim()).filter(Boolean).join(' ') : '';
+  el.className = ok ? 'ok' : 'bad';
+  el.innerHTML = '<div class="qr-head"><b>' + (ok ? '¡CORRECTO!' : '¡INCORRECTO!') + '</b><span>' +
+    (ok ? 'Mega turbo y 3 monedas' : 'Elegiste ' + LETTERS[selectedIdx]) + '</span></div>' +
+    (ok ? '' : '<div class="qr-line">La correcta era la <b>' + LETTERS[c] + '</b>: ' + L.escapeHtml(view.options[c]) + '</div>') +
+    (exp ? '<div class="qr-exp">' + L.escapeHtml(exp) + '</div>' : '');
+  el.hidden = false;
+  el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  Sound.sfx(ok ? 'correct' : 'wrong');
+  clearTimeout(resultTimer);
+  const ms = ok ? (exp ? 4500 : 2500) : (exp ? 7000 : 5000);
+  resultTimer = setTimeout(hideResultToast, ms);
+}
+function hideResultToast() { clearTimeout(resultTimer); const el = $('qResult'); if (el) el.hidden = true; }
 function recordAnswer(ctx, selectedIdx) {
   const { view } = ctx, w = WORLDS[ctx.wi];
   const ok = selectedIdx === view.answerIdx;
@@ -733,6 +752,7 @@ function recordAnswer(ctx, selectedIdx) {
 
 /* Banner compacto mientras conduce */
 function showBanner(ctx) {
+  hideResultToast();
   $('qbTag').innerHTML = 'PORTAL ' + ((ctx.slot | 0) + 1) + '/' + L.drawCount(WORLDS[ctx.wi]) + '<small>· P' + ctx.number + '/' + TOTAL_QUESTIONS + '</small>';
   $('qBanner').classList.remove('has-lane', 'locked');
   $('qbLane').textContent = '¡ELIGE TU CARRIL!';
@@ -883,7 +903,7 @@ function onRaceFinished(w, res) {
   if (!S.clearedWorlds.includes(w)) S.clearedWorlds.push(w);
   S.carry.coins = currentCoins();
   saveProgress();
-  hideBanner();
+  hideBanner(); hideResultToast();
   return showResults(w, res).then(() => { setTimeout(() => afterRace(w), 0); });
 }
 function showResults(w, res) {
