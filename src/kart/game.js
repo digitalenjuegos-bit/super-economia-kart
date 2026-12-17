@@ -195,7 +195,7 @@ export class KartGame {
         for (const l of this.track.startLights) l.emissiveIntensity = 0.05;
       }
       this._attract = { shot: 0, t: 0, target: 0 };
-    }
+    } else this._sendMinimap(true);   /* al salir de la demo, el mapa recibe el trazado de la pista */
   }
 
   getState() {

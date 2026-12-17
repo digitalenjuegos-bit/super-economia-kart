@@ -267,7 +267,7 @@ function resetHudForRace() {
   hidePowerOffer();
   lastPos = null; finalLapShown = false; lastItem = undefined; lastRolling = false; clearInterval(rollTimer);
   $('itemCanvas').parentElement.classList.remove('rolling');
-  mmPath = null;
+  /* mmPath no se borra aquí: cada pista envía su trazado al cargarse, justo antes de este reinicio */
   Object.assign(S.hud, { lap: 1, laps: LAPS, position: 8, item: null, itemRolling: false, speedKmh: 0, raceTimeMs: 0, finalLap: false });
 }
 
@@ -495,7 +495,7 @@ const hooks = {
     }
     if (mode === 'play' || mode === 'shot') renderHud();
   },
-  onMinimap: m => { if (mode === 'play' || mode === 'shot') drawMinimap(m); },
+  onMinimap: m => { if (m && m.path && m.path.length) mmPath = m.path; /* el trazado llega al cargar la pista, antes de pasar a modo carrera */ if (mode === 'play' || mode === 'shot') drawMinimap(m); },
   onToast: t => { if (mode === 'play' || mode === 'shot') showToast(t); },
   onRaceFinished: (w, res) => mode === 'play' ? onRaceFinished(w, res) : Promise.resolve(),
   onPauseRequest: () => { if (mode === 'play') togglePause(); },
