@@ -712,6 +712,12 @@ export class KartGame {
     } else {
       k.spinT = 1.0; k.fwd *= 0.5; k.vx *= 0.5; k.vz *= 0.5; k.drift = 0;
       P.emotion = 'hit'; P.emoT = 1.5;
+      /* Los rivales (PC) también frenan: pierden la mitad de su velocidad y van lentos 1 s */
+      for (const R of this.racers) {
+        if (R.isPlayer || R.respawn || R.finished) continue;
+        const r = R.k; r.fwd *= 0.5; r.vx *= 0.5; r.vz *= 0.5; r.drift = 0; r.driftT = 0; r.driftLv = 0; r.boostT = 0;
+        r.slowT = Math.max(r.slowT, 1.0);
+      }
       snd(() => Sound.sfx('spinOut'));
     }
     this._hud(true);
