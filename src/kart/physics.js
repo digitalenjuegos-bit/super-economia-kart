@@ -63,12 +63,20 @@ export function stepKart(k, inp, dt, track, gateClamp = null) {
   k.fwd = k.vx * sy + k.vz * cy;
   k.side = k.vx * -cy + k.vz * sy;   // positivo = hacia la derecha
 
+  if (k.wallT > 0) k.wallT = Math.max(0, k.wallT - dt);
   if (k.slowT > 0) k.slowT = Math.max(0, k.slowT - dt);
   if (k.frozenT > 0) k.frozenT = Math.max(0, k.frozenT - dt);
   const frozen = k.frozenT > 0;
   const spinning = k.spinT > 0 || frozen;
   const steerIn = spinning ? 0 : clamp(inp.steer || 0, -1, 1);
-  k.steerS += (steerIn - k.steerS) * Math.min(1, dt * 9);
+  // Teclado (giro todo o nada): a alta velocidad el volante entra más gradual y vuelve rápido al centro,
+  // así un toque corto corrige sin zigzag; manteniendo la tecla se llega al mismo giro máximo.
+  let steerRate = 9;
+  if (inp.digital && k.drift === 0) {
+    const hi = clamp((Math.abs(k.fwd) - 10) / (KP.vmax - 10), 0, 1);
+    steerRate = steerIn !== 0 && steerIn * k.steerS >= 0 && Math.abs(steerIn) > Math.abs(k.steerS) ? 9 - 5 * hi : 12;
+  }
+  k.steerS += (steerIn - k.steerS) * Math.min(1, dt * steerRate);
   const throttle = spinning ? 0 : (inp.throttle || 0), brake = spinning ? 0 : (inp.brake || 0);
 
   // ---- velocidad máxima
@@ -170,11 +178,24 @@ export function stepKart(k, inp, dt, track, gateClamp = null) {
     // quitar componente de velocidad hacia el muro y rebotar
     const vr = k.vx * rx + k.vz * rz;
     if (vr * push < 0) {
-      k.vx -= rx * vr * (1 + KP.wallBounce); k.vz -= rz * vr * (1 + KP.wallBounce);
-      const imp = Math.abs(vr);
-      ev.wall = imp;
-      if (imp > 3) { k.vx *= 0.85; k.vz *= 0.85; }
-      if (k.drift !== 0 && imp > 6) { k.drift = 0; k.driftT = 0; k.driftLv = 0; }
+      const imp = Math.abs(vr), spd = Math.hypot(k.vx, k.vz) || 1;
+      const head = imp / spd;               // 0 = roce de costado … 1 = choque de frente
+      if (head < 0.5) {
+        // roce (menos de ~30°): el kart desliza a lo largo de la baranda, sin rebote
+        k.vx -= rx * vr * 1.05; k.vz -= rz * vr * 1.05;
+        if (k.wallT <= 0 && imp > 3) { k.vx *= 0.96; k.vz *= 0.96; k.wallT = 0.35; ev.wall = imp * 0.6; }
+        if (k.drift === 0 && k.fwd > 2) {   // endereza el kart hacia la pista para que no siga raspando
+          const vy = Math.atan2(k.vx, k.vz); let e = vy - k.yaw;
+          while (e > Math.PI) e -= 2 * Math.PI; while (e < -Math.PI) e += 2 * Math.PI;
+          k.yaw += e * Math.min(1, dt * 10);
+        }
+      } else {
+        // choque de frente: rebote y pérdida de velocidad (una vez por golpe)
+        k.vx -= rx * vr * (1 + KP.wallBounce); k.vz -= rz * vr * (1 + KP.wallBounce);
+        ev.wall = imp;
+        if (k.wallT <= 0 && imp > 3) { k.vx *= 0.85; k.vz *= 0.85; k.wallT = 0.35; }
+        if (k.drift !== 0 && imp > 6) { k.drift = 0; k.driftT = 0; k.driftLv = 0; }
+      }
     }
   }
   k.lat = lat;

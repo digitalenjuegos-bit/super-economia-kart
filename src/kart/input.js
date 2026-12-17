@@ -38,14 +38,14 @@ export class KartInput {
     else if (e.code === 'KeyM') { if (this.onMute) this.onMute(); }
   }
   poll() {
-    let pa = false, pb = false, ps = 0, pd = false, pi = false, pk = false;
+    let pa = false, pb = false, ps = 0, pd = false, pi = false, pk = false; let padDpad = false;
     const pads = navigator.getGamepads ? navigator.getGamepads() : null;
     if (pads) for (const g of pads) {
       if (!g || !g.connected) continue;
       const b = (n) => !!(g.buttons[n] && g.buttons[n].pressed), bv = (n) => (g.buttons[n] ? g.buttons[n].value : 0);
       const ax = g.axes[0] || 0;
       if (Math.abs(ax) > 0.15) ps = ax;
-      if (b(14)) ps = -1; if (b(15)) ps = 1;
+      if (b(14)) { ps = -1; padDpad = true; } if (b(15)) { ps = 1; padDpad = true; }
       pa = pa || b(0) || bv(7) > 0.3; pb = pb || b(1) || bv(6) > 0.3;
       pd = pd || b(5) || b(2); pi = pi || b(4) || b(3); pk = pk || b(10) || b(11);
       const st = b(9); if (st && !this.padPause && this.onPause) this.onPause(); this.padPause = st;
@@ -55,7 +55,13 @@ export class KartInput {
     this.throttle = k.accel || pa || t.accel ? 1 : 0;
     this.brake = k.brake || pb || t.brake ? 1 : 0;
     let s = (k.right ? 1 : 0) - (k.left ? 1 : 0);
-    if (ps) s = ps; if (Math.abs(this.tSteer) > 0.02) s = this.tSteer;
+    /* ¿El giro es todo o nada (teclado, cruceta) o analógico (palanca, volante táctil)?
+       Se recuerda la última fuente usada, para que al soltar la tecla también se aplique. */
+    let dig = this._dig !== false;
+    if (s !== 0) dig = true;
+    if (ps) { s = ps; dig = padDpad; }
+    if (Math.abs(this.tSteer) > 0.02) { s = this.tSteer; dig = false; }
+    this.steerDigital = this._dig = dig;
     this.steer = Math.max(-1, Math.min(1, s));
     const d = k.drift || pd || t.drift, it = k.item || pi || t.item;
     this.driftPressed = d && !this._pd; this.itemPressed = it && !this._pi;

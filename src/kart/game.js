@@ -382,7 +382,7 @@ export class KartGame {
         else {
           const ii = this.input;
           inp = this._pinp || (this._pinp = {});
-          inp.throttle = ii.throttle; inp.brake = ii.brake; inp.steer = ii.steer; inp.drift = ii.drift; inp.driftPressed = ii.driftPressed;
+          inp.throttle = ii.throttle; inp.brake = ii.brake; inp.steer = ii.steer; inp.drift = ii.drift; inp.driftPressed = ii.driftPressed; inp.digital = !!ii.steerDigital;
           if (ii.itemPressed) { R.throwBack = ii.brake > 0 || ii.back; this.items.use(R); ii.itemPressed = false; }
           ii.driftPressed = false;
         }
