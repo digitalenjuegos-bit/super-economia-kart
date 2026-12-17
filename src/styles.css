@@ -861,3 +861,5 @@ body.live-page{ overflow:auto; min-height:100vh; color:#fff; background:radial-g
 .t-items .it-o{ min-width:160px; font-size:13px; }
 .t-active-course{ display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700; }
 .t-active-course .select-wrap{ min-width:200px; }
+.lv-warn{ margin:0 0 1.2vh; padding:10px 14px; border-radius:12px; background:rgba(255,196,0,.18); border:2px solid #ffc400; font:800 clamp(13px,1.3vw,20px) var(--mk); }
+.lv-warn a{ color:#ffd84d; margin-left:6px; }

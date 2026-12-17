@@ -20,6 +20,7 @@
       <h1 class="lv-title" id="lvTitle">Ranking</h1>
     </div>
     <div class="lv-tools" id="lvTools" hidden>
+      <div class="select-wrap sm"><select id="lvAda" aria-label="Evaluación"></select></div>
       <div class="select-wrap sm"><select id="lvCourse" aria-label="Curso"><option value="">Todos los cursos</option></select></div>
       <button class="mk-btn mk-blue mk-xs" id="lvFull">PANTALLA COMPLETA</button>
     </div>
@@ -33,6 +34,7 @@
     </form>
   </section>
   <section id="lvBoard" hidden>
+    <p class="lv-warn" id="lvWarn" hidden></p>
     <div class="lv-stats"><span id="lvCount">0 pilotos terminaron</span><span id="lvUpdated"></span></div>
     <div class="lv-records" id="lvRecords" hidden></div>
     <div class="lv-row lv-headrow" aria-hidden="true"><span>#</span><span>PILOTO</span><span>CURSO</span><span class="lv-time">TIEMPO TOTAL</span><span class="lv-best">MEJOR VUELTA</span></div>

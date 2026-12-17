@@ -1,6 +1,6 @@
 /* Ranking en vivo para proyectar en clase (ranking.html?ada=<código>).
    Solo con la clave del docente; se actualiza cada 5 s y resalta a quien acaba de terminar. */
-import { EXAM } from './exam.js';
+import { EXAM, listBanks, ORIGINAL_CODE } from './exam.js';
 import * as L from './ui/logic.js';
 import * as Store from './ui/store.js';
 import { TEACHER_KEY_HASH } from './config.js';
@@ -60,14 +60,44 @@ async function refresh() {
   }
   timer = setTimeout(refresh, REFRESH_MS);
 }
-function start() {
+/* Selector de evaluación: cada ADA tiene su propio ranking; al cambiar, se recarga con ?ada= */
+const SHOWN = EXAM.custom ? EXAM.code : ORIGINAL_CODE;
+let banks = [];
+async function fillAdas() {
+  try { banks = (await listBanks()) || []; } catch (e) { banks = []; }
+  const sel = $('lvAda');
+  const opts = [{ code: ORIGINAL_CODE, label: 'Banco original · Introducción' }]
+    .concat(banks.map(b => ({ code: b.code, label: (b.level ? b.level + ' · ' : '') + (b.title || b.code) })));
+  if (!opts.some(o => o.code === SHOWN)) opts.push({ code: SHOWN, label: $('lvTitle').textContent });
+  sel.innerHTML = opts.map(o => '<option value="' + L.escapeHtml(o.code) + '">' + L.escapeHtml(o.label) + '</option>').join('');
+  sel.value = SHOWN;
+}
+/* Aviso si los estudiantes están jugando otra evaluación distinta de la que se proyecta */
+async function checkActive() {
+  try {
+    const act = (await Store.getActive()) || ORIGINAL_CODE;
+    if (act === SHOWN) { $('lvWarn').hidden = true; return; }
+    const b = banks.find(x => x.code === act);
+    const name = act === ORIGINAL_CODE ? 'Banco original · Introducción' : (b ? b.title || b.code : act);
+    $('lvWarn').innerHTML = '⚠ Los estudiantes que abren el enlace general están jugando <b>' + L.escapeHtml(name) + '</b>. <a href="#" id="lvGo">Ver ese ranking</a>';
+    $('lvWarn').hidden = false;
+    $('lvGo').onclick = e => { e.preventDefault(); goAda(act); };
+  } catch (e) {}
+}
+function goAda(code) {
+  const q = new URLSearchParams(location.search); q.set('ada', code);
+  location.search = q.toString();
+}
+async function start() {
   $('lvLogin').hidden = true; $('lvBoard').hidden = false; $('lvTools').hidden = false;
   clearTimeout(timer); refresh();
+  await fillAdas(); checkActive(); setInterval(checkActive, 15000);
 }
 
 $('lvTitle').textContent = EXAM.blocked ? 'ADA no disponible' : (EXAM.custom ? EXAM.title : 'Economía IB');
 document.title = 'Ranking en vivo · ' + $('lvTitle').textContent;
 $('lvCourse').addEventListener('change', render);
+$('lvAda').addEventListener('change', function () { goAda(this.value); });
 $('lvFull').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });
 $('lvForm').addEventListener('submit', async e => {
   e.preventDefault();
