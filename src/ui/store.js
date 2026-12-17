@@ -65,6 +65,17 @@ export async function deleteAllResults(examId) {
   if (!r.ok) throw new Error('HTTP ' + r.status);
 }
 
+/* Todas las notas de todas las evaluaciones: cuántas hay y borrarlas de golpe */
+export async function countEveryResult() {
+  if (STORE_KIND !== 'firebase') return null;
+  const all = (await fb('notas')) || {};
+  return Object.values(all).reduce((n, ex) => n + Object.keys(ex || {}).length, 0);
+}
+export async function deleteEveryResult() {
+  if (STORE_KIND !== 'firebase') throw new Error('solo disponible con Firebase');
+  return fb('notas', 'DELETE');
+}
+
 /* ══════════ Bancos de ADA ══════════ */
 export async function getBank(code) {
   if (STORE_KIND === 'firebase') {

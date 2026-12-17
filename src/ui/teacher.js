@@ -211,6 +211,22 @@ function clearAll() {
     p.then(load).catch(load);
   }, clearLabel());
 }
+/* Borra las notas de todas las evaluaciones de golpe (pide escribir BORRAR) */
+async function clearEvery() {
+  const btn = $('btnClearEvery');
+  if (sampleMode) { allRows = []; refresh(); return; }
+  btn.disabled = true;
+  try {
+    const n = await Store.countEveryResult();
+    if (!n) { toastT('No hay notas guardadas en ninguna evaluación.'); return; }
+    const ok = prompt('Se borrarán ' + n + ' nota' + (n === 1 ? '' : 's') + ' de TODAS las evaluaciones y cursos. No se puede deshacer.\n\nExporta antes el Excel si lo necesitas. Para confirmar, escribe BORRAR:');
+    if ((ok || '').trim().toUpperCase() !== 'BORRAR') { toastT('No se borró nada.'); return; }
+    await Store.deleteEveryResult();
+    toastT('✔ Se borraron ' + n + ' notas de todas las evaluaciones.');
+    load();
+  } catch (e) { toastT('No se pudieron borrar las notas (' + e.message + ')'); }
+  finally { btn.disabled = false; }
+}
 function clearLabel() {
   const n = filteredRows().length, f = $('teacherFilter').value;
   return 'BORRAR ' + n + ' NOTA' + (n === 1 ? '' : 'S') + (f ? ' DE ' + f : '');
@@ -461,6 +477,7 @@ export function initTeacher() {
   $('btnExport').addEventListener('click', exportCSV);
   if ($('btnExportXlsx')) $('btnExportXlsx').addEventListener('click', exportXLSX);
   $('btnClearAll').addEventListener('click', clearAll);
+  if ($('btnClearEvery')) $('btnClearEvery').addEventListener('click', clearEvery);
   $('btnReloadTeacher').addEventListener('click', load);
   $('teacherFilter').addEventListener('change', () => { renderTable(); updateClearBtn(); });
   initAiken();
