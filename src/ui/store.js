@@ -138,6 +138,19 @@ export async function deleteSettings(examId) {
   await supabaseSend('quiz_results?exam_id=eq.' + SB_SET + '&student_lastname=eq.' + encodeURIComponent(examId), 'DELETE');
 }
 
+/* ══════════ Estado del juego: activo / inactivo, con hora de cierre opcional ══════════
+   estado_juego = { activo: bool, hasta: ms | null }. Sin dato: activo (como antes de existir). */
+export async function getEstado() {
+  if (STORE_KIND !== 'firebase') return { activo: true, hasta: null, configurado: false };
+  const v = await fbRetry('estado_juego');
+  return { activo: !v || v.activo !== false, hasta: v && Number(v.hasta) > 0 ? Number(v.hasta) : null, configurado: !!v };
+}
+export async function saveEstado(e) {
+  if (STORE_KIND !== 'firebase') throw new Error('solo disponible con Firebase');
+  return fb('estado_juego', 'PUT', { activo: !!e.activo, hasta: e.hasta || null });
+}
+export const estaActivo = (e, ahora = Date.now()) => !!e && e.activo && (!e.hasta || ahora < e.hasta);
+
 /* ══════════ Tema activo: la ADA que abre el enlace general del juego ══════════ */
 export async function getActive() {
   if (STORE_KIND !== 'firebase') return null;

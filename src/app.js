@@ -432,6 +432,8 @@ function onStudentChange() {
   $('btnStart').disabled = !v || $('btnStart').dataset.closed === '1';
   $('startHint').hidden = !!v;
 }
+const MSG_INACTIVO = 'El juego <b>no está activo</b> en este momento. Tu docente lo activa durante la clase: cuando te avise, recarga esta página.';
+function cerrarPorInactivo() { showNameError(MSG_INACTIVO); $('btnStart').dataset.closed = '1'; $('btnStart').disabled = true; }
 function onStartClick() {
   initAudio();
   if (S.starting || EXAM.blocked || $('btnStart').dataset.closed === '1') return;
@@ -443,7 +445,11 @@ function onStartClick() {
   const btn = $('btnStart');
   btn.disabled = true; btn.textContent = 'VERIFICANDO…';
   const course = selectedCourse();
-  checkExistingAttempt(fullName, course).then(res => {
+  (TEST_MODE || NO_WRITE ? Promise.resolve(true) : Store.getEstado().then(e => Store.estaActivo(e), () => true)).then(activo => {
+    if (!activo) { S.starting = false; btn.textContent = 'COMENZAR CARRERA'; cerrarPorInactivo(); return { blocked: false, inactivo: true }; }
+    return checkExistingAttempt(fullName, course);
+  }).then(res => {
+    if (res.inactivo) return;
     S.starting = false;
     btn.textContent = 'COMENZAR CARRERA';
     if (res.reason === 'sin-conexion-permitido') showNameError('No se pudo verificar el servidor, pero puedes continuar. Tu progreso se guardará localmente.', true);
@@ -1359,6 +1365,7 @@ function loadSettings() {
       $('btnStart').dataset.closed = '1'; $('btnStart').disabled = true;
     }
     refreshRankingButtons();
+    if (!EXAM.blocked) Store.getEstado().then(e => { if (!Store.estaActivo(e) && !TEST_MODE) cerrarPorInactivo(); }).catch(() => {});
   }).catch(e => console.warn('[ajustes]', e));
 }
 function refreshRankingButtons() {

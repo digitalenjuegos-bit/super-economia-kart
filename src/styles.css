@@ -874,3 +874,13 @@ body.live-page{ overflow:auto; min-height:100vh; color:#fff; background:radial-g
 .fin-retro-mejorar{ background:#ffe1dc; } .fin-retro-mejorar h3{ color:#9b1c10; }
 #btnPdf{ display:block; margin:0 auto 14px; }
 @media (max-width:620px){ .fin-retro{ grid-template-columns:1fr; } }
+
+/* Panel docente: estado del juego */
+.t-estado{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; margin:0 0 14px; padding:12px 14px; border-radius:14px; border:3px solid var(--ink); background:#eef; }
+.t-estado.on{ background:#d6f7cf; } .t-estado.off{ background:#ffe1dc; }
+.t-estado-txt{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; font-family:var(--mk); }
+.t-estado-txt b{ font-weight:900; font-style:italic; font-size:18px; letter-spacing:.04em; } .t-estado.on b{ color:#0f4d14; } .t-estado.off b{ color:#9b1c10; }
+.t-estado-txt small{ flex-basis:100%; font-weight:700; font-size:13px; color:#4a5a86; }
+.t-estado-luz{ width:16px; height:16px; border-radius:50%; background:#aaa; border:2px solid var(--ink); }
+.t-estado.on .t-estado-luz{ background:#2fb24a; } .t-estado.off .t-estado-luz{ background:#e52521; }
+.t-estado-btns{ display:flex; flex-wrap:wrap; gap:8px; }
