@@ -9,6 +9,7 @@ import { LS_KEY as BASE_LS_KEY, TEACHER_KEY_HASH } from './config.js';
 import { ROSTER, ROSTER_INFO } from './rosterLive.js';
 import * as L from './ui/logic.js';
 import * as Store from './ui/store.js';
+import { textosRetro, descargarPDF } from './retro.js';
 
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1054,6 +1055,11 @@ function renderFinal(d) {
   const gpRows = { answers: { races: S.gp } };
   $('finPoints').textContent = L.fmtMs(L.raceTimeMs(gpRows));
   $('finCoins').textContent = L.fmtMs(L.bestLapMs(gpRows));
+  const t = textosRetro({ nota: d.nota, total: d.total, respondidas: S.answered });
+  $('finFrase').textContent = t.frase;
+  $('finBien').innerHTML = t.hiciste.map(x => '<li>' + L.escapeHtml(x) + '</li>').join('');
+  $('finMejorar').innerHTML = t.mejorar.map(x => '<li>' + L.escapeHtml(x) + '</li>').join('');
+  S.finalData = d;
   $('reviewBox').hidden = true;
   $('btnToggleReview').textContent = 'VER REVISIÓN DE RESPUESTAS';
   $('btnToggleReview').setAttribute('aria-expanded', 'false');
@@ -1237,6 +1243,19 @@ function bindEvents() {
     this.setAttribute('aria-expanded', String(show));
   });
   $('btnHome').addEventListener('click', () => { location.href = location.pathname; });
+  $('btnPdf').addEventListener('click', async ev => {
+    const b = ev.currentTarget, txt = b.textContent, d = S.finalData; if (!d) return;
+    b.disabled = true; b.textContent = 'Preparando el PDF…';
+    const gpRows = { answers: { races: S.gp } };
+    try {
+      await descargarPDF({ nota: d.nota, correctas: d.correct, total: d.total, respondidas: S.answered }, {
+        juego: 'Super Economía Kart', estudiante: { nombre: S.name, apellido: S.lastname, curso: S.course }, examen: { titulo: EXAM.title }, preguntas: [], prueba: TEST_MODE,
+        extras: [['Pistas', d.worlds + ' de ' + WORLDS.length], ['Tiempo total', L.fmtMs(L.raceTimeMs(gpRows))], ['Mejor vuelta', L.fmtMs(L.bestLapMs(gpRows))], ['Personaje', (charById(S.characterId) || {}).name || '']]
+      });
+      b.textContent = '✔ PDF descargado';
+    } catch (e) { b.textContent = 'No se pudo crear el PDF. Inténtalo de nuevo.'; }
+    setTimeout(() => { b.disabled = false; b.textContent = txt; }, 3000);
+  });
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play' && !cardOpen) togglePause(true); });
 }
 

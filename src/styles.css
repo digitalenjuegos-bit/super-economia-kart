@@ -863,3 +863,14 @@ body.live-page{ overflow:auto; min-height:100vh; color:#fff; background:radial-g
 .t-active-course .select-wrap{ min-width:200px; }
 .lv-warn{ margin:0 0 1.2vh; padding:10px 14px; border-radius:12px; background:rgba(255,196,0,.18); border:2px solid #ffc400; font:800 clamp(13px,1.3vw,20px) var(--mk); }
 .lv-warn a{ color:#ffd84d; margin-left:6px; }
+
+/* Retroalimentación final */
+.fin-frase{ font-weight:800; font-size:16px; margin:2px 0 10px; }
+.fin-retro{ display:grid; grid-template-columns:1fr 1fr; gap:10px; text-align:left; margin:0 0 12px; }
+.fin-retro > div{ border-radius:14px; border:3px solid var(--ink); padding:10px 12px; }
+.fin-retro h3{ margin:0 0 6px; font-size:15px; }
+.fin-retro ul{ margin:0; padding-left:18px; font-size:14px; line-height:1.4; font-weight:600; }
+.fin-retro-bien{ background:#d6f7cf; } .fin-retro-bien h3{ color:#0f4d14; }
+.fin-retro-mejorar{ background:#ffe1dc; } .fin-retro-mejorar h3{ color:#9b1c10; }
+#btnPdf{ display:block; margin:0 auto 14px; }
+@media (max-width:620px){ .fin-retro{ grid-template-columns:1fr; } }
