@@ -310,8 +310,7 @@ const URL_COURSE = (() => {
 function courses() {
   const only = URL_COURSE || ROSTER_INFO.activeCourse;   /* curso del enlace o el habilitado en el panel: solo ese */
   if (only) return ROSTER[only] ? [only] : [];
-  if (!EXAM.custom) return Object.keys(ROSTER);          /* banco original sin curso: todos los cursos */
-  const k = Object.keys(ROSTER).filter(c => c.indexOf(EXAM.level) === 0); return k.length || ROSTER_INFO.source !== 'builtin' ? k : Object.keys(ROSTER);
+  return Object.keys(ROSTER).sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));   /* sin curso habilitado: todos los cursos de todos los niveles */
 }
 function buildRoster() {
   const csel = $('courseSelect');

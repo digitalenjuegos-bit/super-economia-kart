@@ -538,7 +538,7 @@ async function setActive(code) {
   } catch (e) { toastT('No se pudo cambiar el tema (' + e.message + ')'); renderActive(); }
 }
 /* ─── Curso habilitado: el único curso que aparece en el juego ─── */
-let activeCourse = null;         /* null = todos los cursos del nivel del tema */
+let activeCourse = null;         /* null = todos los cursos */
 function renderActiveCourse() {
   const sel = $('activeCourse'); if (!sel) return;
   const list = Object.keys(ROSTER).sort();
