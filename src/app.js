@@ -375,14 +375,15 @@ async function flushPending() {
   const p = getPending(), keys = Object.keys(p); if (!keys.length) return;
   pendingBusy = true; let sent = 0;
   for (const k of keys) {
-    try { if (await enviarNota(p[k])) sent++; delete p[k]; } catch (e) { /* sigue sin conexión */ }
+    /* Se relee al borrar cada una: mientras se envía puede haberse agregado otra */
+    try { if (await enviarNota(p[k])) sent++; const q = getPending(); if (q[k] && q[k].timestamp === p[k].timestamp) delete q[k]; setPending(q); } catch (e) { /* sigue sin conexión */ }
   }
-  setPending(p); pendingBusy = false;
+  pendingBusy = false; const quedan = Object.keys(getPending()).length;
   if (sent) {
     showToast(sent === 1 ? '✔ Se envió al docente un resultado que había quedado pendiente.' : '✔ Se enviaron al docente ' + sent + ' resultados pendientes.');
-    const st = $('saveStatus'); if (st && st.classList.contains('warn') && !Object.keys(p).length) { st.className = 'save-status ok'; st.textContent = '✔ Resultado guardado correctamente. ¡Buen trabajo!'; }
+    const st = $('saveStatus'); if (st && st.classList.contains('warn') && !quedan) { st.className = 'save-status ok'; st.textContent = '✔ Resultado guardado correctamente. ¡Buen trabajo!'; }
   }
-  if (Object.keys(p).length) schedulePendingRetry();
+  if (quedan) schedulePendingRetry();
 }
 addEventListener('online', () => schedulePendingRetry(1500));
 function correctCount() { return S.answered.filter(a => a.ok).length; }
@@ -1217,7 +1218,7 @@ function saveResult(nota) {
   if (TEST_MODE) { statusEl.className = 'save-status warn'; statusEl.textContent = 'Modo prueba del docente: esta nota no se guarda y ningún estudiante pierde su intento.'; return; }
   if (!Store.STORE_CONFIGURED) { saveLocalFallback(); return; }
   statusEl.className = 'save-status'; statusEl.textContent = 'Guardando tu resultado…';
-  (S.sync ? S.sync.cerrar() : Promise.resolve()).then(() => enviarNota(sbRow))
+  (S.sync ? S.sync.cerrar() : Promise.resolve()).then(() => Promise.race([enviarNota(sbRow), sleep(10000).then(() => { throw new Error('tiempo de espera agotado'); })]))
     .then(nueva => {
       S.myRow = sbRow; refreshRankingButtons();
       statusEl.className = 'save-status ok';

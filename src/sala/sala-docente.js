@@ -54,7 +54,7 @@ export function iniciarSalaDocente({ color } = {}) {
     if (!ocupado) {
       try {
         const s = await lector.leer();
-        if (s && miId && s.id === miId && s.estado !== 'fin' && Date.now() - latidoT > 5000) { latidoT = Date.now(); Store.saveSalaCampo('latido', latidoT).catch(() => {}); }
+        if (s && miId && s.id === miId && Date.now() - latidoT > 5000) { latidoT = Date.now(); Store.saveSalaCampo('latido', latidoT).catch(() => {}); }
         if (!ocupado) { if (s) { miId = s.id; sala = s; } else { sala = null; miId = ''; } pintar(); }
         $('sRed').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-EC'); $('sRed').classList.remove('off');
       } catch (e) { $('sRed').textContent = 'Sin conexión: reintentando…'; $('sRed').classList.add('off'); }

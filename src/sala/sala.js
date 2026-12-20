@@ -45,8 +45,8 @@ export function ordenar(jugadores) {
   let prev = null; l.forEach((x, i) => { x.pos = prev && cmp(prev, x) === 0 ? prev.pos : i + 1; prev = x; });
   return l;
 }
-export function salaPara(viva, { ada, curso, prueba }) {
-  if (!viva || !viva.id || !['espera', 'jugando'].includes(viva.estado) || viva.ada !== ada) return false;
+export function salaPara(viva, { ada, curso, prueba }, estados = ['espera', 'jugando']) {
+  if (!viva || !viva.id || !estados.includes(viva.estado) || viva.ada !== ada) return false;
   return !viva.curso || viva.curso === curso || !!prueba;
 }
 /* Recuerda cuándo cambió por última vez el contador de cada uno, con el reloj de este equipo */
@@ -88,7 +88,11 @@ async function lateTodavia(viva) {
 export async function entrarSala({ sesion, personaje = '' }) {
   if (!JUEGO.sala) return null;
   const e = sesion.estudiante, para = { ada: sesion.examen.codigo, curso: e.curso, prueba: sesion.prueba };
-  let viva; try { viva = await conLimite(Store.getSala(), 6000); } catch (err) { return null; }
+  /* Un pedido perdido no deja a nadie fuera: se insiste hasta 8 s. Sin red se juega igual, atento por si hay sala */
+  let viva; const t0 = Date.now();
+  for (;;) { try { viva = await conLimite(Store.getSala(), Math.max(1500, 8000 - (Date.now() - t0))); break; } catch (err) { if (Date.now() - t0 > 5000) return soloCierre(null, para); await dormir(700); } }
+  /* Carrera ya terminada pero sala sin cerrar: juega por su cuenta, y el cierre también lo detiene */
+  if (salaPara(viva, para, ['fin'])) return Math.abs(Date.now() - Number(viva.latido || 0)) > 600000 ? null : soloCierre(viva.id);
   if (!salaPara(viva, para)) return null;
   /* Latido de hace más de 10 min: o es una sala olvidada o este equipo tiene mal la hora. Se comprueba si late de verdad */
   if (Math.abs(Date.now() - Number(viva.latido || 0)) > 600000 && !(await lateTodavia(viva))) return null;
@@ -102,7 +106,7 @@ export async function entrarSala({ sesion, personaje = '' }) {
   const pos = () => (leerPos && leerPos()) || anterior || { lugar: 0, dx: 0, dy: 0, puntos: 0, prog: 0, llegada: 0 };
   const presentarse = () => conLimite(Store.saveSalaQuien(yo.id, codificarQuien(Object.assign({ personaje }, yo))));
   const enviar = (extra) => { const m = Object.assign({}, pos(), extra); ultimoTxt = codificar(m, 0); ultimoEnvio = Date.now(); return conLimite(Store.saveSalaPos(yo.id, codificar(m, ++seq))); };
-  try { await presentarse(); await enviar(); } catch (err) { return null; }
+  for (let k = 0; ; k++) { try { await presentarse(); await enviar(); break; } catch (err) { if (k === 2) return soloCierre(id); await dormir(700); } }
 
   const avisar = () => oyentes.forEach(f => { try { f(ultima); } catch (err) { console.warn('[sala]', err); } });
   /* true = la sala sigue siendo la nuestra */
@@ -117,7 +121,7 @@ export async function entrarSala({ sesion, personaje = '' }) {
   if (viva.estado === 'espera') {
     const r = await salaDeEspera();
     if (r === 'cerrada') { avisoCerrada('Tu docente cerró la sala antes de empezar. No perdiste ningún intento.'); return new Promise(() => {}); }
-    if (r === 'solo') { fuera = true; Store.deleteSalaJugador(yo.id).catch(() => {}); return null; }
+    if (r === 'solo') { fuera = true; Store.deleteSalaJugador(yo.id).catch(() => {}); return soloCierre(id); }
     salida = r === 'salida';
   }
   /* Lista de espera: nunca deja a nadie atrapado. Si el docente cierra la sala, se avisa y se vuelve al
@@ -187,6 +191,22 @@ export async function entrarSala({ sesion, personaje = '' }) {
       fuera = true;
       try { return await conLimite((async () => { if (enVuelo) await enVuelo.catch(() => {}); await enviar({ fin: true }); return (await mirar()) ? ultima : null; })(), 5000); } catch (err) { return null; }
     }
+  };
+}
+
+/* Juega por su cuenta (sin puesto ni compañeros), pero si el docente cierra la sala también se detiene.
+   Con id null no se sabe aún si hay sala: al volver la red se averigua. Misma forma que la sala completa. */
+function soloCierre(id, para) {
+  let alCerrar = null, parar = () => {}, on = true;
+  const vigilar = () => { parar = vigilarCierre(id, () => { if (on && alCerrar) alCerrar(); }); };
+  return {
+    get id() { return id; }, solo: true, salida: false, yoId: '', llegadaPrevia: 0,
+    alCambiar() {}, alCerrarse(f) { alCerrar = f; },
+    mover() {
+      if (id) return vigilar();
+      (async () => { while (on) { await dormir(5000); if (!on) return; try { const v = await conLimite(Store.getSala()); if (!salaPara(v, para, ['espera', 'jugando', 'fin'])) return; id = v.id; if (on) vigilar(); return; } catch (err) {} } })();
+    },
+    async terminar() { on = false; parar(); return null; }
   };
 }
 
