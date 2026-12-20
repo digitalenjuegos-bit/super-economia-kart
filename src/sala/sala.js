@@ -187,7 +187,9 @@ export async function entrarSala({ sesion, personaje = '' }) {
     mover(f) { leerPos = f; vuelta(); },
     /* Al acabar la partida: último envío y lugar en la sala. Con límite de tiempo: no puede demorar la pantalla final */
     async terminar() {
-      if (fuera || acabada) { fuera = true; return ultima; }
+      if (fuera) return ultima;
+      /* Tras TERMINAR ya no se mandan posiciones, pero sí que este jugador llegó al final (para el aviso de cierre) */
+      if (acabada) { fuera = true; try { await conLimite(enviar({ fin: true }), 5000); } catch (err) {} return ultima; }
       fuera = true;
       try { return await conLimite((async () => { if (enVuelo) await enVuelo.catch(() => {}); await enviar({ fin: true }); return (await mirar()) ? ultima : null; })(), 5000); } catch (err) { return null; }
     }

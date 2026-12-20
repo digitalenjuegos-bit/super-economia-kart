@@ -111,6 +111,13 @@ export async function getReinicio(examId, key) {
   const v = FB ? await fbRetry('reinicios/' + fbKey(examId) + '/' + key) : null;
   return typeof v === 'string' && v ? v : null;
 }
+/* permisos/<examen>/<estudiante> = { hasta, intento }: el docente deja terminar a un estudiante aunque la
+   ADA esté cerrada, el juego inactivo o la sala cerrada (p. ej. porque perdió la conexión) */
+export const getPermiso = async (examId, key) => FB ? fbRetry('permisos/' + fbKey(examId) + '/' + key) : null;
+export const listPermisos = async examId => (FB ? await fbRetry('permisos/' + fbKey(examId)) : null) || {};
+export const savePermiso = (examId, key, v) => fb('permisos/' + fbKey(examId) + '/' + key, 'PUT', v);
+export const deletePermiso = async (examId, key) => FB ? fb('permisos/' + fbKey(examId) + '/' + key, 'DELETE') : null;
+export const permisoVigente = (p, ahora = Date.now()) => !!(p && Number(p.hasta) > ahora);
 export async function reiniciarIntento(examId, key) {
   if (!FB) throw new Error('solo disponible con Firebase');
   await fb('reinicios/' + fbKey(examId) + '/' + key, 'PUT', 'r' + Date.now().toString(36));

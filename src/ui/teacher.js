@@ -3,7 +3,7 @@
 import { EXAM_ID, TEACHER_KEY_HASH } from '../config.js';
 import * as Store from './store.js';
 import * as I from '../intentos.js';
-import { escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions, parseRosterText, courseName, periodKey, rankRows, raceTimeMs, bestLapMs, fmtMs, itemAnalysis } from './logic.js';
+import { buildResultRow, escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions, parseRosterText, courseName, periodKey, rankRows, raceTimeMs, bestLapMs, fmtMs, itemAnalysis } from './logic.js';
 import { QUESTION_BANK } from '../bank.js';
 import { ROSTER as ROSTER_START, ROSTER_INFO } from '../rosterLive.js';
 import { ROSTER as ROSTER_BUILTIN } from '../roster.js';
@@ -83,7 +83,7 @@ function renderTable() {
     const cls = g >= 7 ? 'g-ok' : (g >= 5 ? 'g-mid' : 'g-low');
     html += '<tr><td class="c-name">' + escapeHtml(r.student_name || '') + '</td><td class="c-last">' + escapeHtml(r.student_lastname || '') + '</td>' +
       '<td class="c-grade"><strong class="grade-pill ' + cls + '">' + I.fmtNota(g) + '</strong></td><td class="c-extra">' + I.fmtNota(I.nota1(r)) + '</td><td class="c-extra">' + (s2 ? I.fmtNota(I.nota2(r)) : '—') + '</td>' +
-      '<td class="c-extra">' + escapeHtml(r.course || '1BGU') + '</td><td class="c-extra c-hide-m">' + (r.score || 0) + (s2 ? ' · ' + (s2.score || 0) : '') + '</td><td class="c-extra c-hide-m">' + (r.total || 0) + '</td>' +
+      '<td class="c-extra">' + escapeHtml(r.course || '1BGU') + '</td><td class="c-extra c-hide-m">' + (r.score || 0) + (s2 ? ' · ' + (s2.score || 0) : '') + '</td><td class="c-extra c-hide-m">' + (r.total || 0) + (r.answers && r.answers.incompleto ? '<br><small title="Calificada por el docente con lo respondido">incompleta · ' + (r.answers.respondidas || 0) + ' resp.</small>' : '') + '</td>' +
       '<td class="c-extra">' + (place.get(r) || '—') + '</td>' +
       '<td class="c-extra nowrap">' + fmtMs(raceTimeMs(r)) + '</td><td class="c-extra c-hide-m nowrap">' + fmtMs(bestLapMs(r)) + '</td>' +
       '<td class="c-extra c-hide-m">' + (date ? new Date(date).toLocaleString('es-EC') : '-') + '</td>' +
@@ -130,20 +130,71 @@ function load() {
     .catch(() => { allRows = []; refresh(); setMsg('Error de conexión con el servidor. Verifica que el proyecto esté activo.', 'err'); });
 }
 
-/* Intentos empezados y sin terminar: quién va por dónde, con botón para reiniciar */
+/* Intentos empezados y sin terminar: quién va por dónde. Por estudiante: DEJAR TERMINAR (puede volver a entrar
+   aunque la ADA esté cerrada, el juego inactivo o la sala cerrada), CALIFICAR COMO ESTÁ (nota con lo respondido;
+   lo que falta cuenta como no respondido) y REINICIAR INTENTO. */
+const DIAS_PERMISO = 7;
 async function loadEnCurso() {
-  const ex = examId, box = $('cursoWrap'); let av;
-  try { av = await Store.listAvances(ex); } catch (e) { box.innerHTML = '<p class="t-msg">No se pudieron leer los intentos en curso.</p>'; return; }
+  const ex = examId, box = $('cursoWrap'); let av, perm = {};
+  try { [av, perm] = await Promise.all([Store.listAvances(ex), Store.listPermisos(ex).catch(() => ({}))]); } catch (e) { box.innerHTML = '<p class="t-msg">No se pudieron leer los intentos en curso.</p>'; return; }
   if (ex !== examId) return;
   const list = I.enCurso(av, allRows, Store.studentKey);
   $('cursoCount').textContent = '(' + list.length + ')';
+  const fecha = t => new Date(t).toLocaleString('es-EC', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   box.innerHTML = !list.length ? '<p class="t-msg">No hay intentos a medias.</p>' :
-    '<table><thead><tr><th>Nombre</th><th>Apellido</th><th>Curso</th><th>Intento</th><th>Respondidas</th><th>Última vez</th><th></th></tr></thead><tbody>' + list.map(a =>
-      '<tr><td>' + escapeHtml(a.student_name) + '</td><td>' + escapeHtml(a.student_lastname) + '</td><td>' + escapeHtml(a.course) + '</td><td>' + (a.intento || 1) + '</td><td>' + (a.respondidas || 0) + ' / ' + (a.total || 0) + '</td><td>' +
-      (a.actualizado ? new Date(a.actualizado).toLocaleString('es-EC') : '') + '</td><td><button class="mk-btn mk-red mk-xs" data-rei="' + escapeHtml(a.id) + '">REINICIAR INTENTO</button></td></tr>').join('') + '</tbody></table>';
+    '<p class="t-help"><b>DEJAR TERMINAR</b>: el estudiante puede volver a entrar con su nombre y continuar donde iba durante ' + DIAS_PERMISO + ' días, aunque la ADA esté cerrada, el juego inactivo o la sala cerrada (para quien perdió la conexión). <b>CALIFICAR COMO ESTÁ</b>: pone la nota con lo que respondió; las preguntas que faltan cuentan como no respondidas.</p>' +
+    '<table><thead><tr><th>Nombre</th><th>Apellido</th><th>Curso</th><th>Intento</th><th>Respondidas</th><th>Última vez</th><th></th></tr></thead><tbody>' + list.map(a => {
+      const p = perm[a.id], ok = Store.permisoVigente(p);
+      return '<tr><td>' + escapeHtml(a.student_name) + '</td><td>' + escapeHtml(a.student_lastname) + '</td><td>' + escapeHtml(a.course) + '</td><td>' + (a.intento || 1) + '</td><td>' + (a.respondidas || 0) + ' / ' + (a.total || 0) + '</td><td>' +
+        (a.actualizado ? new Date(a.actualizado).toLocaleString('es-EC') : '') + '</td><td class="nowrap">' +
+        (ok ? '<span class="t-good">✔ Puede terminar hasta el ' + escapeHtml(fecha(p.hasta)) + '</span> <button class="mk-btn mk-xs" data-quitar="' + escapeHtml(a.id) + '">QUITAR PERMISO</button> '
+          : '<button class="mk-btn mk-green mk-xs" data-dejar="' + escapeHtml(a.id) + '">DEJAR TERMINAR</button> ') +
+        '<button class="mk-btn mk-yellow mk-xs" data-calif="' + escapeHtml(a.id) + '">CALIFICAR COMO ESTÁ</button> ' +
+        '<button class="mk-btn mk-red mk-xs" data-rei="' + escapeHtml(a.id) + '">REINICIAR INTENTO</button></td></tr>';
+    }).join('') + '</tbody></table>';
+  const porId = id => list.find(a => a.id === id);
   box.querySelectorAll('[data-rei]').forEach(b => b.addEventListener('click', () => armButton(b, () => {
-    Store.reiniciarIntento(ex, b.dataset.rei).then(() => toastT('✔ Intento reiniciado: el estudiante debe recargar la página.'), e => toastT('No se pudo (' + e.message + ')')).then(loadEnCurso);
+    Store.reiniciarIntento(ex, b.dataset.rei).then(() => Store.deletePermiso(ex, b.dataset.rei).catch(() => {})).then(() => toastT('✔ Intento reiniciado: el estudiante debe recargar la página.'), e => toastT('No se pudo (' + e.message + ')')).then(loadEnCurso);
   }, 'REINICIAR INTENTO')));
+  box.querySelectorAll('[data-dejar]').forEach(b => b.addEventListener('click', () => {
+    const a = porId(b.dataset.dejar); if (!a) return;
+    Store.savePermiso(ex, a.id, { hasta: Date.now() + DIAS_PERMISO * 864e5, intento: a.intento || 1, dado: new Date().toISOString() })
+      .then(() => toastT('✔ ' + (a.student_name || '') + ' puede volver a entrar y terminar.'), e => toastT('No se pudo (' + e.message + ')')).then(loadEnCurso);
+  }));
+  box.querySelectorAll('[data-quitar]').forEach(b => b.addEventListener('click', () => {
+    Store.deletePermiso(ex, b.dataset.quitar).then(() => toastT('Permiso quitado.'), e => toastT('No se pudo (' + e.message + ')')).then(loadEnCurso);
+  }));
+  box.querySelectorAll('[data-calif]').forEach(b => b.addEventListener('click', () => armButton(b, async () => {
+    const a = porId(b.dataset.calif); if (!a) return;
+    try { const f = await calificarComoEsta(ex, a); toastT('✔ Nota registrada: ' + I.fmtNota(f.intento2 ? I.nota2(f) : f.grade) + ' (' + (a.respondidas || 0) + ' de ' + (a.total || 0) + ' respondidas).'); }
+    catch (e) { toastT('No se pudo calificar (' + e.message + ')'); }
+    load();
+  }, 'CALIFICAR COMO ESTÁ')));
+}
+/* Nota con lo respondido en el avance guardado; lo que falta cuenta como no respondido (sobre el total de la ADA) */
+async function calificarComoEsta(ex, a) {
+  const rec = I.desempaquetar(a); if (!rec) throw new Error('el avance no se pudo leer');
+  const answered = (rec.answered || []).filter(x => x && typeof x === 'object'), total = Number(a.total) || answered.length;
+  const gp = Array.isArray(rec.gp) ? rec.gp : [];
+  const code = ex === EXAM_ID ? '' : ex.slice(RESULT_PREFIX.length), b = banks.find(x => x.code === code);
+  const fila = buildResultRow({
+    studentName: a.student_name, studentLastname: a.student_lastname, course: a.course, examId: ex, answered, total,
+    coins: (rec.carry && rec.carry.coins) || 0, scoreGame: rec.gameScore || 0, worlds: [],
+    extra: { game: 'kart', periodo: (ROSTER_INFO && ROSTER_INFO.period) || '', exam_title: b ? b.title : (code || 'Banco original'), exam_code: code, character: rec.characterId || '',
+      incompleto: true, respondidas: answered.length, calificado_por_docente: new Date().toISOString(),
+      races: gp.map(r => ({ track: '', trackName: '', position: r.position, timeMs: r.timeMs, points: r.points, lapsMs: r.lapsMs || [] })), best_lap_ms: bestLapMs({ answers: { races: gp } }) }
+  });
+  let final = fila;
+  if ((a.intento || 1) === 2) {
+    const base = (await Store.listResults(ex)).filter(isCompletedRow).find(r => Store.studentKey(r) === a.id);
+    if (!base) throw new Error('no se encontró la nota del primer intento');
+    final = I.combinar(base, fila);
+  }
+  const r = await I.guardarNota(Store, final);
+  if (!r.nueva) throw new Error('ese intento ya tenía nota');
+  await Store.deleteAvance(ex, a.id).catch(() => {});
+  await Store.deletePermiso(ex, a.id).catch(() => {});
+  return r.fila;
 }
 
 /* ══════════ Estado del juego (activo / inactivo) ══════════ */

@@ -465,27 +465,47 @@ function onStudentChange() {
   } else box.hidden = true;
   $('btnStart').disabled = !v || $('btnStart').dataset.closed === '1';
   $('startHint').hidden = !!v;
+  revisarPermiso(v);
 }
+/* Con la ADA cerrada o el juego inactivo, quien tiene permiso del docente (DEJAR TERMINAR) puede entrar igual */
+S.permiso = null;
+function revisarPermiso(v) {
+  S.permiso = null;
+  if ($('btnStart').dataset.closed !== '1' || !v || TEST_MODE || NO_WRITE || EXAM.blocked) return;
+  if (S.msgCierre) showNameError(S.msgCierre);
+  const pn = L.parseName(v), key = Store.studentKey({ course: selectedCourse(), student_lastname: pn.lastname, student_name: pn.name });
+  Store.getPermiso(EXAM_ID, key).then(p => {
+    if ($('studentSelect').value.trim() !== v || !Store.permisoVigente(p)) return;
+    S.permiso = { nombre: v, key, intento: p.intento || 1 };
+    $('btnStart').disabled = false;
+    showNameError('✔ Tu docente te dejó <b>terminar tu intento</b>. Pulsa COMENZAR y continúas donde ibas.', true);
+  }).catch(() => {});
+}
+const conPermiso = nombre => !!(S.permiso && S.permiso.nombre === nombre);
 const MSG_INACTIVO = 'El juego <b>no está activo</b> en este momento. Tu docente lo activa durante la clase: cuando te avise, recarga esta página.';
-function cerrarPorInactivo() { showNameError(MSG_INACTIVO); $('btnStart').dataset.closed = '1'; $('btnStart').disabled = true; }
+function cerrarPorInactivo() { S.msgCierre = MSG_INACTIVO; if (conPermiso($('studentSelect').value.trim())) return; showNameError(MSG_INACTIVO); $('btnStart').dataset.closed = '1'; $('btnStart').disabled = true; }
 function onStartClick() {
   initAudio();
-  if (S.starting || EXAM.blocked || $('btnStart').dataset.closed === '1') return;
   const sel = $('studentSelect');
   const fullName = sel.value.trim();
+  if (S.starting || EXAM.blocked || ($('btnStart').dataset.closed === '1' && !conPermiso(fullName))) return;
+  const permiso = conPermiso(fullName) && $('btnStart').dataset.closed === '1' ? S.permiso : null;
   if (!fullName) { showNameError('Elige tu nombre de la lista para comenzar.'); sel.focus(); return; }
   hideNameError();
   S.starting = true;
   const btn = $('btnStart');
   btn.disabled = true; btn.textContent = 'VERIFICANDO…';
   const course = selectedCourse();
-  (TEST_MODE || NO_WRITE ? Promise.resolve(true) : Store.getEstado().then(e => Store.estaActivo(e), () => true)).then(activo => {
+  (TEST_MODE || NO_WRITE || permiso ? Promise.resolve(true) : Store.getEstado().then(e => Store.estaActivo(e), () => true)).then(activo => {
     if (!activo) { S.starting = false; btn.textContent = 'COMENZAR CARRERA'; cerrarPorInactivo(); return { blocked: false, inactivo: true }; }
     return checkExistingAttempt(fullName, course);
   }).then(res => {
     if (res.inactivo) return;
     S.starting = false;
     btn.textContent = 'COMENZAR CARRERA';
+    /* El permiso vale solo para el intento que quedó a medias */
+    if (permiso && !res.blocked && res.intento !== permiso.intento) { showNameError(S.msgCierre || 'Esta evaluación está cerrada.'); return; }
+    S.usaPermiso = permiso;
     if (res.reason === 'sin-conexion-permitido') showNameError('No se pudo verificar el servidor, pero puedes continuar. Tu progreso se guardará localmente.', true);
     if (res.blocked) {
       btn.disabled = false;
@@ -1153,6 +1173,7 @@ function endGame() {
   Sound.sfx('cheer');
   saveProgress();
   saveResult(nota);
+  if (S.usaPermiso) Store.deletePermiso(EXAM_ID, S.usaPermiso.key).catch(() => {});   /* ya terminó: el permiso no sirve para otro intento */
 }
 function renderFinal(d) {
   showHud(false);
@@ -1479,7 +1500,7 @@ function loadSettings() {
   if (NO_WRITE) return Promise.resolve();
   return Promise.resolve(S.settings).then(st => {
     if (st.open === false && !EXAM.blocked) {
-      showNameError('Esta evaluación está <b>cerrada</b> por el docente. Ya no recibe nuevos intentos.');
+      S.msgCierre = 'Esta evaluación está <b>cerrada</b> por el docente. Ya no recibe nuevos intentos.'; showNameError(S.msgCierre);
       $('btnStart').dataset.closed = '1'; $('btnStart').disabled = true;
     }
     refreshRankingButtons();
