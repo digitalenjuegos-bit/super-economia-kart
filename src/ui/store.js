@@ -16,16 +16,16 @@ import { slugify } from './logic.js';
 export const STORE_KIND = BACKEND === 'supabase' ? 'supabase' : 'firebase';
 export const STORE_CONFIGURED = STORE_KIND === 'supabase' ? SUPABASE_CONFIGURED : /^https?:\/\/.+/.test(FIREBASE_DB_URL || '');
 /* ranking: 'off' | 'puntos' (visible con tiempos; un 'nota' antiguo se trata como 'puntos') · laps: vueltas por pista (1–5) · questions: preguntas por estudiante (null = todas, máx. 20) */
-export const DEFAULT_SETTINGS = Object.freeze({ ranking: 'puntos', open: true, laps: 3, questions: null, powers: true });
+export const DEFAULT_SETTINGS = Object.freeze({ ranking: 'puntos', open: true, laps: 3, questions: null, powers: true, segundo: true });
 
 /* Claves seguras para Firebase (sin . # $ [ ] /) */
 export function fbKey(s) { return slugify(s) || 'x'; }
 export function studentKey(row) { return fbKey((row.course || '') + ' ' + (row.student_lastname || '') + ' ' + (row.student_name || '')); }
 
 /* ─── Firebase REST ─── */
-async function fb(path, method = 'GET', body) {
+async function fb(path, method = 'GET', body, extra) {
   const url = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + path + '.json';
-  const r = await fetch(url, { method, cache: 'no-store', headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const r = await fetch(url, Object.assign({ method, cache: 'no-store', headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined }, extra || {}));
   if (!r.ok) {
     let msg = 'HTTP ' + r.status;
     try { const j = await r.json(); if (j && j.error) msg += ' · ' + j.error; } catch (e) {}
@@ -47,6 +47,11 @@ export async function listResults(examId) {
   const rows = await supabaseGetWithRetry('quiz_results?exam_id=eq.' + encodeURIComponent(examId) + '&select=*&order=timestamp.desc', 2);
   return rows || [];
 }
+/* La nota de un estudiante (row trae exam_id, curso, apellidos y nombres) o null */
+export async function getResult(row) {
+  if (STORE_KIND === 'firebase') return fbRetry('notas/' + fbKey(row.exam_id) + '/' + studentKey(row));
+  return (await listResults(row.exam_id)).find(r => studentKey(r) === studentKey(row)) || null;
+}
 export async function saveResult(row) {
   if (STORE_KIND === 'firebase') { await fb('notas/' + fbKey(row.exam_id) + '/' + studentKey(row), 'PUT', row); return true; }
   const r = await supabaseSend('quiz_results?on_conflict=exam_id,student_name,student_lastname', 'POST', row, 'resolution=merge-duplicates,return=minimal');
@@ -55,12 +60,12 @@ export async function saveResult(row) {
 }
 export async function deleteResults(examId, ids) {
   for (const id of ids) {
-    if (STORE_KIND === 'firebase') await fb('notas/' + fbKey(examId) + '/' + fbKey(id), 'DELETE');
+    if (STORE_KIND === 'firebase') { await fb('notas/' + fbKey(examId) + '/' + fbKey(id), 'DELETE'); await deleteAvance(examId, id); }
     else { const r = await supabaseSend('quiz_results?id=eq.' + encodeURIComponent(id) + '&exam_id=eq.' + encodeURIComponent(examId), 'DELETE'); if (!r.ok) throw new Error('HTTP ' + r.status); }
   }
 }
 export async function deleteAllResults(examId) {
-  if (STORE_KIND === 'firebase') return fb('notas/' + fbKey(examId), 'DELETE');
+  if (STORE_KIND === 'firebase') { for (const n of ['notas/', 'avances/', 'reinicios/']) await fb(n + fbKey(examId), 'DELETE'); return; }
   const r = await supabaseSend('quiz_results?exam_id=eq.' + encodeURIComponent(examId), 'DELETE');
   if (!r.ok) throw new Error('HTTP ' + r.status);
 }
@@ -73,7 +78,33 @@ export async function countEveryResult() {
 }
 export async function deleteEveryResult() {
   if (STORE_KIND !== 'firebase') throw new Error('solo disponible con Firebase');
-  return fb('notas', 'DELETE');
+  for (const n of ['notas', 'avances', 'reinicios']) await fb(n, 'DELETE');
+}
+
+/* ══════════ Avance de los intentos en curso (solo Firebase) ══════════
+   avances/<examen>/<estudiante>: ver empaquetar() en intentos.js.
+   reinicios/<examen>/<estudiante> = marca; un avance empezado antes de la marca ya no vale. */
+const FB = STORE_KIND === 'firebase';
+export const getAvance = async (examId, key) => FB ? fbRetry('avances/' + fbKey(examId) + '/' + key) : null;
+/* keepalive: para que llegue aunque se esté cerrando la página (el navegador lo limita a 64 KB) */
+export async function saveAvance(examId, key, av, cerrando) {
+  if (!FB) throw new Error('solo disponible con Firebase');
+  return fb('avances/' + fbKey(examId) + '/' + key, 'PUT', av, cerrando && JSON.stringify(av).length < 30000 ? { keepalive: true } : null);
+}
+export const getSesion = (examId, key) => fbRetry('avances/' + fbKey(examId) + '/' + key + '/ses');
+export const deleteAvance = async (examId, key) => FB ? fb('avances/' + fbKey(examId) + '/' + key, 'DELETE') : null;
+export async function listAvances(examId) {
+  const o = FB ? await fbRetry('avances/' + fbKey(examId)) : null;
+  return Object.entries(o || {}).map(([k, v]) => Object.assign({}, v, { id: k }));
+}
+export async function getReinicio(examId, key) {
+  const v = FB ? await fbRetry('reinicios/' + fbKey(examId) + '/' + key) : null;
+  return typeof v === 'string' && v ? v : null;
+}
+export async function reiniciarIntento(examId, key) {
+  if (!FB) throw new Error('solo disponible con Firebase');
+  await fb('reinicios/' + fbKey(examId) + '/' + key, 'PUT', 'r' + Date.now().toString(36));
+  await deleteAvance(examId, key);
 }
 
 /* ══════════ Bancos de ADA ══════════ */
@@ -127,7 +158,7 @@ export async function getSettings(examId) {
 export async function saveSettings(examId, settings) {
   const laps = Math.max(1, Math.min(5, Math.round(Number(settings.laps)) || 3));
   const q = Math.round(Number(settings.questions));
-  const s = { ranking: settings.ranking === 'off' ? 'off' : 'puntos', open: settings.open !== false, laps, questions: q >= 1 ? Math.min(20, q) : null, powers: settings.powers !== false };
+  const s = { ranking: settings.ranking === 'off' ? 'off' : 'puntos', open: settings.open !== false, laps, questions: q >= 1 ? Math.min(20, q) : null, powers: settings.powers !== false, segundo: settings.segundo !== false };
   if (STORE_KIND === 'firebase') return fb('ajustes/' + fbKey(examId), 'PUT', s);
   const row = { student_name: 'AJUSTES', student_lastname: examId, course: '', exam_id: SB_SET, score: 0, total: 0, grade: 0, timestamp: new Date().toISOString(), attempt: 1, answers: s };
   const r = await supabaseSend('quiz_results?on_conflict=exam_id,student_name,student_lastname', 'POST', row, 'resolution=merge-duplicates,return=minimal');

@@ -9,6 +9,7 @@ import { LS_KEY as BASE_LS_KEY, TEACHER_KEY_HASH } from './config.js';
 import { ROSTER, ROSTER_INFO } from './rosterLive.js';
 import * as L from './ui/logic.js';
 import * as Store from './ui/store.js';
+import * as I from './intentos.js';
 import { textosRetro, descargarPDF } from './retro.js';
 
 const $ = id => document.getElementById(id);
@@ -354,6 +355,12 @@ function forgetLocalRecord(fullName) {
   const all = getLocalAll(); delete all[L.normalizeName(fullName)];
   try { localStorage.setItem(LS_KEY, JSON.stringify(all)); } catch (e) {}
 }
+/* Guarda la nota (sin pisar un intento ya registrado) y borra el avance, que ya no hace falta */
+async function enviarNota(row) {
+  const g = await I.guardarNota(Store, row);
+  if (g.nueva) Store.deleteAvance(row.exam_id, Store.studentKey(row)).catch(() => {});
+  return g.nueva;
+}
 /* Notas que no llegaron al servidor: se reenvían solas (misma clave del estudiante, no se duplican) */
 const PENDING_KEY = 'kart_notas_pendientes_v1';
 function getPending() { try { return JSON.parse(localStorage.getItem(PENDING_KEY) || '{}') || {}; } catch (e) { return {}; } }
@@ -366,7 +373,7 @@ async function flushPending() {
   const p = getPending(), keys = Object.keys(p); if (!keys.length) return;
   pendingBusy = true; let sent = 0;
   for (const k of keys) {
-    try { await Store.saveResult(p[k]); delete p[k]; sent++; } catch (e) { /* sigue sin conexión */ }
+    try { if (await enviarNota(p[k])) sent++; delete p[k]; } catch (e) { /* sigue sin conexión */ }
   }
   setPending(p); pendingBusy = false;
   if (sent) {
@@ -378,9 +385,10 @@ async function flushPending() {
 addEventListener('online', () => schedulePendingRetry(1500));
 function correctCount() { return S.answered.filter(a => a.ok).length; }
 function gpPoints() { return S.gp.reduce((s, r) => s + (r.points || 0), 0); }
-function saveProgress() {
-  if (!S.full) return;
-  saveLocalRecord({
+/* Avance: en este equipo y, además, en el servidor, para continuar en cualquier otro.
+   urgente = enviar ya (tras cada respuesta); si no, como mucho cada 10 s. */
+function progressRecord() {
+  return {
     full: S.full, course: S.course, characterId: S.characterId,
     worldIndex: S.worldIndex, questionIndex: S.answered.length,
     plan: S.plan, slotMap: S.slotMap,
@@ -388,29 +396,53 @@ function saveProgress() {
     carry: S.carry, gameScore: gpPoints(), coins: currentCoins(), raceClock: S.raceClock || null,
     completed: S.completed, score: correctCount(), total: TOTAL_QUESTIONS,
     grade: L.computeGrade(correctCount(), TOTAL_QUESTIONS),
-    timestamp: new Date().toISOString()
-  });
+    timestamp: new Date().toISOString(), act: new Date().toISOString(),
+    intento: S.intento, base: S.base || undefined, rei: S.rei, sync: S.synced || undefined
+  };
+}
+function saveProgress(urgente) {
+  if (!S.full) return;
+  saveLocalRecord(progressRecord());
+  if (S.sync && !S.completed) S.sync.marcar(urgente === true);
+}
+function startSync() {
+  if (S.sync) S.sync.cerrar();
+  S.sync = null;
+  if (NO_WRITE || TEST_MODE || Store.STORE_KIND !== 'firebase') return;
+  const key = Store.studentKey({ course: S.course, student_lastname: S.lastname, student_name: S.name });
+  S.sync = I.sincronizar({ Store, examId: EXAM_ID, key,
+    paquete: () => I.empaquetar(progressRecord(), { lsKey: LS_KEY, nombre: S.name, apellido: S.lastname, curso: S.course, total: TOTAL_QUESTIONS }),
+    alGuardar: () => { if (!S.synced) { S.synced = true; if (!S.completed) saveLocalRecord(progressRecord()); } },
+    alPerder: () => { if (!S.completed) showToast(I.AVISO_PERDIDO, 15000); } });
 }
 
-/* ══════════ GATE DE UN SOLO INTENTO (fail-open, igual que la referencia) ══════════ */
+/* ══════════ INTENTOS (fail-open: sin servidor se puede jugar) ══════════
+   Decide si puede jugar, qué intento es y desde dónde continúa. Reglas en intentos.js. */
+const validRec = r => L.isValidPlan(r.plan, WORLDS);
 function checkExistingAttempt(fullName, course) {
-  if (TEST_MODE) return Promise.resolve({ blocked: false, reason: 'prueba' });
-  const norm = L.normalizeName(fullName);
+  if (TEST_MODE) return Promise.resolve({ blocked: false, reason: 'prueba', intento: 1, rec: null });
+  const norm = L.normalizeName(fullName), pn = L.parseName(fullName);
+  const key = Store.studentKey({ course, student_lastname: pn.lastname, student_name: pn.name });
+  const enCola = () => getPending()[EXAM_ID + '|' + key];
+  if (enCola()) return flushPending().then(() => enCola() ? { blocked: true, reason: 'cola', record: enCola(), enCola: true } : checkExistingAttempt(fullName, course));
   const local = getLocalRecord(fullName);
-  if (!Store.STORE_CONFIGURED) return Promise.resolve(local && local.completed ? { blocked: true, reason: 'local', record: local } : { blocked: false, reason: 'sin-backend' });
+  if (!Store.STORE_CONFIGURED) return Promise.resolve(local && local.completed ? { blocked: true, reason: 'local', record: local } : { blocked: false, reason: 'sin-backend', intento: 1, rec: local && validRec(local) ? local : null });
   /* El servidor manda: si el docente borró la nota, el estudiante puede volver a jugar */
-  return Store.listResults(EXAM_ID)
-    .then(rows => {
+  return Promise.all([Store.listResults(EXAM_ID), Store.getAvance(EXAM_ID, key), Store.getReinicio(EXAM_ID, key)])
+    .then(([rows, remoto, reinicio]) => {
       S.rows = rows || [];
       const found = S.rows.filter(L.isCompletedRow).filter(r => L.recordMatches(r, norm, course))[0];
-      if (found) return { blocked: true, reason: 'servidor', record: found };
-      if (local && local.completed) forgetLocalRecord(fullName);
-      return { blocked: false, reason: 'ok' };
+      if (found && !I.puedeRepetir(found, S.settings)) return { blocked: true, reason: 'servidor', record: found };
+      const intento = found ? 2 : 1;
+      const rec = I.elegirAvance({ local, remoto, reinicio, intento, lsKey: LS_KEY, valido: validRec });
+      if (local && local !== rec) forgetLocalRecord(fullName);
+      return { blocked: false, reason: 'ok', intento, base: found || null, reinicio: reinicio || '', rec };
     })
     .catch(err => {
       if (local && local.completed) return { blocked: true, reason: 'local', record: local };
       console.warn('No se pudo verificar intento en Supabase:', err);
-      return { blocked: false, reason: 'sin-conexion-permitido', error: err };
+      const sigue = local && validRec(local) ? local : null;
+      return { blocked: false, reason: 'sin-conexion-permitido', error: err, intento: (sigue && sigue.intento) || 1, base: (sigue && sigue.base) || null, rec: sigue };
     });
 }
 
@@ -455,17 +487,20 @@ function onStartClick() {
     if (res.blocked) {
       btn.disabled = false;
       const rec = res.record || {};
-      const nota = Number(rec.grade || 0).toFixed(1);
+      const nota = I.fmtNota(I.notaFinal(rec));
       const aciertos = rec.score != null ? rec.score : '?';
       const total = rec.total || TOTAL_QUESTIONS;
       const ts = rec.timestamp || res.timestamp;
       const fecha = ts ? new Date(ts).toLocaleString('es-EC') : 'fecha desconocida';
-      showNameError('Ya completaste esta evaluación. Tu nota fue <strong>' + nota + '</strong> sobre 10 (' + aciertos + ' de ' + total +
-        ' aciertos), registrada el ' + fecha + '. Solo se permite un intento por estudiante.');
+      showNameError('Ya completaste esta evaluación. Tu nota ' + (rec.intento2 ? 'final ' : '') + 'es <strong>' + nota + '</strong> sobre 10' + (rec.intento2
+        ? ' (primer intento ' + I.fmtNota(I.nota1(rec)) + ', segundo intento ' + I.fmtNota(I.nota2(rec)) + '). Ya usaste tus dos intentos.'
+        : ' (' + aciertos + ' de ' + total + ' aciertos), registrada el ' + fecha + '.' +
+          (res.enCola || I.puedeRepetir(rec, Object.assign({}, S.settings, { offline: false })) ? ' Tienes un segundo intento, pero hace falta internet para empezarlo: revisa tu conexión y vuelve a intentarlo.' : ' No hay más intentos.')));
       Sound.sfx('wrong');
       return;
     }
     Sound.sfx('select');
+    S.pendingAttempt = res;
     openRulesModal(fullName, course);
   });
 }
@@ -479,6 +514,14 @@ function openRulesModal(fullName, course) {
     $('rulesPerTrack').textContent = mn === mx ? String(mx) : mn + ' o ' + mx;
     $('rulesPts').textContent = (Math.round(L.pointsPerQuestion(TOTAL_QUESTIONS) * 100) / 100).toString().replace('.', ',');
     $('rulesHint').hidden = !WORLDS.some(w => w.questions.some(q => q.explanation)); }
+  { const a = S.pendingAttempt || {}, hechas = a.rec ? (a.rec.answered || []).length : 0;
+    $('rulesTitle').textContent = a.intento === 2 ? 'SEGUNDO INTENTO' : 'REGLAS DE LA EVALUACIÓN';
+    $('rulesIntentoN').textContent = a.intento === 2 || S.settings.segundo !== false ? '2' : '1';
+    $('rulesIntento').innerHTML = (a.intento === 2
+      ? 'En tu primer intento sacaste <strong>' + I.fmtNota(I.nota1(a.base)) + '</strong>. Si ahora sacas más, tu nota final será el <strong>promedio</strong> de los dos; si no, se queda la primera. El ranking cuenta solo el primero.'
+      : S.settings.segundo !== false ? 'Si sacas menos de <strong>' + I.NOTA_MINIMA + '</strong>, podrás hacer <strong>un segundo intento</strong>, que se promedia con el primero si lo mejoras.' : '<strong>Solo hay un intento.</strong>') +
+      ' Si se cierra la página, vuelve a entrar con tu nombre y continúas donde ibas, también desde otro equipo.' +
+      (hechas ? ' <strong>Ahora continúas con ' + hechas + ' de ' + TOTAL_QUESTIONS + ' portales respondidos.</strong>' : ''); }
   $('rulesCheck').checked = false;
   $('btnAcceptRules').disabled = true;
   $('modal-rules').hidden = false;
@@ -669,9 +712,11 @@ async function launchGame(fullName, course) {
   S.course = course || selectedCourse();
   S.worldIndex = 0; S.answered = []; S.clearedWorlds = []; S.gp = []; S.completed = false; S.finished = false; S.raceClock = null; S._clockSaved = 0;
   S.slotMap = L.emptySlotMap(WORLDS.length); S.plan = null; S.coinsSpent = 0; S.carry = { coins: 0 };
-  const local = getLocalRecord(fullName);
+  const at = S.pendingAttempt || { intento: 1 }, local = at.rec;
+  S.intento = at.intento || 1; S.base = S.intento === 2 ? at.base : null;
+  S.synced = !!(local && local.sync); S.rei = at.reinicio != null ? at.reinicio : (local && local.rei);
   let resumed = false;
-  if (local && !local.completed && L.isValidPlan(local.plan, WORLDS)) {
+  if (local && !local.completed && validRec(local)) {
     S.plan = local.plan;
     S.slotMap = Array.isArray(local.slotMap) && local.slotMap.length === WORLDS.length ? local.slotMap : L.emptySlotMap(WORLDS.length);
     S.answered = local.answered || [];
@@ -683,13 +728,15 @@ async function launchGame(fullName, course) {
     S.raceClock = local.raceClock || null;
     resumed = S.answered.length > 0 || S.clearedWorlds.length > 0;
   }
-  if (!S.plan) S.plan = L.buildPlan(WORLDS);   /* prepareAllQuestions */
+  if (!S.plan) S.plan = L.buildPlan(WORLDS, Math.random, S.base ? I.preguntasVistas(S.base) : null);   /* prepareAllQuestions */
   initAudio();
   const chosen = await showSelect(S.characterId);
   if (!chosen) return;
   S.characterId = chosen;
-  saveProgress();
+  startSync();
+  saveProgress(true);
   call('setAttractMode', false);
+  if (S.clearedWorlds.length >= WORLDS.length && S.answered.length >= TOTAL_QUESTIONS) { endGame(); return; }   /* se cerró justo al terminar: solo faltaba guardar */
   await startRace(S.worldIndex);
   if (resumed) showToast('Continúas tu Gran Premio: ' + S.answered.length + ' de ' + TOTAL_QUESTIONS + ' portales respondidos.', 4200);
 }
@@ -799,7 +846,7 @@ function recordAnswer(ctx, selectedIdx) {
       subtopic: view.subtopic || w.subtopic || '', difficulty: view.difficulty || 1,
       explanation: view.explanation || '', hint: !!ctx.hint
     });
-    saveProgress();
+    saveProgress(true);
   }
   return ok;
 }
@@ -960,7 +1007,7 @@ function onRaceFinished(w, res) {
   if (best && (!S.lapRec[tc] || best < S.lapRec[tc].ms)) S.lapRec[tc] = { ms: best, name: 'TÚ', track: track(w).name };
   if (!S.clearedWorlds.includes(w)) S.clearedWorlds.push(w);
   S.carry.coins = currentCoins();
-  saveProgress();
+  saveProgress(true);
   hideBanner(); hideResultToast();
   return showResults(w, res).then(() => { setTimeout(() => afterRace(w), 0); });
 }
@@ -1040,7 +1087,10 @@ function endGame() {
   pauseGame(); call('setTouchControls', false); hideBanner();
   const correct = correctCount();
   const nota = L.computeGrade(correct, TOTAL_QUESTIONS);
-  renderFinal({ nota, correct, total: TOTAL_QUESTIONS, worlds: S.clearedWorlds.length, points: gpPoints(), coins: S.carry.coins, completedAll: S.clearedWorlds.length >= WORLDS.length });
+  const dos = S.intento === 2, n1 = dos ? I.nota1(S.base) : nota;
+  const repetir = !dos && !TEST_MODE && !NO_WRITE && I.puedeRepetir({ grade: nota }, Object.assign({}, S.settings, { offline: false }));
+  S.ocultar = repetir;   /* le queda un intento: aún no se muestran las respuestas correctas */
+  renderFinal({ nota, intento: S.intento, nota1: n1, notaFinal: dos ? I.promediar(n1, nota) : nota, repetir, correct, total: TOTAL_QUESTIONS, worlds: S.clearedWorlds.length, points: gpPoints(), coins: S.carry.coins, completedAll: S.clearedWorlds.length >= WORLDS.length });
   buildReview(S.answered);
   Sound.playMusic('results');
   Sound.sfx('cheer');
@@ -1054,13 +1104,19 @@ function renderFinal(d) {
   $('finalSub').textContent = d.completedAll
     ? 'Corriste las ' + WORLDS.length + ' pistas del Gran Premio de la Economía. ¡Gran carrera!'
     : 'Respondiste los portales económicos y terminaste el Gran Premio.';
-  $('finalGrade').textContent = d.nota.toFixed(1);
+  const dos = d.intento === 2, fin = $('finIntentos');
+  $('finalGrade').textContent = I.fmtNota(dos ? d.notaFinal : d.nota);
+  $('finalGradeLbl').textContent = dos ? 'NOTA FINAL' : 'TU NOTA';
+  fin.hidden = !dos && !d.repetir;
+  fin.innerHTML = dos ? 'Primer intento: <b>' + I.fmtNota(d.nota1) + '</b> · Segundo intento: <b>' + I.fmtNota(d.nota) + '</b>. ' + (d.nota > d.nota1 ? 'Mejoraste: tu nota final es el promedio de los dos.' : 'Se conserva la nota de tu primer intento.')
+    : '<b>Puedes hacer un segundo intento.</b> Repasa primero: si sacas más, tu nota final será el promedio de los dos; si no, se queda esta. Las respuestas correctas se mostrarán al terminarlo.';
+  $('btnHome').textContent = d.repetir ? 'IR A MI SEGUNDO INTENTO' : 'MENÚ PRINCIPAL';
   $('finCorrect').textContent = d.correct + '/' + d.total;
   $('finWorlds').textContent = d.worlds + '/' + WORLDS.length;
   const gpRows = { answers: { races: S.gp } };
   $('finPoints').textContent = L.fmtMs(L.raceTimeMs(gpRows));
   $('finCoins').textContent = L.fmtMs(L.bestLapMs(gpRows));
-  const t = textosRetro({ nota: d.nota, total: d.total, respondidas: S.answered });
+  const t = textosRetro({ nota: d.nota, total: d.total, respondidas: S.answered, ocultar: d.repetir });
   $('finFrase').textContent = t.frase;
   $('finBien').innerHTML = t.hiciste.map(x => '<li>' + L.escapeHtml(x) + '</li>').join('');
   $('finMejorar').innerHTML = t.mejorar.map(x => '<li>' + L.escapeHtml(x) + '</li>').join('');
@@ -1077,21 +1133,24 @@ function buildReview(answered) {
     '<div class="review-item ' + (a.ok ? 'ok' : 'bad') + '">' +
     '<div class="rq"><span class="rq-n">' + (a.ok ? '✔' : '✖') + ' ' + (i + 1) + ' · ' + L.escapeHtml(track(a.wi).code || '') + '</span>' + L.escapeHtml(a.q) + '</div>' +
     '<div class="ra"><span class="tag yours">Tu respuesta (' + LETTERS[a.selectedIdx] + '): </span>' + L.escapeHtml(a.options[a.selectedIdx]) + '</div>' +
-    '<div class="ra"><span class="tag right">Respuesta correcta (' + LETTERS[a.correctIdx] + '): </span>' + L.escapeHtml(a.options[a.correctIdx]) + '</div>' +
+    (S.ocultar ? '' : '<div class="ra"><span class="tag right">Respuesta correcta (' + LETTERS[a.correctIdx] + '): </span>' + L.escapeHtml(a.options[a.correctIdx]) + '</div>') +
     (a.subtopic ? '<div class="ra" style="color:#4a5a86">Tema: ' + L.escapeHtml(a.subtopic) + '</div>' : '') +
-    (a.explanation ? '<div class="exp-block"><span class="exp-head">EXPLICACIÓN</span>' + L.renderExplanation(a.explanation) + '</div>' : '') +
+    (a.explanation && !S.ocultar ? '<div class="exp-block"><span class="exp-head">EXPLICACIÓN</span>' + L.renderExplanation(a.explanation) + '</div>' : '') +
     '</div>').join('');
 }
 function saveResult(nota) {
   const statusEl = $('saveStatus');
-  const sbRow = L.buildResultRow({
+  const este = L.buildResultRow({
     studentName: S.name, studentLastname: S.lastname, course: S.course, examId: EXAM_ID,
     answered: S.answered, total: TOTAL_QUESTIONS, coins: S.carry.coins, scoreGame: gpPoints(),
     worlds: WORLDS, grade: nota,
     extra: { game: 'kart', periodo: ROSTER_INFO.period || '', exam_title: EXAM.title, exam_code: EXAM.code || '', character: S.characterId, races: S.gp.map(r => ({ track: (track(r.w).code || ''), trackName: track(r.w).name, position: r.position, timeMs: r.timeMs, points: r.points, lapsMs: r.lapsMs || [] })), best_lap_ms: L.bestLapMs({ answers: { races: S.gp } }) }
   });
+  const sbRow = S.intento === 2 && S.base ? I.combinar(S.base, este) : este;   /* una sola fila por estudiante */
+  const localDone = () => saveLocalRecord({ full: S.full, course: S.course, completed: true, score: sbRow.score, total: sbRow.total, grade: sbRow.grade, timestamp: sbRow.timestamp,
+    intento2: sbRow.intento2 ? { grade: sbRow.intento2.grade, score: sbRow.intento2.score, total: sbRow.intento2.total } : null });
   function saveLocalFallback() {
-    saveLocalRecord({ full: S.full, course: S.course, completed: true, score: correctCount(), total: TOTAL_QUESTIONS, grade: nota, timestamp: sbRow.timestamp });
+    localDone();
     if (Store.STORE_CONFIGURED) addPending(sbRow);
     statusEl.className = 'save-status warn';
     statusEl.textContent = Store.STORE_CONFIGURED
@@ -1102,12 +1161,12 @@ function saveResult(nota) {
   if (TEST_MODE) { statusEl.className = 'save-status warn'; statusEl.textContent = 'Modo prueba del docente: esta nota no se guarda y ningún estudiante pierde su intento.'; return; }
   if (!Store.STORE_CONFIGURED) { saveLocalFallback(); return; }
   statusEl.className = 'save-status'; statusEl.textContent = 'Guardando tu resultado…';
-  Store.saveResult(sbRow)
-    .then(() => {
+  (S.sync ? S.sync.cerrar() : Promise.resolve()).then(() => enviarNota(sbRow))
+    .then(nueva => {
       S.myRow = sbRow; refreshRankingButtons();
       statusEl.className = 'save-status ok';
-      statusEl.textContent = '✔ Resultado guardado correctamente. ¡Buen trabajo!';
-      saveLocalRecord({ full: S.full, course: S.course, completed: true, score: correctCount(), total: TOTAL_QUESTIONS, grade: nota, timestamp: sbRow.timestamp });
+      statusEl.textContent = nueva ? '✔ Resultado guardado correctamente. ¡Buen trabajo!' : 'Este intento ya estaba registrado desde otro equipo: se conserva el que se guardó primero.';
+      localDone();
     })
     .catch(saveLocalFallback);
 }
@@ -1247,13 +1306,16 @@ function bindEvents() {
     this.textContent = show ? 'OCULTAR REVISIÓN' : 'VER REVISIÓN DE RESPUESTAS';
     this.setAttribute('aria-expanded', String(show));
   });
-  $('btnHome').addEventListener('click', () => { location.href = location.pathname; });
+  $('btnHome').addEventListener('click', () => {   /* conserva ?ada=, ?curso= y #k=; solo quita el modo prueba */
+    const q = new URLSearchParams(location.search);
+    if (q.get('prueba')) { q.delete('prueba'); location.href = location.pathname + (q.toString() ? '?' + q : ''); } else location.reload();
+  });
   $('btnPdf').addEventListener('click', async ev => {
     const b = ev.currentTarget, txt = b.textContent, d = S.finalData; if (!d) return;
     b.disabled = true; b.textContent = 'Preparando el PDF…';
     const gpRows = { answers: { races: S.gp } };
     try {
-      await descargarPDF({ nota: d.nota, correctas: d.correct, total: d.total, respondidas: S.answered }, {
+      await descargarPDF({ nota: d.nota, intento: d.intento, nota1: d.nota1, notaFinal: d.notaFinal, ocultar: d.repetir, correctas: d.correct, total: d.total, respondidas: S.answered }, {
         juego: 'Super Economía Kart', estudiante: { nombre: S.name, apellido: S.lastname, curso: S.course }, examen: { titulo: EXAM.title }, preguntas: [], prueba: TEST_MODE,
         extras: [['Pistas', d.worlds + ' de ' + WORLDS.length], ['Tiempo total', L.fmtMs(L.raceTimeMs(gpRows))], ['Mejor vuelta', L.fmtMs(L.bestLapMs(gpRows))], ['Personaje', (charById(S.characterId) || {}).name || '']]
       });
@@ -1444,7 +1506,7 @@ function enableTestMode() {
 
 (async function init() {
   $('appSubtitle').textContent = EXAM.subtitle || BANK.subtitle || 'Economía IB';
-  $('titleFoot').innerHTML = WORLDS.length + (WORLDS.length === 1 ? ' PISTA' : ' PISTAS') + ' · ' + TOTAL_QUESTIONS + ' PORTALES <span class="eco-ico">$</span> · 1 INTENTO';
+  $('titleFoot').innerHTML = WORLDS.length + (WORLDS.length === 1 ? ' PISTA' : ' PISTAS') + ' · ' + TOTAL_QUESTIONS + ' PORTALES <span class="eco-ico">$</span> · NOTA SOBRE 10';
   if (EXAM.custom) document.title = EXAM.title + ' · Super Economía Kart';
   buildRoster();
   bindEvents();

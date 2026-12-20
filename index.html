@@ -93,7 +93,7 @@
       </div>
       <div class="press-start" aria-hidden="true">PULSA START</div>
       <div id="engineError" class="engine-error" role="status" hidden></div>
-      <div class="title-foot" id="titleFoot" aria-hidden="true">4 PISTAS · 20 PORTALES <span class="eco-ico">$</span> · 1 INTENTO</div>
+      <div class="title-foot" id="titleFoot" aria-hidden="true">4 PISTAS · 20 PORTALES <span class="eco-ico">$</span> · NOTA SOBRE 10</div>
     </div>
   </div>
 </section>
@@ -132,7 +132,7 @@
       <li><span class="lane-mini" aria-hidden="true"><i class="la">A</i><i class="lb">B</i><i class="lc">C</i><i class="ld">D</i></span><span>Respondes <strong>conduciendo por el arco</strong> de la opción correcta: <strong>A</strong> rojo, <strong>B</strong> azul, <strong>C</strong> verde, <strong>D</strong> amarillo.</span></li>
       <li><span class="r-num">★</span><span>Tu <strong>nota depende solo de tus respuestas</strong>: cada acierto vale <strong id="rulesPts">0,5</strong>; la nota es sobre <strong>10</strong>. La posición en la carrera <strong>no afecta la nota</strong>. En el ranking gana quien acierta más; entre iguales, el <strong>menor tiempo total</strong> y luego la mejor vuelta.</span></li>
       <li><span class="coin3d sm" aria-hidden="true">$</span><span><span id="rulesHint">Puedes pedir una <strong>pista</strong> por 2 monedas. </span>Acertar da un mega turbo; fallar, un trompo.</span></li>
-      <li><span class="r-num">1</span><span><strong>Solo hay un intento.</strong> Al terminar la última pista, tu nota queda guardada y no puedes volver a jugar.</span></li>
+      <li><span class="r-num" id="rulesIntentoN">1</span><span id="rulesIntento"></span></li>
     </ul>
     <label class="rules-check" for="rulesCheck">
       <input type="checkbox" id="rulesCheck">
@@ -251,7 +251,7 @@
       <p class="final-sub" id="finalSub">Terminaste el Gran Premio de la Economía.</p>
       <div class="final-grade-row">
         <div class="grade-block" aria-label="Tu nota">
-          <span class="grade-lbl">TU NOTA</span>
+          <span class="grade-lbl" id="finalGradeLbl">TU NOTA</span>
           <span class="grade-num" id="finalGrade">0.0</span>
           <span class="grade-den">/ 10</span>
         </div>
@@ -263,6 +263,7 @@
         </div>
       </div>
       <div class="save-status" id="saveStatus" role="status">Guardando tu resultado…</div>
+      <p class="fin-intentos" id="finIntentos" hidden></p>
       <p class="fin-frase" id="finFrase"></p>
       <div class="fin-retro">
         <div class="fin-retro-bien"><h3>Lo que hiciste bien</h3><ul id="finBien"></ul></div>

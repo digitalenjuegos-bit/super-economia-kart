@@ -1,6 +1,8 @@
 /* Lógica pura de evaluación (sin DOM): réplica de la versión de referencia.
    Se puede probar con Node (qa/ui/logic-test.mjs). */
 
+import { notaFinal, nota1, nota2, fmtNota, primeroNuevas } from '../intentos.js';
+
 export const LETTERS = ['A', 'B', 'C', 'D'];
 export const HINT_COST = 2;          /* monedas por pista (igual que la referencia) */
 export const DEFAULT_POINTS = 0.5;   /* 20 preguntas → nota sobre 10 */
@@ -90,8 +92,9 @@ export function renderExplanation(text) {
 export function correctIndexOf(q) {
   return (q.answer != null) ? Number(q.answer) : Number(q.correct);
 }
-export function buildPlan(worlds, rnd = Math.random) {
-  return worlds.map(w => shuffle((w.questions || []).map((_, i) => i), rnd).slice(0, drawCount(w)).map(qi => {
+/* vistas (Set de enunciados): en el segundo intento se eligen primero las preguntas que no salieron */
+export function buildPlan(worlds, rnd = Math.random, vistas = null) {
+  return worlds.map(w => shuffle(primeroNuevas((w.questions || []).map((_, i) => i), i => w.questions[i].q, vistas, a => shuffle(a, rnd)).slice(0, drawCount(w)), rnd).map(qi => {
     const q = w.questions[qi];
     if (q.noShuffle) { const order = (q.options || []).map((_, i) => i); return { qi, order, answerIdx: correctIndexOf(q) }; }
     const sh = shuffleWithOptions(q.options || [], correctIndexOf(q), rnd);
@@ -173,22 +176,23 @@ export function courseAverages(rows) {
   rows.forEach(r => {
     const c = r.course || '1BGU';
     if (!acc[c]) acc[c] = { course: c, n: 0, sum: 0 };
-    acc[c].n++; acc[c].sum += Number(r.grade || 0);
+    acc[c].n++; acc[c].sum += notaFinal(r);
   });
   return Object.values(acc).sort((a, b) => a.course.localeCompare(b.course))
     .map(x => ({ course: x.course, n: x.n, avg: Math.round((x.sum / x.n) * 100) / 100 }));
 }
 export function toCSV(rows) {
-  const header = ['Nombre', 'Apellido', 'Curso', 'Correctas', 'Total', 'Nota /10', 'Puntos GP', 'Personaje', 'Fecha'];
+  const header = ['Nombre', 'Apellido', 'Curso', 'Correctas', 'Total', 'Nota /10', 'Puntos GP', 'Personaje', 'Fecha', 'Intento 1', 'Intento 2'];
   const esc = v => { const s = String(v == null ? '' : v); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lines = [header.join(',')];
   rows.forEach(r => {
     lines.push([
       esc(r.student_name || ''), esc(r.student_lastname || ''), esc(r.course || '1BGU'),
-      r.score || 0, r.total || 0, Number(r.grade || 0).toFixed(1),
+      r.score || 0, r.total || 0, fmtNota(notaFinal(r)),
       (r.answers && r.answers.score_game) || 0,
       esc((r.answers && r.answers.character) || ''),
-      esc(r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '')
+      esc(r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : ''),
+      fmtNota(nota1(r)), r.intento2 ? fmtNota(nota2(r)) : ''
     ].join(','));
   });
   return '﻿' + lines.join('\r\n');

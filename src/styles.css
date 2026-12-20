@@ -865,6 +865,8 @@ body.live-page{ overflow:auto; min-height:100vh; color:#fff; background:radial-g
 .lv-warn a{ color:#ffd84d; margin-left:6px; }
 
 /* Retroalimentación final */
+.fin-intentos{ font-weight:700; font-size:15px; line-height:1.45; padding:11px 14px; border-radius:14px; border:3px solid var(--ink); margin:0 0 12px; background:#e8f3ff; color:var(--ink); }
+.fin-intentos[hidden]{ display:none; }
 .fin-frase{ font-weight:800; font-size:16px; margin:2px 0 10px; }
 .fin-retro{ display:grid; grid-template-columns:1fr 1fr; gap:10px; text-align:left; margin:0 0 12px; }
 .fin-retro > div{ border-radius:14px; border:3px solid var(--ink); padding:10px 12px; }

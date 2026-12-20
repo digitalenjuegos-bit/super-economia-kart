@@ -5,6 +5,7 @@
    que solo se carga cuando el estudiante pulsa el botón.
    ══════════════════════════════════════════════════════════════ */
 const JUEGO = { id: 'kart', titulo: 'Super Economía Kart', subtitulo: 'Economía IB' };
+import { fmtNota } from './intentos.js';
 
 /* Las fuentes del PDF solo tienen los caracteres de Windows-1252: se reemplazan los demás */
 const EQUIV = { '−': '-', '×': 'x', '÷': '/', '≤': '<=', '≥': '>=', '≠': '!=', '≈': '~', '→': '->', '←': '<-', '↑': 'sube', '↓': 'baja', '⇒': '=>', '∆': 'Δ', 'Δ': 'Delta ', '√': 'raíz de ', '∞': 'infinito', '✔': '', '✘': '', '✖': '' };
@@ -24,6 +25,7 @@ function banda(nota) {
 }
 
 /* Textos de «lo que hiciste bien» y «lo que debes mejorar», a partir de las respuestas */
+/* r.ocultar: todavía puede usar el segundo intento, así que no se muestran las respuestas correctas */
 export function textosRetro(r) {
   const res = ordenadas(r);
   const bien = res.filter(a => a.ok), mal = res.filter(a => !a.ok);
@@ -33,6 +35,7 @@ export function textosRetro(r) {
   const fuertes = Object.entries(sub).filter(([, s]) => s.ok / s.n >= 0.75).map(([k]) => k);
   const debiles = Object.entries(sub).filter(([, s]) => s.ok / s.n < 0.6).map(([k]) => k);
   const b = banda(r.nota);
+  if (r.ocultar) b.frase = b.frase.replace(' Las explicaciones de abajo te ayudarán.', '');
   const hiciste = [];
   if (bien.length) hiciste.push('Acertaste ' + bien.length + ' de ' + r.total + ' preguntas.');
   else hiciste.push('Completaste la evaluación de principio a fin; ese ya es un primer paso.');
@@ -41,9 +44,9 @@ export function textosRetro(r) {
   const mejorar = [];
   if (!mal.length) mejorar.push('No tuviste errores. Para seguir creciendo, intenta explicar con tus palabras por qué cada respuesta es la correcta.');
   else {
-    mejorar.push('Revisa ' + (mal.length === 1 ? 'la pregunta que fallaste' : 'las ' + mal.length + ' preguntas que fallaste') + ': en el PDF tienes la respuesta correcta y su explicación.');
+    mejorar.push('Revisa ' + (mal.length === 1 ? 'la pregunta que fallaste' : 'las ' + mal.length + ' preguntas que fallaste') + (r.ocultar ? ' y busca en tus apuntes por qué. Verás las respuestas correctas cuando termines tu segundo intento.' : ': en el PDF tienes la respuesta correcta y su explicación.'));
     if (debiles.length) mejorar.push('Repasa especialmente ' + lista(debiles) + '.');
-    if (r.nota < 7) mejorar.push('Vuelve a leer tus apuntes del tema y practica con ejercicios parecidos antes de la próxima evaluación.');
+    if (r.nota < 7) mejorar.push('Vuelve a leer tus apuntes del tema y practica con ejercicios parecidos antes de ' + (r.ocultar ? 'usar tu segundo intento.' : 'la próxima evaluación.'));
     else mejorar.push('Fíjate en los detalles de cada opción: varios errores suelen venir de leer muy rápido.');
   }
   return { ...b, hiciste, mejorar, bien, mal, mejorRacha: mejor };
@@ -89,14 +92,16 @@ export async function descargarPDF(r, datos) {
   /* Datos del estudiante y nota */
   const e = datos.estudiante, fecha = new Date().toLocaleString('es-EC', { dateStyle: 'long', timeStyle: 'short' });
   const filas = [['Estudiante', limpio((e.apellido ? e.apellido + ', ' : '') + (e.nombre || ''))], ['Curso', e.curso || '—'], ['Fecha', fecha],
-    ['Aciertos', r.correctas + ' de ' + r.total], ...(datos.extras || []).map(([k, v]) => [k, String(v)])];
+    ['Aciertos', r.correctas + ' de ' + r.total],
+    ...(r.intento === 2 ? [['Primer intento', fmtNota(r.nota1).replace('.', ',')], ['Segundo intento', fmtNota(r.nota).replace('.', ',')]] : []), ...(datos.extras || []).map(([k, v]) => [k, String(v)])];
   doc.setDrawColor(215, 218, 230); doc.setFillColor(247, 248, 252); doc.roundedRect(M, y - 6, ancho, filas.length * 6.5 + 6, 3, 3, 'FD');
   filas.forEach(([k, v], i) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...gris); doc.text(k, M + 5, y + i * 6.5);
     doc.setFont('helvetica', 'normal'); doc.setTextColor(...tinta); doc.text(limpio(v), M + 46, y + i * 6.5); });
   /* Nota en grande a la derecha */
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(30); doc.setTextColor(...(r.nota >= 7 ? verde : r.nota >= 5 ? azul : rojo));
-  doc.text(r.nota.toFixed(1).replace('.', ','), W - M - 6, y + 8, { align: 'right' });
-  doc.setFontSize(10); doc.setTextColor(...gris); doc.text('sobre 10', W - M - 6, y + 14, { align: 'right' });
+  const grande = r.notaFinal ?? r.nota;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(30); doc.setTextColor(...(grande >= 7 ? verde : grande >= 5 ? azul : rojo));
+  doc.text(fmtNota(grande).replace('.', ','), W - M - 6, y + 8, { align: 'right' });
+  doc.setFontSize(10); doc.setTextColor(...gris); doc.text(r.intento === 2 ? 'nota final / 10' : 'sobre 10', W - M - 6, y + 14, { align: 'right' });
   y += filas.length * 6.5 + 6;
   if (datos.prueba) parrafo('Modo prueba del docente: esta nota no se guardó.', { tam: 9.5, color: rojo, estilo: 'italic' });
 
@@ -115,8 +120,8 @@ export async function descargarPDF(r, datos) {
       espacio(24);
       parrafo('Pregunta ' + numero(a) + '. ' + a.q, { estilo: 'bold', despues: 1 });
       parrafo('Tu respuesta: ' + (a.options[a.selectedIdx] ?? '(sin respuesta)'), { color: rojo, sangria: 4, despues: 0.5 });
-      parrafo('Respuesta correcta: ' + a.options[a.correctIdx], { color: verde, sangria: 4, despues: 0.5 });
-      const x = expl(a); if (x) parrafo('Por qué: ' + x, { tam: 9.5, color: gris, sangria: 4, despues: 0.5 });
+      if (!r.ocultar) parrafo('Respuesta correcta: ' + a.options[a.correctIdx], { color: verde, sangria: 4, despues: 0.5 });
+      const x = r.ocultar ? '' : expl(a); if (x) parrafo('Por qué: ' + x, { tam: 9.5, color: gris, sangria: 4, despues: 0.5 });
       y += 2.5;
     });
   }

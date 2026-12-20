@@ -2,6 +2,7 @@
    y creación de ADAs desde un banco Aiken. */
 import { EXAM_ID, TEACHER_KEY_HASH } from '../config.js';
 import * as Store from './store.js';
+import * as I from '../intentos.js';
 import { escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions, parseRosterText, courseName, periodKey, rankRows, raceTimeMs, bestLapMs, fmtMs, itemAnalysis } from './logic.js';
 import { QUESTION_BANK } from '../bank.js';
 import { ROSTER as ROSTER_START, ROSTER_INFO } from '../rosterLive.js';
@@ -69,15 +70,15 @@ function renderTable() {
   $('teacherCount').textContent = rows.length ? rows.length + ' registro(s)' : '';
   if (!rows.length) { setMsg('No hay notas guardadas todavía.'); return; }
   const place = new Map(rankRows(rows).map(x => [x.row, x.pos]));
-  let html = '<table><thead><tr><th>Nombre</th><th>Apellido</th><th>Nota /10</th><th>Curso</th><th>Correctas</th><th>Total</th>' +
+  let html = '<table><thead><tr><th>Nombre</th><th>Apellido</th><th>Nota final /10</th><th>Intento 1</th><th>Intento 2</th><th>Curso</th><th>Correctas</th><th>Total</th>' +
     '<th>Lugar</th><th>Tiempo total</th><th>Mejor vuelta</th><th>Fecha</th><th></th></tr></thead><tbody>';
   rows.forEach(r => {
     const date = r.timestamp || r.created_at || '';
-    const g = Number(r.grade || 0);
+    const g = I.notaFinal(r), s2 = r.intento2;
     const cls = g >= 7 ? 'g-ok' : (g >= 5 ? 'g-mid' : 'g-low');
     html += '<tr><td class="c-name">' + escapeHtml(r.student_name || '') + '</td><td class="c-last">' + escapeHtml(r.student_lastname || '') + '</td>' +
-      '<td class="c-grade"><strong class="grade-pill ' + cls + '">' + g.toFixed(1) + '</strong></td>' +
-      '<td class="c-extra">' + escapeHtml(r.course || '1BGU') + '</td><td class="c-extra c-hide-m">' + (r.score || 0) + '</td><td class="c-extra c-hide-m">' + (r.total || 0) + '</td>' +
+      '<td class="c-grade"><strong class="grade-pill ' + cls + '">' + I.fmtNota(g) + '</strong></td><td class="c-extra">' + I.fmtNota(I.nota1(r)) + '</td><td class="c-extra">' + (s2 ? I.fmtNota(I.nota2(r)) : '—') + '</td>' +
+      '<td class="c-extra">' + escapeHtml(r.course || '1BGU') + '</td><td class="c-extra c-hide-m">' + (r.score || 0) + (s2 ? ' · ' + (s2.score || 0) : '') + '</td><td class="c-extra c-hide-m">' + (r.total || 0) + '</td>' +
       '<td class="c-extra">' + (place.get(r) || '—') + '</td>' +
       '<td class="c-extra nowrap">' + fmtMs(raceTimeMs(r)) + '</td><td class="c-extra c-hide-m nowrap">' + fmtMs(bestLapMs(r)) + '</td>' +
       '<td class="c-extra c-hide-m">' + (date ? new Date(date).toLocaleString('es-EC') : '-') + '</td>' +
@@ -118,8 +119,24 @@ function load() {
   setMsg('Cargando notas…');
   loadSettingsUI();
   Store.listResults(examId)
-    .then(rows => { allRows = (rows || []).filter(isCompletedRow).sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))); refresh(); })
+    .then(rows => { allRows = (rows || []).filter(isCompletedRow).sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))); refresh(); loadEnCurso(); })
     .catch(() => { allRows = []; refresh(); setMsg('Error de conexión con el servidor. Verifica que el proyecto esté activo.', 'err'); });
+}
+
+/* Intentos empezados y sin terminar: quién va por dónde, con botón para reiniciar */
+async function loadEnCurso() {
+  const ex = examId, box = $('cursoWrap'); let av;
+  try { av = await Store.listAvances(ex); } catch (e) { box.innerHTML = '<p class="t-msg">No se pudieron leer los intentos en curso.</p>'; return; }
+  if (ex !== examId) return;
+  const list = I.enCurso(av, allRows, Store.studentKey);
+  $('cursoCount').textContent = '(' + list.length + ')';
+  box.innerHTML = !list.length ? '<p class="t-msg">No hay intentos a medias.</p>' :
+    '<table><thead><tr><th>Nombre</th><th>Apellido</th><th>Curso</th><th>Intento</th><th>Respondidas</th><th>Última vez</th><th></th></tr></thead><tbody>' + list.map(a =>
+      '<tr><td>' + escapeHtml(a.student_name) + '</td><td>' + escapeHtml(a.student_lastname) + '</td><td>' + escapeHtml(a.course) + '</td><td>' + (a.intento || 1) + '</td><td>' + (a.respondidas || 0) + ' / ' + (a.total || 0) + '</td><td>' +
+      (a.actualizado ? new Date(a.actualizado).toLocaleString('es-EC') : '') + '</td><td><button class="mk-btn mk-red mk-xs" data-rei="' + escapeHtml(a.id) + '">REINICIAR INTENTO</button></td></tr>').join('') + '</tbody></table>';
+  box.querySelectorAll('[data-rei]').forEach(b => b.addEventListener('click', () => armButton(b, () => {
+    Store.reiniciarIntento(ex, b.dataset.rei).then(() => toastT('✔ Intento reiniciado: el estudiante debe recargar la página.'), e => toastT('No se pudo (' + e.message + ')')).then(loadEnCurso);
+  }, 'REINICIAR INTENTO')));
 }
 
 /* ══════════ Estado del juego (activo / inactivo) ══════════ */
@@ -275,7 +292,6 @@ function examInfo() {
   const code = examId.slice(RESULT_PREFIX.length), b = banks.find(x => x.code === code);
   return { title: b ? b.title : code, level: (b && b.level) || (EXAM.examId === examId ? EXAM.level : ''), file: 'kart_' + code };
 }
-function round2(n) { return Math.round(Number(n || 0) * 100) / 100; }
 async function exportXLSX() {
   const btn = $('btnExportXlsx'), label = btn.textContent;
   btn.disabled = true; btn.textContent = 'GENERANDO…';
@@ -305,25 +321,25 @@ async function exportXLSX() {
         if (!lista.some(s => Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }) === Store.studentKey(r)))
           lista.push({ lastname: r.student_lastname || '', name: r.student_name || '', extra: true });
       });
-      const aoa = [['Nº', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Tiempo total', 'Mejor vuelta', 'Lugar ranking']];
+      const aoa = [['Nº', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Tiempo total', 'Mejor vuelta', 'Lugar ranking', 'Intento 1', 'Intento 2', 'Correctas 2']];
       lista.forEach((s, i) => {
         const k = Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }), r = byKey.get(k);
         if (r) used.add(k);
-        const row = [i + 1, s.lastname, s.name, r ? round2(r.grade) : '', r ? (r.score || 0) : '', r ? (r.total || 0) : '',
-          r ? 'Completado' : 'Sin intento', fecha(r)].concat(tiempos(r));
+        const row = [i + 1, s.lastname, s.name, r ? I.notaFinal(r) : '', r ? (r.score || 0) : '', r ? (r.total || 0) : '',
+          r ? 'Completado' : 'Sin intento', fecha(r)].concat(tiempos(r), r ? [I.nota1(r), r.intento2 ? I.nota2(r) : '', r.intento2 ? r.intento2.score || 0 : ''] : ['', '', '']);
         aoa.push(row);
         resumen.push([course].concat(row.slice(1)));
       });
       const ws = XLSX.utils.aoa_to_sheet(aoa);
-      ws['!cols'] = [{ wch: 4 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 12 }];
-      for (let i = 1; i < aoa.length; i++) { const c = ws[XLSX.utils.encode_cell({ r: i, c: 3 })]; if (c && c.t === 'n') c.z = '0.00'; }
+      ws['!cols'] = [{ wch: 4 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 12 }];
+      for (let i = 1; i < aoa.length; i++) for (const k of [3, 11, 12]) { const c = ws[XLSX.utils.encode_cell({ r: i, c: k })]; if (c && c.t === 'n') c.z = '0.00'; }
       XLSX.utils.book_append_sheet(wb, ws, course.slice(0, 31));
     });
     const head = [['Super Economía Kart · ' + info.title], ['Exportado: ' + new Date().toLocaleString('es-EC') + (f ? ' · ' + f : '') + (per ? ' · Periodo ' + per : '')], [],
-      ['Curso', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Tiempo total', 'Mejor vuelta', 'Lugar ranking']];
+      ['Curso', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Tiempo total', 'Mejor vuelta', 'Lugar ranking', 'Intento 1', 'Intento 2', 'Correctas 2']];
     const wsR = XLSX.utils.aoa_to_sheet(head.concat(resumen));
-    wsR['!cols'] = [{ wch: 9 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 12 }];
-    for (let i = head.length; i < head.length + resumen.length; i++) { const c = wsR[XLSX.utils.encode_cell({ r: i, c: 3 })]; if (c && c.t === 'n') c.z = '0.00'; }
+    wsR['!cols'] = [{ wch: 9 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 12 }];
+    for (let i = head.length; i < head.length + resumen.length; i++) for (const k of [3, 11, 12]) { const c = wsR[XLSX.utils.encode_cell({ r: i, c: k })]; if (c && c.t === 'n') c.z = '0.00'; }
     XLSX.utils.book_append_sheet(wb, wsR, 'Resumen');
     const ia = itemAnalysis([...byKey.values()].filter(r => !f || (r.course || '1BGU') === f));
     if (ia.length) {
@@ -743,11 +759,12 @@ function loadSettingsUI() {
     $('setOpen').value = st.open === false ? '0' : '1';
     $('setLaps').value = String(st.laps || 3);
     $('setPowers').value = st.powers === false ? '0' : '1';
+    $('setSegundo').value = st.segundo === false ? '0' : '1';
     $('setQuestions').value = st.questions ? String(st.questions) : '';
   }).catch(() => { $('setSaved').textContent = 'No se pudieron leer los ajustes.'; });
 }
 function saveSettingsUI() {
-  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', laps: Number($('setLaps').value), powers: $('setPowers').value === '1', questions: Number($('setQuestions').value) || null };
+  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', laps: Number($('setLaps').value), powers: $('setPowers').value === '1', segundo: $('setSegundo').value === '1', questions: Number($('setQuestions').value) || null };
   if (sampleMode) { $('setSaved').textContent = '✔ Guardado'; return; }
   $('setSaved').textContent = 'Guardando…';
   Store.saveSettings(examId, st).then(() => { $('setSaved').textContent = '✔ Guardado'; })
@@ -773,6 +790,7 @@ function initSettings() {
   $('setOpen').addEventListener('change', saveSettingsUI);
   $('setLaps').addEventListener('change', saveSettingsUI);
   $('setPowers').addEventListener('change', saveSettingsUI);
+  $('setSegundo').addEventListener('change', saveSettingsUI);
   $('setQuestions').addEventListener('change', saveSettingsUI);
   $('btnEditBank').addEventListener('click', editBank);
   $('btnDeleteExam').addEventListener('click', deleteExam);

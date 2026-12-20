@@ -72,6 +72,8 @@
           <div class="select-wrap sm"><select id="setLaps"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div></label>
         <label>Superpoderes
           <div class="select-wrap sm"><select id="setPowers"><option value="1" selected>Activados</option><option value="0">Desactivados</option></select></div></label>
+        <label>Segundo intento
+          <div class="select-wrap sm"><select id="setSegundo"><option value="1" selected>Sí, con menos de 7 (promedia si mejora)</option><option value="0">No</option></select></div></label>
         <label id="setQWrap">Preguntas por estudiante
           <input type="number" id="setQuestions" min="1" max="20" step="1" placeholder="todas"></label>
         <span class="t-saved" id="setSaved"></span>
@@ -90,6 +92,11 @@
       </div>
       <div class="avg-row" id="teacherAverages"></div>
       <div class="table-wrap" id="teacherTableWrap"></div>
+      <details class="t-items" id="cursoBox">
+        <summary>⏳ INTENTOS EN CURSO <span id="cursoCount"></span></summary>
+        <p class="t-help">Estudiantes que empezaron y no han terminado. Si se les cerró el juego, continúan solos al volver a entrar con su nombre, en cualquier equipo. «Reiniciar intento» borra ese avance y les da preguntas nuevas: pide al estudiante que recargue la página.</p>
+        <div class="table-wrap" id="cursoWrap"></div>
+      </details>
       <details class="t-items" id="itemsBox">
         <summary>📊 ANÁLISIS POR PREGUNTA <span id="itemsCount"></span></summary>
         <p class="t-help">De la más difícil a la más fácil, con el curso que elijas arriba. «Error más común» es la opción incorrecta que más estudiantes eligieron: sirve para planificar la retroalimentación en clase.</p>
