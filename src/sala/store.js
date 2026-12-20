@@ -1,0 +1,26 @@
+/* Lo que la sala necesita del servidor: datos en juegos/super-economia-kart/sala (como los demás juegos) y lo propio del kart */
+import { FIREBASE_DB_URL, FIREBASE_ROOT, EXAM_ID } from '../config.js';
+import * as K from '../ui/store.js';
+import { JUEGO } from './config.js';
+export const { studentKey, getEstado, saveEstado, estaActivo, getActiveCourse, getTeacherHash } = K;
+
+const S = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/juegos/' + JUEGO.id + '/sala';
+async function fb(ruta, method = 'GET', v) {
+  const r = await fetch(S + ruta + '.json' + (method === 'PUT' ? '?print=silent' : ''), { method, cache: 'no-store', headers: v !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: v !== undefined ? JSON.stringify(v) : undefined });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.status === 204 ? null : r.json();
+}
+export const getSala = () => fb('/viva');
+export const getSalaId = () => fb('/viva/id');
+export const getSalaQuien = () => fb('/quien');
+export const abrirSala = viva => fb('', 'PUT', { viva });
+export const cerrarSala = () => fb('', 'DELETE');
+export const saveSalaCampo = (campo, v) => fb('/viva/' + campo, 'PUT', v);
+export const saveSalaPos = (jid, txt) => fb('/viva/p/' + jid, 'PUT', txt);
+export const saveSalaQuien = (jid, txt) => fb('/quien/' + jid, 'PUT', txt);
+export const deleteSalaJugador = async jid => { await fb('/viva/p/' + jid, 'DELETE'); await fb('/quien/' + jid, 'DELETE'); };
+
+/* El banco original del kart también se puede jugar en sala */
+export const getActive = async () => (await K.getActive()) || 'original';
+export const listBanks = async () => (await K.listBanks()).concat({ code: 'original', level: '1BGU', title: 'Banco original del kart' });
+export const getSettings = id => K.getSettings(id === 'ada-original' ? EXAM_ID : String(id).replace(/^ada-/, 'kart-'));

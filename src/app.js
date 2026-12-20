@@ -11,6 +11,8 @@ import * as L from './ui/logic.js';
 import * as Store from './ui/store.js';
 import * as I from './intentos.js';
 import { textosRetro, descargarPDF } from './retro.js';
+import { entrarSala, avisoCerrada } from './sala/sala.js';
+import { tableroSala, tarjetaSala, textoFin, textoCerrada } from './sala/sala-hud.js';
 
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -99,7 +101,7 @@ const S = {
   hud: { lap: 1, laps: 3, position: 8, coins: 0, item: null, itemRolling: false, speedKmh: 0, answered: 0, totalQ: 5, raceTimeMs: 0, finalLap: false },
   coinsSpent: 0, pendingName: '', pendingCourse: ''
 };
-let mode = 'title';   /* 'title' | 'select' | 'play' | 'shot' | 'results' | 'final' */
+let mode = 'title';   /* 'title' | 'select' | 'sala' | 'cerrada' | 'play' | 'shot' | 'results' | 'final' */
 let game = null;
 let pauseOpen = false, lastPauseToggle = 0;
 let cardOpen = false;
@@ -737,12 +739,61 @@ async function launchGame(fullName, course) {
   saveProgress(true);
   call('setAttractMode', false);
   if (S.clearedWorlds.length >= WORLDS.length && S.answered.length >= TOTAL_QUESTIONS) { endGame(); return; }   /* se cerró justo al terminar: solo faltaba guardar */
+  await unirseASala();
   await startRace(S.worldIndex);
   if (resumed) showToast('Continúas tu Gran Premio: ' + S.answered.length + ' de ' + TOTAL_QUESTIONS + ' portales respondidos.', 4200);
 }
 
+/* ══════════ SALA EN LÍNEA (src/sala) ══════════
+   Si el docente abrió una, aquí se espera la salida; si no, se juega como siempre. La salida la da el semáforo
+   de la primera pista. Solo competencia: la nota no depende de la sala. */
+let sala = null, tablero = null;
+async function unirseASala() {
+  if (NO_WRITE || Store.STORE_KIND !== 'firebase') return;
+  mode = 'sala';
+  sala = await entrarSala({ personaje: S.characterId, sesion: { prueba: TEST_MODE, examen: { codigo: EXAM.code || 'original' }, estudiante: { curso: S.course, nombre: S.name, apellido: S.lastname } } });
+  if (!sala) return;
+  tablero = tableroSala(sala, { alTerminar: s => { if (!S.finished) showToast(textoFin(s), 7000); } });
+  sala.alCerrarse(alCerrarSala);
+  sala.mover(posicionSala);
+}
+/* Parte recorrida de la pista actual (0 a 1). En el motor, la vuelta 1 empieza en progress = largo de la pista */
+function parteDePista() {
+  const i = S.worldIndex; if (S.clearedWorlds.includes(i)) return 0;
+  if (!game || !game.player || !game.T || game.worldIndex !== i || mode !== 'play') return mods.KartGame ? 0 : answeredInWorld(i) / (L.drawCount(WORLDS[i]) || 1);
+  return Math.max(0, Math.min(0.999, (game.player.k.progress / game.T.length - 1) / game.laps)) || 0;
+}
+function posicionSala() {
+  const hechas = S.clearedWorlds.length, av = hechas + parteDePista();
+  /* Llega primero quien corre más rápido: el tiempo de carrera no cuenta lo que se tarda en leer las preguntas */
+  const llego = hechas >= WORLDS.length && S.gp.length >= WORLDS.length && S.gp.every(r => r.timeMs > 0);
+  return { lugar: S.worldIndex, dx: 0, dy: 0, puntos: Math.round(av * 1000), prog: av / WORLDS.length, llegada: llego ? Math.max(1, Math.round(S.gp.reduce((s, r) => s + r.timeMs, 0) / 1000)) : 0 };
+}
+/* El docente cerró la sala: se detiene la carrera. Con todo respondido se registra la nota; si faltan portales,
+   el avance queda guardado sin nota y sin gastar el intento. */
+function alCerrarSala() {
+  if (tablero) tablero.quitar();
+  if (S.finished) return;
+  const completo = S.answered.length >= TOTAL_QUESTIONS, i = S.worldIndex;
+  if (completo && !S.clearedWorlds.includes(i) && !S.gp.some(r => r.w === i)) {
+    /* Pista sin terminar: se anota el tiempo que habría hecho a su propio ritmo, para que cortar la carrera no dé ventaja en el ranking */
+    const f = parteDePista(), ms = game && game.worldIndex === i ? game.raceTime || 0 : (S.raceClock && S.raceClock.ms) || 0, pos = (game && game.player && game.player.position) || 8;
+    if (ms > 0) S.gp.push({ w: i, position: pos, timeMs: Math.round(ms / Math.max(0.1, f)), points: GP_POINTS[pos - 1] || 0, lapsMs: ((game && game.lapTimes) || []).slice() });
+  }
+  if (!completo) saveProgress(true);
+  mode = 'cerrada'; S.cerrada = true;
+  pauseGame(); call('setTouchControls', false); hidePowerOffer(); hideBanner(); hideResultToast(); Sound.duck(false); Sound.stopMusic();
+  card = null; cardOpen = false; pauseOpen = false; document.body.classList.remove('card-open');
+  ['modal-question', 'modal-pause', 'modal-howto', 'screen-transition'].forEach(id => { $(id).hidden = true; });
+  if (completo) { endGame(); return; }
+  showHud(false);
+  avisoCerrada(textoCerrada(S.answered.length, TOTAL_QUESTIONS));
+}
+const detenido = () => S.cerrada || S.finished;
+
 /* Presentación de la pista + carga + semáforo */
 async function startRace(i) {
+  if (detenido()) return;
   S.worldIndex = i; S.coinsSpent = 0;
   saveProgress();
   mode = 'play'; setBodyMode('play');
@@ -767,6 +818,7 @@ async function startRace(i) {
   }
   const wait = 2600 - (performance.now() - t0);
   if (wait > 0) await sleep(wait);
+  if (detenido()) { pauseGame(); return; }
   $('screen-transition').hidden = true;
   resetHudForRace();
   showHud(true); renderHud();
@@ -783,12 +835,14 @@ async function runQuizFallback(i) {
   showHud(false);
   const n = L.drawCount(WORLDS[i]);
   for (let s = 0; s < n; s++) {
+    if (detenido()) return;
     if (S.answered.some(a => a.wi === i && a.slot === s)) continue;
     const pos = L.assignSlot(S.slotMap, S.plan, i, s);
     if (pos == null) continue;
     saveProgress();
     await openCard('quiz', { wi: i, slot: s, pos, view: L.questionView(WORLDS, S.plan, i, pos), number: S.answered.length + 1 });
   }
+  if (detenido()) return;
   if (!S.clearedWorlds.includes(i)) S.clearedWorlds.push(i);
   saveProgress();
   afterRace(i);
@@ -1044,7 +1098,7 @@ function showResults(w, res) {
   });
 }
 function afterRace(w) {
-  if (S.finished) return;
+  if (detenido()) return;
   if (w + 1 < WORLDS.length) startRace(w + 1);
   else endGame();
 }
@@ -1083,6 +1137,8 @@ function updateSoundLabels() {
 function endGame() {
   if (S.finished) return;
   S.finished = true; S.completed = true;
+  if (tablero) tablero.quitar();
+  if (sala) sala.terminar().then(s => { const t = tarjetaSala(tablero.fin || s); if (t) document.querySelector('#screen-final .final-wrap').append(t); }).catch(() => {});   /* en paralelo: no demora ni condiciona la nota */
   mode = 'final'; setBodyMode('final');
   pauseGame(); call('setTouchControls', false); hideBanner();
   const correct = correctCount();

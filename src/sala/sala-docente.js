@@ -1,0 +1,102 @@
+/* Página del docente para la sala en línea (sala.html), pensada para proyectar.
+   Abrir → lista de espera → EMPEZAR → posiciones en vivo → TERMINAR → podio → CERRAR.
+   Mientras esta página esté abierta «late»; si se cierra, los estudiantes siguen jugando sin sala. */
+import { JUEGO } from './config.js';
+import * as L from './logic.js';
+import * as Store from './store.js';
+import { crearLector } from './sala.js';
+import { loadNomina } from './nomina.js';
+import { gameBaseUrl } from './exam.js';
+import { keyOk, sessionOk, setSessionKey } from './clave.js';
+
+const $ = id => document.getElementById(id), esc = L.escapeHtml, PARAMS = new URLSearchParams(location.search);
+const U = (JUEGO.sala && JUEGO.sala.unidad) || '', PLURAL = JUEGO.palabraJugadores || 'jugadores';
+
+export function iniciarSalaDocente({ color } = {}) {
+  const tono = j => (color && color(j.personaje)) || 'hsl(' + (parseInt(L.hashStr(j.id), 36) % 360 || 200) + ' 75% 55%)';
+  let banks = [], activa = '', sala = null, lector = null, miId = '', latidoT = 0, ocupado = false, marcas = new Map();
+  const nombreAda = c => { const b = banks.find(x => x.code === c); return b ? b.title : c; };
+  const error = t => { $('sErr').textContent = t || ''; $('sErr').hidden = !t; };
+
+  function pintar() {
+    const e = sala ? sala.estado : 'nada', js = sala ? sala.jugadores : [], on = js.filter(j => j.activo);
+    $('sAbrir').hidden = e !== 'nada'; $('sEspera').hidden = e !== 'espera'; $('sVivo').hidden = e !== 'jugando' && e !== 'fin';
+    $('sEmpezar').hidden = e !== 'espera'; $('sTerminar').hidden = e !== 'jugando'; $('sCerrar').hidden = e === 'nada';
+    $('sTitulo').textContent = sala ? nombreAda(sala.ada) + (sala.curso ? ' · ' + sala.curso : '') : 'Sala en línea';
+    if (e === 'espera') {
+      $('sN').textContent = on.length; $('sNtxt').textContent = on.length === 1 ? (JUEGO.palabraJugador || 'jugador') + ' en la sala' : PLURAL + ' en la sala';
+      $('sEmpezar').disabled = !on.length;
+      $('sNombres').innerHTML = on.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).map(j => '<span style="--c:' + tono(j) + '">' + esc(j.nombre) + '</span>').join('');
+    }
+    if (e === 'jugando' || e === 'fin') {
+      const llegaron = js.filter(j => j.llegada > 0).length;
+      $('sResumen').textContent = js.length + ' ' + (js.length === 1 ? JUEGO.palabraJugador || 'jugador' : PLURAL) + (llegaron ? ' · ' + llegaron + (llegaron === 1 ? ' llegó' : ' llegaron') + ' a la meta' : '') + (e === 'fin' ? ' · RESULTADO FINAL · pueden seguir respondiendo hasta que cierres la sala' : '');
+      $('sPodio').hidden = e !== 'fin';
+      if (e === 'fin') $('sPodio').innerHTML = js.slice(0, 3).map((j, i) => '<div class="p' + (i + 1) + '"><i style="--c:' + tono(j) + '"></i><b>' + esc(j.nombre) + '</b><span>' + (['🥇', '🥈', '🥉'][j.pos - 1] || j.pos) + '</span></div>').join('');
+      $('sTabla').innerHTML = js.map(j => '<li class="' + (j.pos <= 3 ? 'top' + j.pos : '') + (j.activo ? '' : ' off') + '"><span>' + j.pos + '</span><i style="--c:' + tono(j) + '"></i><b>' + esc(j.nombre) + '</b><em>' +
+        (j.llegada > 0 ? '🏁 ' + Math.floor(j.llegada / 60) + ':' + String(j.llegada % 60).padStart(2, '0') : j.puntos + U + (j.fin ? ' ✔' : '')) + (j.activo ? '' : ' · sin señal') + '</em></li>').join('');
+      subir(js);
+    }
+  }
+  /* Todos sobre la misma ladera: la altura es el avance; a lo ancho, repartidos para que no se tapen */
+  function subir(js) {
+    const caja = $('sMonte'), ids = js.map(j => j.id).sort(), vistos = new Set();
+    js.forEach(j => {
+      vistos.add(j.id); let m = marcas.get(j.id);
+      if (!m) { m = document.createElement('div'); m.className = 'sala-marca'; m.innerHTML = '<i></i><span></span>'; m.style.left = (6 + 88 * (ids.indexOf(j.id) + 0.5) / ids.length) + '%'; caja.append(m); marcas.set(j.id, m); }
+      m.style.left = (6 + 88 * (ids.indexOf(j.id) + 0.5) / ids.length) + '%'; m.style.bottom = (2 + j.prog * 86) + '%'; m.style.setProperty('--c', tono(j));
+      m.querySelector('span').textContent = j.nombre; m.classList.toggle('off', !j.activo); m.classList.toggle('mudo', js.indexOf(j) >= 8); m.classList.toggle('primero', j.pos === 1 && j.puntos > 0);
+    });
+    marcas.forEach((m, k) => { if (!vistos.has(k)) { m.remove(); marcas.delete(k); } });
+  }
+
+  async function vuelta() {
+    if (!ocupado) {
+      try {
+        const s = await lector.leer();
+        if (s && miId && s.id === miId && s.estado !== 'fin' && Date.now() - latidoT > 5000) { latidoT = Date.now(); Store.saveSalaCampo('latido', latidoT).catch(() => {}); }
+        if (!ocupado) { if (s) { miId = s.id; sala = s; } else { sala = null; miId = ''; } pintar(); }
+        $('sRed').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-EC'); $('sRed').classList.remove('off');
+      } catch (e) { $('sRed').textContent = 'Sin conexión: reintentando…'; $('sRed').classList.add('off'); }
+    }
+    setTimeout(vuelta, 1500);
+  }
+  const accion = f => async () => { if (ocupado) return; ocupado = true; error(''); try { await f(); } catch (e) { error('No se pudo: ' + e.message + '. Revisa el internet e inténtalo otra vez.'); } ocupado = false; pintar(); };
+  async function avisos() {
+    const ada = $('sAda').value, t = [];
+    const est = await Store.getEstado().catch(() => null), inactivo = !!est && !Store.estaActivo(est);
+    if (inactivo) t.push('El juego está INACTIVO: los estudiantes no podrán entrar hasta que lo actives.');
+    if (activa && ada && activa !== ada) t.push('El tema en juego es «' + nombreAda(activa) + '». Para esta sala comparte el enlace de abajo, no el enlace general.');
+    if (!activa && ada) t.push('No hay tema en juego: comparte el enlace de abajo.');
+    if (ada) { const st = await Store.getSettings('ada-' + ada).catch(() => null); if (st && st.open === false) t.push('Esta ADA está cerrada en el panel: no acepta intentos.'); }
+    $('sAvisos').innerHTML = t.map(x => '<p>⚠ ' + esc(x) + '</p>').join(''); $('sActivar').hidden = !inactivo;
+  }
+  const enlace = (ada, curso) => gameBaseUrl() + '?ada=' + encodeURIComponent(ada) + (curso ? '&curso=' + encodeURIComponent(curso.replace(/\s+/g, '-')) : '');
+  const pintarEnlace = () => { const a = sala ? sala.ada : $('sAda').value, c = sala ? sala.curso : $('sCurso').value; document.querySelectorAll('.sEnlace').forEach(x => { x.textContent = a ? enlace(a, c) : ''; }); };
+
+  async function start() {
+    $('sLogin').hidden = true; $('sCuerpo').hidden = false;
+    const [b, a, c, nom] = await Promise.all([Store.listBanks().catch(() => []), Store.getActive().catch(() => ''), Store.getActiveCourse().catch(() => ''), loadNomina().catch(() => ({ roster: {} }))]);
+    banks = b; activa = a || '';
+    $('sAda').innerHTML = banks.map(x => '<option value="' + esc(x.code) + '">' + (x.code === activa ? '⭐ ' : '') + esc((x.level ? x.level + ' · ' : '') + x.title) + '</option>').join('');
+    const pedida = L.slugify(PARAMS.get('ada') || ''); $('sAda').value = banks.some(x => x.code === pedida) ? pedida : activa || (banks[0] && banks[0].code) || '';
+    $('sCurso').innerHTML = '<option value="">Todos los cursos</option>' + Object.keys(nom.roster).sort().map(x => '<option>' + esc(x) + '</option>').join(''); $('sCurso').value = c || ''; if ($('sCurso').selectedIndex < 0) $('sCurso').value = '';
+    ['sAda', 'sCurso'].forEach(id => $(id).addEventListener('change', () => { avisos(); pintarEnlace(); }));
+    avisos(); lector = crearLector(); await vuelta(); pintarEnlace();
+  }
+  $('sActivar').addEventListener('click', accion(async () => { await Store.saveEstado({ activo: true, hasta: Date.now() + 90 * 60000 }); await avisos(); }));
+  $('sBtnAbrir').addEventListener('click', accion(async () => {
+    const ada = $('sAda').value; if (!ada) throw new Error('elige una evaluación');
+    const viva = { id: 's' + Date.now().toString(36), ada, estado: 'espera', latido: Date.now() }, curso = $('sCurso').value; if (curso) viva.curso = curso;
+    await Store.abrirSala(viva); latidoT = Date.now(); miId = viva.id; lector = crearLector(); marcas.forEach(m => m.remove()); marcas.clear(); sala = await lector.leer(); pintarEnlace();
+  }));
+  $('sEmpezar').addEventListener('click', accion(async () => { await Store.saveSalaCampo('estado', 'jugando'); sala = await lector.leer(); }));
+  const doble = (b, f) => { const t = b.textContent; b.addEventListener('click', () => { if (b.dataset.a === '1') { b.dataset.a = ''; b.textContent = t; f(); } else { b.dataset.a = '1'; b.textContent = '¿CONFIRMAR?'; setTimeout(() => { b.dataset.a = ''; b.textContent = t; }, 3000); } }); };
+  doble($('sTerminar'), accion(async () => { await Store.saveSalaCampo('estado', 'fin'); sala = await lector.leer(); }));
+  doble($('sCerrar'), accion(async () => { await Store.cerrarSala(); sala = null; miId = ''; marcas.forEach(m => m.remove()); marcas.clear(); avisos(); pintarEnlace(); }));
+  $('sCopiar').addEventListener('click', () => { const t = document.querySelector('.sEnlace').textContent; navigator.clipboard && navigator.clipboard.writeText(t).then(() => { $('sCopiar').textContent = '¡COPIADO!'; setTimeout(() => { $('sCopiar').textContent = 'COPIAR ENLACE'; }, 1500); }); });
+  $('sPantalla').addEventListener('click', () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}));
+  $('sLogin').addEventListener('submit', async e => { e.preventDefault(); const k = $('sKey').value.trim(); if (!(await keyOk(k))) { $('sKeyErr').textContent = 'Clave incorrecta.'; return; } setSessionKey(k); start(); });
+  $('sJuego').textContent = JUEGO.titulo.toUpperCase(); document.title = 'Sala en línea · ' + JUEGO.titulo;
+  sessionOk().then(ok => { if (ok) start(); else { $('sLogin').hidden = false; $('sKey').focus(); } });
+}

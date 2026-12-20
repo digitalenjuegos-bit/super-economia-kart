@@ -1,0 +1,38 @@
+/* Solo lo que la sala necesita DENTRO del juego (sacado de base.css, que cambiaría los estilos del kart) */
+:root {
+  --ev-azul: #1f4fd8; --ev-verde: #1d9a5b; --ev-amarillo: #f2b705; --ev-rojo: #d33a3a; --ev-gris: #6b7280;
+  --ev-fondo: #eef2fb; --ev-tarjeta: #ffffff; --ev-texto: #1b2540; --ev-suave: #5b6785; --ev-borde: #d7deee;
+  --ev-fuente: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+/* ── Botones y tarjetas ── */
+.ev-card { background: var(--ev-tarjeta); border: 1px solid var(--ev-borde); border-radius: 16px; padding: 22px; box-shadow: 0 8px 28px rgba(20, 40, 100, .12); }
+.ev-btn { border: 0; border-radius: 10px; padding: 11px 18px; font: 800 14px var(--ev-fuente); letter-spacing: .3px; color: #fff; cursor: pointer; background: var(--ev-azul); transition: transform .08s, filter .15s; }
+.ev-btn:hover:not(:disabled) { filter: brightness(1.08); } .ev-btn:active:not(:disabled) { transform: translateY(1px); }
+.ev-btn:disabled { opacity: .45; cursor: not-allowed; }
+.ev-btn.verde { background: var(--ev-verde); } .ev-btn.amarillo { background: var(--ev-amarillo); color: #2a2100; } .ev-btn.rojo { background: var(--ev-rojo); } .ev-btn.gris { background: var(--ev-gris); }
+.ev-btn.xs { padding: 7px 11px; font-size: 12px; border-radius: 8px; } .ev-btn.grande { width: 100%; padding: 15px; font-size: 18px; }
+.ev-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
+.ev-overlay { position: fixed; inset: 0; z-index: 90; background: rgba(10, 20, 50, .55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.ev-overlay .ev-card { width: min(520px, 100%); max-height: 92vh; overflow: auto; position: relative; }
+.ev-overlay h2 { margin: 0 0 10px; }
+/* ══════════ Sala en línea ══════════ */
+.sala-cerrada { z-index: 93; } .sala-cerrada .ev-card { text-align: center; } .sala-cerrada .ev-row { justify-content: center; }
+.sala-espera { z-index: 80; } .sala-espera .ev-card { text-align: center; }
+.sala-n { font: 900 24px var(--ev-fuente); margin: 8px 0; }
+.sala-lista { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-height: 40vh; overflow: auto; }
+.sala-lista span { background: #eef3ff; border-radius: 14px; padding: 4px 12px; font-weight: 700; } .sala-lista .yo { background: var(--ev-azul); color: #fff; }
+.sala-aviso { background: #fff3cd; color: #5c4400; border-radius: 10px; padding: 8px 12px; }
+.sala-cuenta { position: fixed; inset: 0; z-index: 85; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.sala-cuenta b { font: 900 clamp(90px, 24vw, 200px) var(--ev-fuente); color: #fff; text-shadow: 0 8px 0 #1a4f9c, 0 14px 30px rgba(0, 0, 0, .5); animation: salaCuenta .85s ease-out; }
+@keyframes salaCuenta { from { transform: scale(1.7); opacity: 0; } 35% { opacity: 1; } to { transform: scale(1); } }
+/* Recuadro del juego con el lugar en la sala (sala-hud.js). Cada juego lo ubica con .sala-chip en su hoja */
+.sala-chip { position: fixed; left: 14px; top: 10px; z-index: 12; min-width: 170px; background: rgba(255, 255, 255, .92); border-radius: 12px; padding: 8px 12px; font: 700 13px var(--ev-fuente); color: #2b2d42; box-shadow: 0 3px 10px rgba(0, 0, 0, .15); pointer-events: none; }
+.sala-chip b { font-size: 15px; } .sala-chip ol { list-style: none; margin: 4px 0 0; padding: 0; } .sala-chip li { display: flex; justify-content: space-between; gap: 12px; padding: 1px 0; } .sala-chip li.yo { color: #c2410c; } .sala-chip em { font-style: normal; white-space: nowrap; }
+.sala-fin { text-align: center; } .sala-fin h3 { margin: 0 0 6px; } .sala-fin p { margin: 4px 0; } .sala-fin p:first-of-type { font-weight: 800; }
+@media (max-width: 900px) { .sala-chip { min-width: 0; padding: 5px 9px; } .sala-chip ol { display: none; } }
+
+/* Ajustes del kart */
+.ev-overlay .ev-card, .sala-fin { color: var(--ev-texto); font-family: var(--ev-fuente); }
+.sala-chip { left: 118px; top: 14px; } .sala-fin { margin: 14px 0 0; }
+body.has-banner .sala-chip, body.card-open .sala-chip { display: none; }
+@media (max-width: 900px) { .sala-chip { left: 12px; top: 130px; } }

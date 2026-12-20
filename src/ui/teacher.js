@@ -716,6 +716,11 @@ function initAiken() {
     const db = new URLSearchParams(location.search).get('db'); if (db) q.set('db', db);
     window.open(gameBaseUrl() + 'ranking.html' + (q.toString() ? '?' + q : ''), 'kart-ranking');   /* hereda la clave del docente */
   });
+  if ($('btnSala')) $('btnSala').addEventListener('click', () => {
+    const q = new URLSearchParams(); q.set('ada', selectedCode() || 'original');
+    const db = new URLSearchParams(location.search).get('db'); if (db) q.set('db', db);
+    window.open(gameBaseUrl() + 'sala.html?' + q, '_blank');
+  });
   if ($('btnTestGame')) $('btnTestGame').addEventListener('click', () => {
     const code = selectedCode(), q = new URLSearchParams();
     q.set('ada', code || 'original');
