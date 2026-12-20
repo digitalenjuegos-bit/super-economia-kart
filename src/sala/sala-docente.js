@@ -30,13 +30,25 @@ export function iniciarSalaDocente({ color } = {}) {
     }
     if (e === 'jugando' || e === 'fin') {
       const llegaron = js.filter(j => j.llegada > 0).length;
-      $('sResumen').textContent = js.length + ' ' + (js.length === 1 ? JUEGO.palabraJugador || 'jugador' : PLURAL) + (llegaron ? ' · ' + llegaron + (llegaron === 1 ? ' llegó' : ' llegaron') + ' a la meta' : '') + (e === 'fin' ? ' · RESULTADO FINAL · pueden seguir respondiendo hasta que cierres la sala' : '');
+      $('sResumen').textContent = js.length + ' ' + (js.length === 1 ? JUEGO.palabraJugador || 'jugador' : PLURAL) + (llegaron ? ' · ' + llegaron + (llegaron === 1 ? ' llegó' : ' llegaron') + ' a la meta' : '') + (e === 'fin' ? ' · RESULTADO FINAL' : '');
       $('sPodio').hidden = e !== 'fin';
+      abierta().hidden = e !== 'fin';
       if (e === 'fin') $('sPodio').innerHTML = js.slice(0, 3).map((j, i) => '<div class="p' + (i + 1) + '"><i style="--c:' + tono(j) + '"></i><b>' + esc(j.nombre) + '</b><span>' + (['🥇', '🥈', '🥉'][j.pos - 1] || j.pos) + '</span></div>').join('');
       $('sTabla').innerHTML = js.map(j => '<li class="' + (j.pos <= 3 ? 'top' + j.pos : '') + (j.activo ? '' : ' off') + '"><span>' + j.pos + '</span><i style="--c:' + tono(j) + '"></i><b>' + esc(j.nombre) + '</b><em>' +
         (j.llegada > 0 ? '🏁 ' + Math.floor(j.llegada / 60) + ':' + String(j.llegada % 60).padStart(2, '0') : j.puntos + U + (j.fin ? ' ✔' : '')) + (j.activo ? '' : ' · sin señal') + '</em></li>').join('');
       subir(js);
     }
+  }
+  /* Tras TERMINAR la sala sigue abierta y los estudiantes siguen jugando: se avisa en grande */
+  function abierta() {
+    let p = $('sAbierta');
+    if (!p) { p = document.createElement('p'); p.id = 'sAbierta'; p.className = 'lv-warn'; p.hidden = true; p.textContent = '⚠ La sala sigue ABIERTA: los estudiantes todavía pueden jugar. Para detener el juego de todos pulsa CERRAR SALA y confírmalo.'; $('sVivo').prepend(p); }
+    return p;
+  }
+  function avisoHecho(t) {
+    let p = $('sHecho');
+    if (!p) { p = document.createElement('p'); p.id = 'sHecho'; p.className = 'lv-warn sala-hecho'; $('sCuerpo').prepend(p); }
+    p.textContent = t; p.hidden = !t; clearTimeout(avisoHecho.h); if (t) avisoHecho.h = setTimeout(() => { p.hidden = true; }, 15000);
   }
   /* Todos sobre la misma ladera: la altura es el avance; a lo ancho, repartidos para que no se tapen */
   function subir(js) {
@@ -91,9 +103,17 @@ export function iniciarSalaDocente({ color } = {}) {
     await Store.abrirSala(viva); latidoT = Date.now(); miId = viva.id; lector = crearLector(); marcas.forEach(m => m.remove()); marcas.clear(); sala = await lector.leer(); pintarEnlace();
   }));
   $('sEmpezar').addEventListener('click', accion(async () => { await Store.saveSalaCampo('estado', 'jugando'); sala = await lector.leer(); }));
-  const doble = (b, f) => { const t = b.textContent; b.addEventListener('click', () => { if (b.dataset.a === '1') { b.dataset.a = ''; b.textContent = t; f(); } else { b.dataset.a = '1'; b.textContent = '¿CONFIRMAR?'; setTimeout(() => { b.dataset.a = ''; b.textContent = t; }, 3000); } }); };
-  doble($('sTerminar'), accion(async () => { await Store.saveSalaCampo('estado', 'fin'); sala = await lector.leer(); }));
-  doble($('sCerrar'), accion(async () => { await Store.cerrarSala(); sala = null; miId = ''; marcas.forEach(m => m.remove()); marcas.clear(); avisos(); pintarEnlace(); }));
+  /* Doble pulsación: la primera solo pide confirmar (5 s) */
+  const doble = (b, f, pide) => { const t = b.textContent; b.addEventListener('click', () => { clearTimeout(b._h); if (b.dataset.a === '1') { b.dataset.a = ''; b.textContent = t; f(); } else { b.dataset.a = '1'; b.textContent = pide; b._h = setTimeout(() => { b.dataset.a = ''; b.textContent = t; }, 5000); } }); };
+  doble($('sTerminar'), accion(async () => { await Store.saveSalaCampo('estado', 'fin'); sala = await lector.leer(); }), '¿TERMINAR? PULSA OTRA VEZ');
+  doble($('sCerrar'), accion(async () => {
+    await Store.cerrarSala();
+    if (await Store.getSalaId().catch(() => null)) throw new Error('la sala no se borró');
+    sala = null; miId = ''; marcas.forEach(m => m.remove()); marcas.clear(); avisos(); pintarEnlace();
+    avisoHecho('✔ Sala cerrada: el juego se detuvo para todos. Lo respondido quedó guardado y quien terminó todas las preguntas ya tiene su nota.');
+  }), '¿CERRAR? PULSA OTRA VEZ');
+  /* Cerrar la pestaña no cierra la sala: se avisa antes */
+  addEventListener('beforeunload', e => { if (sala && sala.estado !== 'nada') { e.preventDefault(); e.returnValue = ''; } });
   $('sCopiar').addEventListener('click', () => { const t = document.querySelector('.sEnlace').textContent; navigator.clipboard && navigator.clipboard.writeText(t).then(() => { $('sCopiar').textContent = '¡COPIADO!'; setTimeout(() => { $('sCopiar').textContent = 'COPIAR ENLACE'; }, 1500); }); });
   $('sPantalla').addEventListener('click', () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}));
   $('sLogin').addEventListener('submit', async e => { e.preventDefault(); const k = $('sKey').value.trim(); if (!(await keyOk(k))) { $('sKeyErr').textContent = 'Clave incorrecta.'; return; } setSessionKey(k); start(); });

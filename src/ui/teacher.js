@@ -8,6 +8,7 @@ import { QUESTION_BANK } from '../bank.js';
 import { ROSTER as ROSTER_START, ROSTER_INFO } from '../rosterLive.js';
 import { ROSTER as ROSTER_BUILTIN } from '../roster.js';
 let ROSTER = ROSTER_START;   /* se actualiza al cambiar el periodo activo desde la pestaña NÓMINAS */
+import { getSala } from '../sala/store.js';
 import { EXAM, RESULT_PREFIX, LEVELS, listBanks, uploadBank, deleteBank, shortLink, longLink, gameBaseUrl } from '../exam.js';
 
 const $ = id => document.getElementById(id);
@@ -168,7 +169,20 @@ function showPanel() {
   $('teacherPanel').hidden = false;
   renderExamOptions();
   load();
-  if (!sampleMode) refreshBanks();
+  if (!sampleMode) refreshBanks().then(abrirEnSala);
+}
+/* Si hay una sala en línea reciente y el panel no se abrió con ?ada=, NOTAS muestra la evaluación de esa sala
+   (antes abría el tema en juego o el banco original y parecía que las notas de la sala no habían llegado). */
+let salaVista = false;
+async function abrirEnSala() {
+  if (salaVista || new URLSearchParams(location.search).get('ada')) return;
+  salaVista = true;
+  let v = null; try { v = await getSala(); } catch (e) { return; }
+  if (!v || !v.ada || !(Math.abs(Date.now() - Number(v.latido || 0)) < 6 * 3600e3)) return;
+  const id = v.ada === 'original' ? EXAM_ID : RESULT_PREFIX + v.ada;
+  if (id === examId || (id !== EXAM_ID && !banks.some(b => RESULT_PREFIX + b.code === id))) return;
+  examId = id; $('teacherFilter').value = ''; renderExamOptions(); load();
+  toastT('Mostrando las notas de la sala en línea' + (v.curso ? ' (' + v.curso + ')' : ''));
 }
 
 export function openTeacher(opts = {}) {
