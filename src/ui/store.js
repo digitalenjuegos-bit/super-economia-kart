@@ -41,6 +41,14 @@ async function fbRetry(path) { try { return await fb(path); } catch (e) { return
 const SB_BANK = 'kartbanco-', SB_SET = 'kartajustes';
 
 /* ══════════ Notas ══════════ */
+/* Evaluaciones que tienen alguna nota guardada (lectura ligera: solo los nombres, con shallow) */
+export async function examsWithGrades() {
+  if (STORE_KIND !== 'firebase') return null;
+  const url = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/notas.json?shallow=true';
+  const r = await fetch(url, { cache: 'no-store', signal: LIMITE() });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return Object.keys((await r.json()) || {});
+}
 export async function listResults(examId) {
   if (STORE_KIND === 'firebase') {
     const o = await fbRetry('notas/' + fbKey(examId));

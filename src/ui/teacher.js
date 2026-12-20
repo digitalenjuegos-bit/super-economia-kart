@@ -69,7 +69,11 @@ function renderFilterOptions() {
 function renderTable() {
   const rows = filteredRows();
   $('teacherCount').textContent = rows.length ? rows.length + ' registro(s)' : '';
-  if (!rows.length) { setMsg('No hay notas guardadas todavía.'); return; }
+  if (!rows.length) {
+    const otras = conNotas ? [...$('teacherExam').options].filter(o => o.value !== examId && tieneNotas(o.value)).map(o => o.textContent.replace(' · CON NOTAS', '')) : [];
+    setMsg(allRows.length ? 'No hay notas de este curso en esta evaluación.' : 'No hay notas guardadas en esta evaluación.' + (otras.length ? '<br>Tienen notas: <b>' + otras.map(escapeHtml).join('</b>, <b>') + '</b>. Elígela arriba, en la lista de evaluaciones.' : ''));
+    return;
+  }
   const place = new Map(rankRows(rows).map(x => [x.row, x.pos]));
   let html = '<table><thead><tr><th>Nombre</th><th>Apellido</th><th>Nota final /10</th><th>Intento 1</th><th>Intento 2</th><th>Curso</th><th>Correctas</th><th>Total</th>' +
     '<th>Lugar</th><th>Tiempo total</th><th>Mejor vuelta</th><th>Fecha</th><th></th></tr></thead><tbody>';
@@ -120,7 +124,9 @@ function load() {
   setMsg('Cargando notas…');
   loadSettingsUI();
   Store.listResults(examId)
-    .then(rows => { allRows = (rows || []).filter(isCompletedRow).sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))); refresh(); loadEnCurso(); })
+    .then(rows => { allRows = (rows || []).filter(isCompletedRow).sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
+      if (conNotas) { const k = Store.fbKey(examId), c = conNotas.includes(k); if (c !== !!(rows || []).length) { conNotas = c ? conNotas.filter(x => x !== k) : conNotas.concat(k); renderExamOptions(); } }
+      refresh(); loadEnCurso(); })
     .catch(() => { allRows = []; refresh(); setMsg('Error de conexión con el servidor. Verifica que el proyecto esté activo.', 'err'); });
 }
 
@@ -173,16 +179,27 @@ function showPanel() {
 }
 /* Si hay una sala en línea reciente y el panel no se abrió con ?ada=, NOTAS muestra la evaluación de esa sala
    (antes abría el tema en juego o el banco original y parecía que las notas de la sala no habían llegado). */
-let salaVista = false;
+let salaVista = false, conNotas = null;   /* conNotas: claves de evaluaciones con alguna nota */
+const tieneNotas = id => !conNotas || conNotas.includes(Store.fbKey(id));
 async function abrirEnSala() {
+  try { conNotas = await Store.examsWithGrades(); renderExamOptions(); } catch (e) { conNotas = null; }
   if (salaVista || new URLSearchParams(location.search).get('ada')) return;
   salaVista = true;
-  let v = null; try { v = await getSala(); } catch (e) { return; }
-  if (!v || !v.ada || !(Math.abs(Date.now() - Number(v.latido || 0)) < 6 * 3600e3)) return;
-  const id = v.ada === 'original' ? EXAM_ID : RESULT_PREFIX + v.ada;
-  if (id === examId || (id !== EXAM_ID && !banks.some(b => RESULT_PREFIX + b.code === id))) return;
-  examId = id; $('teacherFilter').value = ''; renderExamOptions(); load();
-  toastT('Mostrando las notas de la sala en línea' + (v.curso ? ' (' + v.curso + ')' : ''));
+  let v = null; try { v = await getSala(); } catch (e) {}
+  const existe = id => id === EXAM_ID || banks.some(b => RESULT_PREFIX + b.code === id);
+  if (v && v.ada && Math.abs(Date.now() - Number(v.latido || 0)) < 6 * 3600e3) {
+    const id = v.ada === 'original' ? EXAM_ID : RESULT_PREFIX + v.ada;
+    if (id !== examId && existe(id)) { examId = id; $('teacherFilter').value = ''; renderExamOptions(); load(); toastT('Mostrando las notas de la sala en línea' + (v.curso ? ' (' + v.curso + ')' : '')); }
+    return;
+  }
+  /* Sin sala: si la evaluación que se abrió no tiene notas, se muestra la que tenga la nota más reciente */
+  if (!conNotas || tieneNotas(examId)) return;
+  const ids = [EXAM_ID].concat(banks.map(b => RESULT_PREFIX + b.code)).filter(id => tieneNotas(id));
+  let mejor = null, t = '';
+  await Promise.all(ids.map(async id => { try { (await Store.listResults(id)).filter(isCompletedRow).forEach(r => { const ts = String(r.timestamp || ''); if (ts > t) { t = ts; mejor = id; } }); } catch (e) {} }));
+  if (!mejor || mejor === examId) return;
+  examId = mejor; $('teacherFilter').value = ''; renderExamOptions(); load();
+  toastT('Mostrando la evaluación con las notas más recientes');
 }
 
 export function openTeacher(opts = {}) {
@@ -597,7 +614,7 @@ function renderExamOptions() {
   const opts = [{ id: EXAM_ID, label: (activeCode ? '' : '⭐ ') + 'Banco original · 1BGU · Introducción a la Economía (20 preguntas)' }]
     .concat(banks.map(b => ({ id: RESULT_PREFIX + b.code, label: (b.code === activeCode ? '⭐ ' : '') + examLabel(b) + ' (' + b.total + ' preguntas)', code: b.code })));
   if (EXAM.custom && !EXAM.blocked && !deletedCodes.has(EXAM.code) && !opts.some(o => o.id === EXAM.examId)) opts.push({ id: EXAM.examId, label: examLabel(EXAM), code: EXAM.code });
-  sel.innerHTML = opts.map(o => '<option value="' + escapeHtml(o.id) + '"' + (o.code ? ' data-code="' + escapeHtml(o.code) + '"' : '') + '>' + escapeHtml(o.label) + '</option>').join('');
+  sel.innerHTML = opts.map(o => '<option value="' + escapeHtml(o.id) + '"' + (o.code ? ' data-code="' + escapeHtml(o.code) + '"' : '') + '>' + escapeHtml(o.label) + (conNotas && tieneNotas(o.id) ? ' · CON NOTAS' : '') + '</option>').join('');
   sel.value = examId;
   if (sel.value !== examId) { examId = sel.value; }
   const op = sel.options[sel.selectedIndex];
