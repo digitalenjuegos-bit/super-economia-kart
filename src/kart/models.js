@@ -27,6 +27,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const V3 = THREE.Vector3;
 const PI = Math.PI, TAU = Math.PI * 2;
@@ -114,6 +115,9 @@ const MAT = {
   bubble: new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.35, iridescence: 1, iridescenceIOR: 1.35, iridescenceThicknessRange: [180, 700], clearcoat: 1, depthWrite: false }),
 };
 MAT.kart.name = 'kartAtlas'; MAT.std.name = 'sceneryAtlas';
+// Karts y pilotos modelados en Blender (modelos/karts.py → src/kart/modelos/karts.glb). Se cargan al final del módulo;
+// mientras no estén (o con ?codigo en la dirección) todo se arma en código como antes.
+let BLENDER = null;
 
 // ---------------------------------------------------------------------------
 //  Geometrías base cacheadas
@@ -210,13 +214,22 @@ class Mesher {
     return this.add(geo, color, slot, A.clone().add(B).multiplyScalar(0.5), q, [radius, len, radius], mirror);
   }
   linkSym(geo, color, slot, a, b, radius) { this.link(geo, color, slot, a, b, radius); return this.link(geo, color, slot, a, b, radius, true); }
-  // ao: [y0, y1, min] oscurece por altura (oclusión barata)
+  // piezas modeladas en Blender para este nodo (modelos/karts.py); K = colores del piloto para las de rol kart/kart2/trim.
+  // Devuelve false si no hay (archivo sin cargar o ?codigo): entonces se arma en código como siempre.
+  blend(nodo, K) {
+    const L = BLENDER && BLENDER[nodo]; if (!L) return false;
+    for (const { geo, rol } of L) {
+      const g = geo.clone(); g.userData.blender = true;
+      if (rol !== 'fijo' && K && K[rol] != null) { _c.set(K[rol]); const c = g.attributes.color.array; for (let i = 0; i < c.length; i += 3) { c[i] *= _c.r; c[i + 1] *= _c.g; c[i + 2] *= _c.b; } }
+      this.parts.push(g);
+    }
+    return true;
+  }
+  // ao: [y0, y1, min] oscurece por altura (oclusión barata); las piezas de Blender ya traen su sombra horneada
   build(ao = null) {
-    const g = mergeGeometries(this.parts, false);
-    this.parts.forEach((p) => p.dispose());
-    this.parts = [];
-    if (ao) {
-      const pos = g.attributes.position.array, col = g.attributes.color.array;
+    if (ao) for (const p of this.parts) {
+      if (p.userData.blender) continue;
+      const pos = p.attributes.position.array, col = p.attributes.color.array;
       for (let i = 0; i < pos.length; i += 3) {
         const y = pos[i + 1];
         let k = (y - ao[0]) / (ao[1] - ao[0]); k = Math.min(1, Math.max(0, k)); k = k * k * (3 - 2 * k);
@@ -224,6 +237,9 @@ class Mesher {
         col[i] *= f; col[i + 1] *= f; col[i + 2] *= f;
       }
     }
+    const g = mergeGeometries(this.parts, false);
+    this.parts.forEach((p) => p.dispose());
+    this.parts = [];
     g.computeBoundingSphere(); g.computeBoundingBox();
     return g;
   }
@@ -485,8 +501,11 @@ function armGeo(sleeve, glove, o = {}) {
 
 // ---- Héroe Económico (piloto con casco abierto y gafas) -------------------------
 const DEFS = {};
+// Con «blender: true» la cabeza y el torso se parten en dos: headBase/torso (lo que modela Blender, en
+// modelos/karts.py) y head/torsoDet (rasgos y detalles que siguen en código, iguales con o sin Blender).
 DEFS.heroe = {
-  head(m, v) {
+  blender: true,
+  headBase(m) {
     const r = 0.2, c = new V3(0, 0.17, 0.03);
     const H = { c, r: [r * 0.98, r * 0.95, r * 0.95] };
     const skin = 0xe8b48a, hair = 0x2b1a10, teal = 0x12a899, orange = 0xff7a1a;
@@ -498,6 +517,12 @@ DEFS.heroe = {
     m.add(G.torus(0.09, 5, 22), orange, SLOT.PAINT, [0, 0.205, 0.0], [PI / 2 - 0.42, 0, 0], [r * 1.12, r * 1.12, r * 0.9]);
     // orejeras
     m.sym(G.cyl(1, 1, 16), orange, SLOT.PAINT, [r * 1.08, 0.15, -0.01], [0, 0, PI / 2], [0.07, 0.03, 0.07]);
+    addOnSurf(m, H, 0, -0.08, 0.02, G.sphere(10, 6), 0xd89c74, SLOT.SKIN, [0.04, 0.038, 0.04]);
+  },
+  head(m, v) {
+    const r = 0.2, c = new V3(0, 0.17, 0.03);
+    const H = { c, r: [r * 0.98, r * 0.95, r * 0.95] };
+    const hair = 0x2b1a10;
     // gafas de piloto sobre la frente
     for (const sx of [-1, 1]) {
       const S = onSurf({ c: new V3(0, 0.19, 0.0), r: [r * 1.14, r * 1.1, r * 1.16] }, sx * 0.32, 0.55, 0.01);
@@ -505,7 +530,6 @@ DEFS.heroe = {
       m.add(G.sphere(10, 6), 0x7fd6ff, SLOT.GLOSS, local(S, 0, 0, -0.004), S.q, [0.044, 0.044, 0.02]);
     }
     m.add(G.torus(0.05, 4, 22, PI * 1.1), 0x2a2c33, SLOT.SATIN, [0, 0.27, 0.0], [PI / 2 - 0.42, 0, -PI * 0.05], [r * 1.16, r * 1.18, r * 0.9]);
-    addOnSurf(m, H, 0, -0.08, 0.02, G.sphere(10, 6), 0xd89c74, SLOT.SKIN, [0.04, 0.038, 0.04]);
     addEye(m, H, -0.27, 0.15, 0.075, 0x6b3a1a, v, { w: 0.62 });
     addEye(m, H, 0.27, 0.15, 0.075, 0x6b3a1a, v, { w: 0.62 });
     if (v !== 'hit') { addBrow(m, H, -0.28, 0.45, 0.06, 0.02, 0.05, hair); addBrow(m, H, 0.28, 0.45, 0.06, 0.02, 0.05, hair); }
@@ -517,27 +541,33 @@ DEFS.heroe = {
     // cremallera y cuello de la chaqueta
     m.add(G.box(), C.white, SLOT.CLOTH, [0, 0.19, 0.142], [-0.2, 0, 0], [0.018, 0.17, 0.01]);
     m.add(G.torus(0.3, 5, 16), 0xff7a1a, SLOT.CLOTH, [0, 0.31, 0.0], [PI / 2 - 0.2, 0, 0], [0.09, 0.08, 0.06]);
+    m.sym(G.sphere(8, 6), 0xff7a1a, SLOT.SATIN, [0.08, 0.04, 0.32], [-0.2, 0, 0], [0.068, 0.022, 0.098]);
+  },
+  torsoDet(m) {
     // insignia de moneda en el pecho
     m.add(G.cyl(1, 1, 14), C.gold, SLOT.GOLD, [0.075, 0.23, 0.125], [PI / 2 - 0.45, 0, 0.2], [0.03, 0.01, 0.03]);
     m.add(GLYPH.dollarLo(), 0xd98a00, SLOT.GOLD, [0.076, 0.232, 0.132], [-0.45, 0, 0.2], [0.025, 0.025, 0.02]);
-    m.sym(G.sphere(8, 6), 0xff7a1a, SLOT.SATIN, [0.08, 0.04, 0.32], [-0.2, 0, 0], [0.068, 0.022, 0.098]);
   },
   arm: () => armGeo(0x12a899, 0x2a2c33, { cuff: 0xff7a1a }),
 };
 
 // ---- Gastón Gasto (billetera con patas, siempre gastando) ----------------------
 DEFS.gaston = {
+  blender: true,
+  headBase(m) {
+    const c = new V3(0, 0.14, 0.03), W = 0.36, Hh = 0.26, D = 0.2;
+    m.add(G.rbox(W, Hh, D, 3, 0.07), 0x8a4f24, SLOT.SATIN, c);
+    m.add(G.rbox(W + 0.01, 0.1, 0.05, 2, 0.03), 0x5a3014, SLOT.SATIN, [0, c.y + Hh / 2 - 0.02, c.z + D / 2 - 0.005], [-0.18, 0, 0]);
+  },
   head(m, v) {
     const c = new V3(0, 0.14, 0.03);
     const W = 0.36, Hh = 0.26, D = 0.2;
-    const leather = 0x8a4f24, dark = 0x5a3014, stitch = 0xf2d29a;
-    m.add(G.rbox(W, Hh, D, 3, 0.07), leather, SLOT.SATIN, c);
+    const stitch = 0xf2d29a;
     // costura alrededor de la cara frontal
     for (const [x, y, w, h] of [[0, Hh / 2 - 0.035, W - 0.08, 0.008], [0, -Hh / 2 + 0.035, W - 0.08, 0.008], [W / 2 - 0.035, 0, 0.008, Hh - 0.08], [-W / 2 + 0.035, 0, 0.008, Hh - 0.08]]) {
       m.add(G.box(), stitch, SLOT.CLOTH, [c.x + x, c.y + y, c.z + D / 2 + 0.002], null, [w, h, 0.006]);
     }
-    // solapa superior con broche dorado
-    m.add(G.rbox(W + 0.01, 0.1, 0.05, 2, 0.03), dark, SLOT.SATIN, [0, c.y + Hh / 2 - 0.02, c.z + D / 2 - 0.005], [-0.18, 0, 0]);
+    // broche dorado de la solapa
     m.add(G.sphere(10, 8), C.gold, SLOT.GOLD, [0, c.y + Hh / 2 - 0.06, c.z + D / 2 + 0.03], null, [0.03, 0.03, 0.02]);
     // billetes que asoman por arriba
     m.add(G.rbox(0.24, 0.1, 0.012, 1, 0.004), 0x5fbf5a, SLOT.CLOTH, [-0.03, c.y + Hh / 2 + 0.03, c.z - 0.02], [0, 0, 0.12]);
@@ -565,13 +595,17 @@ DEFS.gaston = {
 
 // ---- Cata Crédito (tarjeta de crédito con patas) --------------------------------
 DEFS.koopa = {
+  blender: true,
+  headBase(m) {
+    const c = new V3(0, 0.17, 0.02), W = 0.4, Hh = 0.27, D = 0.08;
+    m.add(G.rbox(W, Hh, D, 3, 0.035), 0x2357d8, SLOT.PAINT, c);
+    // banda magnética atrás
+    m.add(G.box(), 0x15151c, SLOT.SATIN, [0, c.y + 0.06, c.z - D / 2 - 0.002], null, [W - 0.02, 0.05, 0.006]);
+  },
   head(m, v) {
     const c = new V3(0, 0.17, 0.02);
-    const W = 0.4, Hh = 0.27, D = 0.08;
-    const blue = 0x2357d8;
-    m.add(G.rbox(W, Hh, D, 3, 0.035), blue, SLOT.PAINT, c);
-    // banda magnética atrás y franja de brillo
-    m.add(G.box(), 0x15151c, SLOT.SATIN, [0, c.y + 0.06, c.z - D / 2 - 0.002], null, [W - 0.02, 0.05, 0.006]);
+    const W = 0.4, D = 0.08;
+    // franja de brillo
     m.add(G.box(), 0x7aa8ff, SLOT.PAINT, [0, c.y - 0.095, c.z + D / 2 + 0.001], null, [W - 0.06, 0.012, 0.004]);
     // chip dorado
     m.add(G.rbox(0.07, 0.055, 0.012, 1, 0.006), C.gold, SLOT.GOLD, [-0.12, c.y - 0.035, c.z + D / 2 + 0.003]);
@@ -599,14 +633,24 @@ DEFS.koopa = {
 
 // ---- Rey Inflación (globo real que no para de inflarse) --------------------------
 DEFS.rey = {
-  head(m, v) {
-    const red = 0xe0302a;
+  blender: true,
+  headBase(m) {
     const c = new V3(0, 0.22, 0.03);
-    const H = { c, r: [0.22, 0.245, 0.22] };
-    m.add(G.sphere(24, 16), red, SLOT.SHELL, c, null, H.r);
+    m.add(G.sphere(24, 16), 0xe0302a, SLOT.SHELL, c, null, [0.22, 0.245, 0.22]);
     // nudo del globo
     m.add(G.cone(12), 0xb8201c, SLOT.SHELL, [0, c.y - 0.255, c.z], [PI, 0, 0], [0.04, 0.05, 0.04]);
     m.add(G.torus(0.35, 5, 12), 0xb8201c, SLOT.SHELL, [0, c.y - 0.285, c.z], [PI / 2, 0, 0], 0.03);
+    // corona dorada
+    const cc = new V3(0, c.y + 0.22, c.z - 0.02);
+    m.add(G.cyl(1, 0.9, 14, false), C.gold, SLOT.GOLD, cc, [-0.15, 0, 0.12], [0.1, 0.07, 0.1]);
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * TAU;
+      m.add(G.sphere(8, 6), C.gold, SLOT.GOLD, [cc.x + Math.sin(a) * 0.088 + 0.008, cc.y + 0.06, cc.z + Math.cos(a) * 0.088 - 0.012], null, 0.022);
+    }
+  },
+  head(m, v) {
+    const c = new V3(0, 0.22, 0.03);
+    const H = { c, r: [0.22, 0.245, 0.22] };
     // brillo de globo
     m.add(G.sphere(10, 6), 0xffd0cc, SLOT.GLOSS, [-0.1, c.y + 0.13, c.z + 0.12], [0.5, -0.4, 0.3], [0.045, 0.07, 0.02]);
     // bigote real y cara presumida
@@ -615,13 +659,8 @@ DEFS.rey = {
     addEye(m, H, 0.28, 0.12, 0.07, 0x3a1a6a, v, { w: 0.62 });
     if (v !== 'hit') { const a = v === 'happy' ? -0.1 : 0.2; addBrow(m, H, -0.3, 0.5, 0.08, 0.025, a, 0x5a1010); addBrow(m, H, 0.3, 0.5, 0.08, 0.025, a, 0x5a1010); }
     addMouth(m, H, 0.05, -0.42, 0.09, v === 'idle' ? 'happy' : v);
-    // corona dorada con gemas
+    // gemas de la corona
     const cc = new V3(0, c.y + 0.22, c.z - 0.02);
-    m.add(G.cyl(1, 0.9, 14, false), C.gold, SLOT.GOLD, cc, [-0.15, 0, 0.12], [0.1, 0.07, 0.1]);
-    for (let i = 0; i < 5; i++) {
-      const a = i / 5 * TAU;
-      m.add(G.sphere(8, 6), C.gold, SLOT.GOLD, [cc.x + Math.sin(a) * 0.088 + 0.008, cc.y + 0.06, cc.z + Math.cos(a) * 0.088 - 0.012], null, 0.022);
-    }
     m.add(G.sphere(8, 6), 0x8a3fd8, SLOT.GLOSS, [0.012, cc.y + 0.005, cc.z + 0.098], null, [0.026, 0.026, 0.014]);
     m.sym(G.sphere(6, 4), 0x22b8ff, SLOT.GLOSS, [0.07, cc.y + 0.005, cc.z + 0.07], [0, 0.8, 0], [0.018, 0.018, 0.01]);
   },
@@ -631,6 +670,8 @@ DEFS.rey = {
     m.add(G.torus(0.42, 6, 18), 0xfaf6ee, SLOT.CLOTH, [0, 0.3, -0.005], [PI / 2 - 0.15, 0, 0], [0.13, 0.12, 0.1]);
     for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; m.add(G.sphere(6, 4), 0x14141a, SLOT.CLOTH, [Math.sin(a) * 0.15, 0.3 + Math.cos(a) * 0.015, Math.cos(a) * 0.13], null, 0.012); }
     m.add(G.sphPart(0, PI * 0.6, 16, 8), 0xa8141e, SLOT.SATIN, [0, 0.17, -0.03], [-PI / 2 - 0.1, 0, 0], [0.2, 0.08, 0.22]);
+  },
+  torsoDet(m) {
     // medalla con flecha hacia arriba (precios subiendo)
     m.add(G.cyl(1, 1, 16), C.gold, SLOT.GOLD, [0, 0.2, 0.15], [PI / 2 - 0.3, 0, 0], [0.04, 0.012, 0.04]);
     m.add(G.cone(8), 0xa8141e, SLOT.SATIN, [0, 0.21, 0.162], [-0.3, 0, 0], [0.018, 0.035, 0.006]);
@@ -641,11 +682,16 @@ DEFS.rey = {
 
 // ---- Toni Tasa (calculadora robot) ------------------------------------------------
 DEFS.tasa = {
+  blender: true,
+  headBase(m) {
+    const c = new V3(0, 0.16, 0.03), W = 0.29, Hh = 0.32, D = 0.18;
+    m.add(G.rbox(W, Hh, D, 3, 0.05), 0xdfe4ec, SLOT.PLASTIC, c);
+    m.add(G.cyl(1, 1, 8), 0x9aa2b0, SLOT.METAL, [0.08, c.y + Hh / 2 + 0.04, c.z], null, [0.008, 0.08, 0.008]);   // antena
+    m.sym(G.cyl(1, 1, 12), 0x9aa2b0, SLOT.METAL, [W / 2 + 0.01, c.y, c.z], [0, 0, PI / 2], [0.035, 0.02, 0.035]);   // orejas-tornillo
+  },
   head(m, v) {
     const c = new V3(0, 0.16, 0.03);
     const W = 0.29, Hh = 0.32, D = 0.18;
-    const body = 0xdfe4ec;
-    m.add(G.rbox(W, Hh, D, 3, 0.05), body, SLOT.PLASTIC, c);
     const fz = c.z + D / 2;
     // pantalla
     m.add(G.rbox(W - 0.05, 0.12, 0.02, 2, 0.01), 0x1c3326, SLOT.GLOSS, [0, c.y + 0.07, fz]);
@@ -662,15 +708,14 @@ DEFS.tasa = {
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
       m.add(G.rbox(0.055, 0.03, 0.02, 1, 0.008), j === 2 ? cols[i] : (i === 2 ? 0xff7a1a : 0x5a6070), SLOT.PLASTIC, [(j - 1) * 0.075, c.y - 0.03 - i * 0.042, fz + 0.004]);
     }
-    // antena con luz
-    m.add(G.cyl(1, 1, 8), 0x9aa2b0, SLOT.METAL, [0.08, c.y + Hh / 2 + 0.04, c.z], null, [0.008, 0.08, 0.008]);
+    // luz de la antena
     m.add(G.sphere(10, 6), 0xff4040, SLOT.GLOSS, [0.08, c.y + Hh / 2 + 0.085, c.z], null, 0.022);
-    // orejas-tornillo
-    m.sym(G.cyl(1, 1, 12), 0x9aa2b0, SLOT.METAL, [W / 2 + 0.01, c.y, c.z], [0, 0, PI / 2], [0.035, 0.02, 0.035]);
   },
   torso(m) {
     stdTorso(m, { shirt: 0x2a6fe8, legs: 0x8a93a3, shoes: 0x3a3f4a, shirtSlot: SLOT.PLASTIC });
     m.add(G.rbox(0.1, 0.06, 0.02, 1, 0.01), 0xffc61a, SLOT.PLASTIC, [0, 0.2, 0.14], [-0.25, 0, 0]);
+  },
+  torsoDet(m) {
     m.add(G.cyl(1, 1, 12), 0xff4040, SLOT.GLOSS, [0, 0.2, 0.152], [PI / 2 - 0.25, 0, 0], [0.012, 0.01, 0.012]);
   },
   arm: () => armGeo(0x8a93a3, 0xdfe4ec, { r: 0.04, hand: 0.055, sleeveSlot: SLOT.METAL, gloveSlot: SLOT.PLASTIC, cuff: 0x2a6fe8 }),
@@ -679,17 +724,20 @@ DEFS.tasa = {
 
 // ---- Dina Dividendo (alcancía-cerdito) ---------------------------------------------
 DEFS.dina = {
-  head(m, v) {
+  blender: true,
+  headBase(m) {
     const pink = 0xff9ec4, deep = 0xf27aa8;
     const c = new V3(0, 0.15, 0.03);
-    const H = { c, r: [0.2, 0.18, 0.19] };
-    m.add(G.sphere(20, 14), pink, SLOT.SHELL, c, null, H.r);
-    // hocico
-    const sz = c.z + 0.18;
-    m.add(G.cyl(1, 1, 18), deep, SLOT.SHELL, [0, c.y - 0.03, sz], [PI / 2, 0, 0], [0.075, 0.06, 0.06]);
-    for (const sx of [-1, 1]) m.add(G.sphere(8, 6), 0x8a2a55, SLOT.MATTE, [sx * 0.025, c.y - 0.03, sz + 0.03], null, [0.013, 0.02, 0.006]);
+    m.add(G.sphere(20, 14), pink, SLOT.SHELL, c, null, [0.2, 0.18, 0.19]);
+    m.add(G.cyl(1, 1, 18), deep, SLOT.SHELL, [0, c.y - 0.03, c.z + 0.18], [PI / 2, 0, 0], [0.075, 0.06, 0.06]);   // hocico
     // orejas triangulares
     for (const sx of [-1, 1]) m.add(G.cone(4), deep, SLOT.SHELL, [sx * 0.12, c.y + 0.17, c.z - 0.01], [0.2, PI / 4, sx * -0.35], [0.06, 0.09, 0.03]);
+  },
+  head(m, v) {
+    const c = new V3(0, 0.15, 0.03);
+    const H = { c, r: [0.2, 0.18, 0.19] };
+    const sz = c.z + 0.18;
+    for (const sx of [-1, 1]) m.add(G.sphere(8, 6), 0x8a2a55, SLOT.MATTE, [sx * 0.025, c.y - 0.03, sz + 0.03], null, [0.013, 0.02, 0.006]);
     // ranura para monedas con una moneda a medio entrar
     m.add(G.rbox(0.12, 0.02, 0.03, 1, 0.008), 0x3a1424, SLOT.MATTE, [0, c.y + 0.176, c.z - 0.05]);
     m.add(G.cyl(1, 1, 18), C.gold, SLOT.GOLD, [0, c.y + 0.2, c.z - 0.05], [0, 0, PI / 2], [0.045, 0.012, 0.045]);
@@ -704,6 +752,8 @@ DEFS.dina = {
     m.add(G.sphPart(PI * 0.42, PI * 0.58, 16, 7), 0x1fb8a8, SLOT.CLOTH, [0, 0.17, 0], null, [0.172, 0.19, 0.152]);
     m.add(G.rbox(0.15, 0.12, 0.05, 1, 0.02), 0x1fb8a8, SLOT.CLOTH, [0, 0.24, 0.115], [-0.25, 0, 0]);
     m.linkSym(G.cyl(1, 1, 8), 0x1fb8a8, SLOT.CLOTH, [0.06, 0.27, 0.13], [0.09, 0.33, -0.02], 0.022);
+  },
+  torsoDet(m) {
     m.add(G.cyl(1, 1, 14), C.gold, SLOT.GOLD, [0, 0.245, 0.145], [PI / 2 - 0.3, 0, 0], [0.03, 0.01, 0.03]);
   },
   arm: () => armGeo(0xff9ec4, 0xff9ec4, { sleeveSlot: SLOT.SHELL, gloveSlot: SLOT.SHELL, cuff: 0x1fb8a8, r: 0.042, hand: 0.055 }),
@@ -712,11 +762,13 @@ DEFS.dina = {
 
 // ---- Ofelia Oferta (estudiante con moño y lentes) ---------------------------------
 DEFS.princesa = {
-  head(m, v) {
+  blender: true,
+  headBase(m) {
     const skin = 0xc98a5e, hair = 0x24160f;
     const c = new V3(0, 0.17, 0.02);
     const H = { c, r: [0.155, 0.17, 0.155] };
     m.add(G.sphere(18, 12), skin, SLOT.SKIN, c, null, H.r);
+    addOnSurf(m, H, 0, -0.12, 0.0, G.sphere(8, 6), 0xb87a50, SLOT.SKIN, [0.018, 0.016, 0.014]);   // nariz
     // pelo: casco, flequillo lateral y gran moño rizado arriba
     m.add(G.sphere(14, 10), hair, SLOT.SATIN, [0, 0.19, -0.025], null, [0.168, 0.178, 0.158]);
     m.add(G.sphPart(0, PI * 0.36, 14, 5), hair, SLOT.SATIN, [0.01, 0.17, 0.02], [-0.6, 0, -0.25], [0.166, 0.18, 0.16]);
@@ -725,6 +777,11 @@ DEFS.princesa = {
     for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; m.add(G.sphere(8, 6), hair, SLOT.SATIN, [bun.x + Math.cos(a) * 0.09, bun.y + Math.sin(a * 2) * 0.03, bun.z + Math.sin(a) * 0.09], null, 0.05); }
     // diadema turquesa
     m.add(G.torus(0.08, 5, 20, PI), 0x22c8a0, SLOT.SATIN, [0, 0.2, -0.01], [-0.35, 0, 0], [0.172, 0.185, 0.17]);
+  },
+  head(m, v) {
+    const hair = 0x24160f;
+    const c = new V3(0, 0.17, 0.02);
+    const H = { c, r: [0.155, 0.17, 0.155] };
     // lentes redondos
     if (v !== 'hit') {
       for (const sx of [-1, 1]) { const S = onSurf(H, sx * 0.3, 0.12, 0.03); m.add(G.torus(0.1, 5, 16), 0x6a2cb0, SLOT.SATIN, S.p, S.q, 0.056); }
@@ -733,7 +790,6 @@ DEFS.princesa = {
     addEye(m, H, -0.3, 0.12, 0.062, 0x5a3418, v, { w: 0.6, lashes: v === 'idle' });
     addEye(m, H, 0.3, 0.12, 0.062, 0x5a3418, v, { w: 0.6, lashes: v === 'idle' });
     if (v !== 'hit') { addBrow(m, H, -0.3, 0.44, 0.05, 0.014, 0.15, hair); addBrow(m, H, 0.3, 0.44, 0.05, 0.014, 0.15, hair); }
-    addOnSurf(m, H, 0, -0.12, 0.0, G.sphere(8, 6), 0xb87a50, SLOT.SKIN, [0.018, 0.016, 0.014]);
     addMouth(m, H, 0, -0.42, 0.065, v === 'idle' ? 'happy' : v);
     addBlush(m, H, -0.55, -0.2, 0.024); addBlush(m, H, 0.55, -0.2, 0.024);
   },
@@ -741,6 +797,8 @@ DEFS.princesa = {
     stdTorso(m, { shirt: 0x8a3fd8, legs: 0x2a3a6a, shoes: 0xf4f4f4 });
     // camiseta clara bajo la chaqueta y etiqueta de precio colgante
     m.add(G.box(), 0xfff2c8, SLOT.CLOTH, [0, 0.2, 0.135], [-0.22, 0, 0], [0.07, 0.14, 0.01]);
+  },
+  torsoDet(m) {
     m.add(G.torus(0.1, 4, 16), 0xffc61a, SLOT.GOLD, [0, 0.28, 0.06], [PI / 2 - 0.25, 0, 0], [0.09, 0.08, 0.06]);
     m.add(G.rbox(0.06, 0.04, 0.008, 1, 0.006), 0xffd23a, SLOT.PAINT, [0, 0.22, 0.15], [-0.25, 0, 0.25]);
     m.add(G.cyl(1, 1, 8), 0x8a3fd8, SLOT.PAINT, [-0.02, 0.228, 0.156], [PI / 2 - 0.25, 0, 0], [0.006, 0.004, 0.006]);
@@ -750,11 +808,11 @@ DEFS.princesa = {
 
 // ---- Burbuja Bursátil (burbuja de jabón con gráfica al alza) ---------------------
 DEFS.boo = {
+  blender: true,
+  headBase(m) { m.add(G.sphere(24, 16), 0xbfeeff, SLOT.GLOSS, [0, 0.15, 0.02], null, [0.24, 0.24, 0.24]); },
   head(m, v) {
-    const body = 0xbfeeff;
     const c = new V3(0, 0.15, 0.02);
     const H = { c, r: [0.24, 0.24, 0.24] };
-    m.add(G.sphere(24, 16), body, SLOT.GLOSS, c, null, H.r);
     // reflejo de jabón (arco iris suave en el borde)
     m.add(G.torus(0.03, 4, 30, PI * 0.6), 0xffb8e6, SLOT.GLOSS, [0, c.y, c.z - 0.05], [0, 0, PI * 0.7], [0.235, 0.235, 0.235]);
     m.add(G.sphere(10, 6), C.white, SLOT.GLOSS, [-0.1, c.y + 0.13, c.z + 0.16], [0.5, -0.4, 0.3], [0.05, 0.075, 0.02]);
@@ -806,9 +864,10 @@ function arcFenderGeo(rIn, rOut, a0, a1, width) {
     return smoothGeo(g);
   });
 }
-function wheelGeo(W, hubColor, rimColor) {
+function wheelGeo(W, hubColor, rimColor, nodo) {
   const m = new Mesher();
   const R = W.r, hw = W.w / 2, ri = R * 0.66;
+  if (!m.blend(nodo)) {   // neumático con tacos: de Blender si está, si no en código
   // neumático: perfil redondeado (revolución alrededor de X)
   const prof = [];
   const N = 6;
@@ -828,6 +887,7 @@ function wheelGeo(W, hubColor, rimColor) {
       const rr = R * 0.99;
       m.add(G.box(), 0x26262c, SLOT.RUBBER, [side * hw * 0.45, Math.cos(a) * rr, Math.sin(a) * rr], [a, side * 0.5, 0, 'XYZ'], [hw * 0.62, 0.028, 0.05]);
     }
+  }
   }
   // llanta metálica (plato)
   const rim = cached(`rim${R}_${hw}`, () => {
@@ -875,6 +935,10 @@ function kartAssets(id) {
   const num = CHARACTERS.indexOf(ch) + 1;
   // ---- carrocería
   const m = new Mesher();
+  // carrocería de Blender (tina, morro, tablero, pontones, guardabarros, asiento, motor, alerón, parachoques);
+  // faros, emblema, brazos de suspensión, escapes, columna y portapilotos traseros siguen en código.
+  const kb = m.blend('chassis', K);
+  if (!kb) {
   m.add(tubShapeGeo(), K.kart, SLOT.PAINT, [0, 0.135, 0]);
   // línea decorativa lateral (franja)
   // morro / capó
@@ -889,8 +953,9 @@ function kartAssets(id) {
   m.add(G.torus(0.04 / 0.5, 6, 14, 1.5), C.dark, SLOT.PLASTIC, [0, 0.15, 0.36], [PI / 2, 0, PI / 2 - 0.75], [0.5, 0.5, 0.5]);
   m.linkSym(G.cyl(1, 1, 6), C.dark, SLOT.PLASTIC, [0.12, 0.17, 0.7], [0.14, 0.155, 0.83], 0.025);
   m.add(G.cyl(1, 1, 8), K.kart2, SLOT.PAINT, [0, 0.17, -0.85], [0, 0, PI / 2], [0.05, 0.78, 0.05]);
-  m.sym(G.box(), C.dark, SLOT.PLASTIC, [0.17, 0.25, -0.83], null, [0.125, 0.07, 0.02]);
   m.add(G.box(), K.trim, SLOT.PAINT, [0, 0.13, -0.8], null, [0.3, 0.05, 0.06]); // difusor
+  }
+  m.sym(G.box(), C.dark, SLOT.PLASTIC, [0.17, 0.25, -0.83], null, [0.125, 0.07, 0.02]);   // portapilotos traseros
   // faros
   for (const sx of [-1, 1]) {
     m.add(G.torus(0.3, 4, 10), C.chrome, SLOT.CHROME, [sx * 0.12, 0.33, 0.74], [-0.35, sx * 0.35, 0], 0.045);
@@ -902,14 +967,17 @@ function kartAssets(id) {
   m.add(G.cyl(1, 1, 18), C.gold, SLOT.GOLD, [0, 0.405, 0.715], eq, [0.062, 0.016, 0.062]);
   m.add(GLYPH.dollarLo(), 0xc77700, SLOT.GOLD, [0, 0.412, 0.722], [-0.6, 0, 0], [0.062, 0.062, 0.05]);
   // guardabarros
+  if (!kb) {
   const ff = arcFenderGeo(WHEEL.front.r + 0.035, WHEEL.front.r + 0.06, 0.55, PI - 0.25, 0.24);
   m.sym(ff, K.kart, SLOT.PAINT, [WHEEL.front.x, WHEEL.front.r, WHEEL.front.z]);
   const rf = arcFenderGeo(WHEEL.rear.r + 0.03, WHEEL.rear.r + 0.058, 0.2, PI - 0.7, 0.27);
   m.sym(rf, K.kart, SLOT.PAINT, [WHEEL.rear.x, WHEEL.rear.r, WHEEL.rear.z]);
+  }
   // brazos de suspensión (cromo) hacia las ruedas
   m.linkSym(G.cyl(1, 1, 8), C.chrome, SLOT.CHROME, [0.18, 0.2, WHEEL.front.z], [WHEEL.front.x - 0.06, WHEEL.front.r, WHEEL.front.z], 0.02);
   m.linkSym(G.cyl(1, 1, 8), C.chrome, SLOT.CHROME, [0.2, 0.22, WHEEL.rear.z], [WHEEL.rear.x - 0.08, WHEEL.rear.r, WHEEL.rear.z], 0.025);
   // asiento
+  if (!kb) {
   m.add(G.box(), C.dark, SLOT.SATIN, [0, 0.36, -0.25], null, [0.36, 0.09, 0.3]);
   // respaldo: bajo para personajes con caparazón (que se vea desde la cámara de persecución)
   const seatH = def.lowSeat ? 0.2 : 0.22, seatY = 0.36 + seatH / 2;
@@ -919,6 +987,7 @@ function kartAssets(id) {
   m.add(G.rbox(0.36, 0.2, 0.22, 1, 0.05), 0x3c3f47, SLOT.METAL, [0, 0.36, -0.67]);
   for (let i = 0; i < 4; i++) m.add(G.box(), 0x6a6e78, SLOT.METAL, [0, 0.3 + i * 0.035, -0.68], null, [0.38, 0.018, 0.2]);
   m.sym(G.cyl(1, 1, 10), C.chrome, SLOT.CHROME, [0.1, 0.48, -0.66], [0, 0, 0], [0.06, 0.07, 0.06]);
+  }
   // escapes cromados
   const exA = new V3(0.13, 0.36, -0.74), exB = new V3(0.17, 0.44, -0.93);
   m.linkSym(G.cyl(1, 1, 10), C.chrome, SLOT.CHROME, exA, exB, 0.034);
@@ -927,10 +996,12 @@ function kartAssets(id) {
   m.add(tip, C.chrome, SLOT.CHROME, exB, tipQ);
   m.add(tip, C.chrome, SLOT.CHROME, exB, tipQ, 1, true);
   // alerón
+  if (!kb) {
   m.add(G.rbox(0.96, 0.045, 0.22, 1, 0.02), K.kart, SLOT.PAINT, [0, 0.57, -0.86], [0.14, 0, 0]);
   m.add(G.box(), K.trim, SLOT.PAINT, [0, 0.59, -0.77], [0.14, 0, 0], [0.96, 0.02, 0.06]);
   m.sym(G.rbox(0.04, 0.2, 0.28, 1, 0.018), K.kart2, SLOT.PAINT, [0.48, 0.55, -0.86]);
   m.linkSym(G.cyl(1, 1, 10), C.dark, SLOT.METAL, [0.17, 0.42, -0.74], [0.2, 0.56, -0.86], 0.022);
+  }
   // columna de dirección
   m.link(G.cyl(1, 1, 10), C.dark, SLOT.METAL, [0, 0.42, 0.22], [0, 0.585, 0.075], 0.02);
   const bodyGeo = m.build([0.04, 0.32, 0.55]);
@@ -944,15 +1015,17 @@ function kartAssets(id) {
   const steerGeo = sm.build();
 
   // ---- ruedas
-  const wf = wheelGeo(WHEEL.front, K.kart, C.chrome);
-  const wr = wheelGeo(WHEEL.rear, K.kart, C.chrome);
+  const wf = wheelGeo(WHEEL.front, K.kart, C.chrome, 'tireF');
+  const wr = wheelGeo(WHEEL.rear, K.kart, C.chrome, 'tireR');
 
   // ---- piloto
-  const tm = new Mesher(); def.torso(tm);
+  // con Blender: cuerpo, base de la cabeza y brazo vienen del archivo; rasgos (ojos, boca, cejas…) y detalles, en código
+  const pid = ch.id, conB = (n) => !!(def.blender && BLENDER && BLENDER[pid + '-' + n]);
+  const tm = new Mesher(); if (!(conB('torso') && tm.blend(pid + '-torso', K))) def.torso(tm); if (def.torsoDet) def.torsoDet(tm);
   const torsoGeo = tm.build();
   const heads = {};
-  for (const v of ['idle', 'happy', 'hit']) { const hm = new Mesher(); def.head(hm, v); heads[v] = hm.build(); }
-  const armGeoR = def.arm();
+  for (const v of ['idle', 'happy', 'hit']) { const hm = new Mesher(); if (def.headBase && !(conB('head') && hm.blend(pid + '-head', K))) def.headBase(hm); def.head(hm, v); heads[v] = hm.build(); }
+  let armGeoR; if (conB('arm')) { const am = new Mesher(); am.blend(pid + '-arm', K); armGeoR = am.build(); } else armGeoR = def.arm();
   // brazo izquierdo = espejo exacto
   const armGeoL = armGeoR.clone(); mirrorGeoX(armGeoL); armGeoL.computeBoundingSphere();
 
@@ -2071,3 +2144,42 @@ export function triangleCount(obj) {
   let n = 0; obj.traverse((o) => { if (o.isMesh && o.visible) { const g = o.geometry; n += (g.index ? g.index.count : g.attributes.position.count) / 3; } }); return Math.round(n);
 }
 export function drawCallCount(obj) { let n = 0; obj.traverse((o) => { if (o.isMesh && o.visible) n += Array.isArray(o.material) ? Math.max(1, o.geometry.groups.length) : 1; }); return n; }
+
+// ---------------------------------------------------------------------------
+//  Karts y pilotos de Blender: se cargan una vez, antes del primer buildKart
+//  (espera de nivel superior: quien importa este módulo recibe los modelos listos).
+//  Piezas «nodo__RANURA__rol__n»; colores RGBA de Blender → RGB; ranura → uv del atlas.
+//  Si el archivo falla o tarda más de 8 s, queda todo en código; si llega tarde, sirve para la próxima carrera.
+// ---------------------------------------------------------------------------
+export const BLENDER_URL = new URL('./modelos/karts.glb', import.meta.url).href;
+const SOLO_CODIGO = typeof location !== 'undefined' && /[?&]codigo(=|&|$)/.test(location.search);
+function leerBlender(gltf) {
+  const B = {};
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const [nodo, ranura, rol] = o.name.split('__');
+    const src = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
+    const n = src.attributes.position.count, c = src.attributes.color;
+    const col = new Float32Array(n * 3), uv = new Float32Array(n * 2), u = ((SLOT[ranura] ?? SLOT.PAINT) + 0.5) / ATLAS_W;
+    for (let i = 0; i < n; i++) {
+      col[i * 3] = c ? c.getX(i) : 1; col[i * 3 + 1] = c ? c.getY(i) : 1; col[i * 3 + 2] = c ? c.getZ(i) : 1;
+      uv[i * 2] = u; uv[i * 2 + 1] = 0.5;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(src.attributes.position.array), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(src.attributes.normal.array), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    (B[nodo] ||= []).push({ geo: g, rol: rol || 'fijo' });
+  });
+  return B;
+}
+export const blenderListo = (SOLO_CODIGO || typeof document === 'undefined') ? Promise.resolve(false) : new Promise((res) => {
+  const t = setTimeout(() => res(false), 8000);
+  new GLTFLoader().load(BLENDER_URL, (gltf) => {
+    try { BLENDER = leerBlender(gltf); KCACHE.clear(); } catch (e) { console.warn('[kart] modelos de Blender ilegibles; quedan los de código', e); BLENDER = null; }
+    clearTimeout(t); res(!!BLENDER);
+  }, undefined, (e) => { console.warn('[kart] modelos de Blender no cargaron; quedan los de código', e); clearTimeout(t); res(false); });
+});
+export const usaBlender = () => !!BLENDER;
+await blenderListo;
