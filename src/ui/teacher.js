@@ -204,17 +204,17 @@ function pintarEstado() {
   const on = Store.estaActivo(estado), hora = t => new Date(t).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' });
   $('estBar').classList.toggle('on', on); $('estBar').classList.toggle('off', !on);
   $('estTxt').textContent = on ? 'JUEGO ACTIVO' : 'JUEGO INACTIVO';
-  $('estSub').textContent = on ? (estado.hasta ? 'Los estudiantes pueden entrar hasta las ' + hora(estado.hasta) + '; después se cierra solo.' : 'Los estudiantes pueden entrar sin límite de hora. Desactívalo al terminar la clase.')
-    : (estado.activo && estado.hasta ? 'Se cerró solo (' + hora(estado.hasta) + '). ' : '') + 'Nadie puede empezar ni retomar una carrera, aunque tenga el enlace. Quien ya está corriendo termina su Gran Premio.';
+  $('estSub').textContent = on ? 'Se cierra solo a las ' + hora(estado.hasta) + ', también para quien esté corriendo. Si necesitas más tiempo, reinicia los 45 minutos.'
+    : (estado.activo && estado.hasta ? 'Se cerró solo (' + hora(estado.hasta) + '). ' : '') + 'Nadie puede empezar ni retomar una carrera, aunque tenga el enlace. A quien estaba corriendo se le detiene la carrera y su avance queda guardado. Solo entra quien tenga tu permiso de DEJAR TERMINAR.';
+  $('estOn').textContent = on ? 'REINICIAR LOS 45 MIN' : 'ACTIVAR 45 MIN';
 }
 async function cargarEstado() { try { estado = await Store.getEstado(); pintarEstado(); } catch (e) { $('estTxt').textContent = 'No se pudo leer el estado del juego'; } }
-async function cambiarEstado(activo, minutos) {
-  const nuevo = { activo, hasta: activo && minutos ? Date.now() + minutos * 60000 : null };
-  try { await Store.saveEstado(nuevo); estado = Object.assign({ configurado: true }, nuevo); pintarEstado(); toastT(activo ? 'Juego activado.' : 'Juego desactivado.'); }
+async function cambiarEstado(activo) {
+  try { estado = await Store.activarJuego(activo); pintarEstado(); toastT(activo ? 'Juego activado por 45 minutos.' : 'Juego desactivado.'); }
   catch (e) { toastT('No se pudo cambiar el estado: ' + e.message); }
 }
 if ($('estBar')) {
-  document.querySelectorAll('#estBar [data-min]').forEach(b => b.addEventListener('click', () => cambiarEstado(true, Number(b.dataset.min))));
+  $('estOn').addEventListener('click', () => cambiarEstado(true));
   $('estOff').addEventListener('click', () => cambiarEstado(false));
   setInterval(pintarEstado, 20000);
 }

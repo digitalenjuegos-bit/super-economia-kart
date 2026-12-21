@@ -12,6 +12,7 @@
 import { BACKEND, FIREBASE_DB_URL, FIREBASE_ROOT } from '../config.js';
 import { SUPABASE_CONFIGURED, supabaseGetWithRetry, supabaseSend } from './supabase.js';
 import { slugify } from './logic.js';
+import { ajustarHora, leerEstado, nuevoEstado, estaActivo } from '../candado.js';
 
 export const STORE_KIND = BACKEND === 'supabase' ? 'supabase' : 'firebase';
 export const STORE_CONFIGURED = STORE_KIND === 'supabase' ? SUPABASE_CONFIGURED : /^https?:\/\/.+/.test(FIREBASE_DB_URL || '');
@@ -186,18 +187,17 @@ export async function deleteSettings(examId) {
   await supabaseSend('quiz_results?exam_id=eq.' + SB_SET + '&student_lastname=eq.' + encodeURIComponent(examId), 'DELETE');
 }
 
-/* ══════════ Estado del juego: activo / inactivo, con hora de cierre opcional ══════════
-   estado_juego = { activo: bool, hasta: ms | null }. Sin dato: activo (como antes de existir). */
+/* ══════════ Estado del juego: activo / inactivo, siempre con hora de cierre (ver candado.js) ══════════
+   estado_juego = { activo: bool, hasta: ms }. Sin dato o sin hora de cierre: INACTIVO. */
 export async function getEstado() {
-  if (STORE_KIND !== 'firebase') return { activo: true, hasta: null, configurado: false };
-  const v = await fbRetry('estado_juego');
-  return { activo: !v || v.activo !== false, hasta: v && Number(v.hasta) > 0 ? Number(v.hasta) : null, configurado: !!v };
+  if (STORE_KIND !== 'firebase') return leerEstado(nuevoEstado(true));
+  const [v] = await Promise.all([fbRetry('estado_juego'), ajustarHora()]); return leerEstado(v);
 }
-export async function saveEstado(e) {
+export async function activarJuego(activo) {
   if (STORE_KIND !== 'firebase') throw new Error('solo disponible con Firebase');
-  return fb('estado_juego', 'PUT', { activo: !!e.activo, hasta: e.hasta || null });
+  await ajustarHora(); const e = nuevoEstado(activo); await fb('estado_juego', 'PUT', e); return leerEstado(e);
 }
-export const estaActivo = (e, ahora = Date.now()) => !!e && e.activo && (!e.hasta || ahora < e.hasta);
+export { estaActivo };
 
 /* ══════════ Tema activo: la ADA que abre el enlace general del juego ══════════ */
 export async function getActive() {

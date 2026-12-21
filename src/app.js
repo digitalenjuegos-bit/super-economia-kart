@@ -12,6 +12,7 @@ import * as Store from './ui/store.js';
 import * as I from './intentos.js';
 import { textosRetro, descargarPDF } from './retro.js';
 import { entrarSala, avisoCerrada } from './sala/sala.js';
+import { vigilar, avisoTiempo } from './candado.js';
 import { tableroSala, tarjetaSala, textoFin, textoCerrada } from './sala/sala-hud.js';
 
 const $ = id => document.getElementById(id);
@@ -726,6 +727,7 @@ function backToTitle() {
 }
 
 /* ══════════ LANZAMIENTO DEL GRAN PREMIO ══════════ */
+let dejarDeVigilar = null;
 async function launchGame(fullName, course) {
   if (!fullName || !String(fullName).trim()) { showNameError('Elige tu nombre de la lista para comenzar.'); $('btnStart').disabled = !$('studentSelect').value; return; }
   S.full = fullName;
@@ -758,6 +760,10 @@ async function launchGame(fullName, course) {
   S.characterId = chosen;
   startSync();
   saveProgress(true);
+  /* Candado de clase: al acabarse los 45 minutos, o si el docente desactiva el juego, se detiene la carrera.
+     No aplica a quien entró con permiso del docente (DEJAR TERMINAR) */
+  if (dejarDeVigilar) dejarDeVigilar();
+  dejarDeVigilar = NO_WRITE || TEST_MODE || S.usaPermiso ? null : vigilar({ leer: Store.getEstado, avisar: t => { if (!detenido()) showToast(t, 6000); }, alCerrar: () => alCerrarSala(true) });
   call('setAttractMode', false);
   if (S.clearedWorlds.length >= WORLDS.length && S.answered.length >= TOTAL_QUESTIONS) { endGame(); return; }   /* se cerró justo al terminar: solo faltaba guardar */
   await unirseASala();
@@ -775,7 +781,7 @@ async function unirseASala() {
   sala = await entrarSala({ personaje: S.characterId, sesion: { prueba: TEST_MODE, examen: { codigo: EXAM.code || 'original' }, estudiante: { curso: S.course, nombre: S.name, apellido: S.lastname } } });
   if (!sala) return;
   tablero = tableroSala(sala, { alTerminar: s => { if (!S.finished) showToast(textoFin(s), 7000); } });
-  sala.alCerrarse(alCerrarSala);
+  sala.alCerrarse(() => alCerrarSala());
   sala.mover(posicionSala);
 }
 /* Parte recorrida de la pista actual (0 a 1). En el motor, la vuelta 1 empieza en progress = largo de la pista */
@@ -790,11 +796,11 @@ function posicionSala() {
   const llego = hechas >= WORLDS.length && S.gp.length >= WORLDS.length && S.gp.every(r => r.timeMs > 0);
   return { lugar: S.worldIndex, dx: 0, dy: 0, puntos: Math.round(av * 1000), prog: av / WORLDS.length, llegada: llego ? Math.max(1, Math.round(S.gp.reduce((s, r) => s + r.timeMs, 0) / 1000)) : 0 };
 }
-/* El docente cerró la sala: se detiene la carrera. Con todo respondido se registra la nota; si faltan portales,
+/* El docente cerró la sala o se acabó el tiempo de clase (porHora): se detiene la carrera. Con todo respondido se registra la nota; si faltan portales,
    el avance queda guardado sin nota y sin gastar el intento. */
-function alCerrarSala() {
+function alCerrarSala(porHora) {
   if (tablero) tablero.quitar();
-  if (S.finished) return;
+  if (detenido()) return;
   const completo = S.answered.length >= TOTAL_QUESTIONS, i = S.worldIndex;
   if (completo && !S.clearedWorlds.includes(i) && !S.gp.some(r => r.w === i)) {
     /* Pista sin terminar: se anota el tiempo que habría hecho a su propio ritmo, para que cortar la carrera no dé ventaja en el ranking */
@@ -808,7 +814,7 @@ function alCerrarSala() {
   ['modal-question', 'modal-pause', 'modal-howto', 'screen-transition'].forEach(id => { $(id).hidden = true; });
   if (completo) { endGame(); return; }
   showHud(false);
-  avisoCerrada(textoCerrada(S.answered.length, TOTAL_QUESTIONS));
+  if (porHora) avisoTiempo(S.answered.length, TOTAL_QUESTIONS); else avisoCerrada(textoCerrada(S.answered.length, TOTAL_QUESTIONS));
 }
 const detenido = () => S.cerrada || S.finished;
 

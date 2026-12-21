@@ -96,7 +96,7 @@ export function iniciarSalaDocente({ color } = {}) {
     ['sAda', 'sCurso'].forEach(id => $(id).addEventListener('change', () => { avisos(); pintarEnlace(); }));
     avisos(); lector = crearLector(); await vuelta(); pintarEnlace();
   }
-  $('sActivar').addEventListener('click', accion(async () => { await Store.saveEstado({ activo: true, hasta: Date.now() + 90 * 60000 }); await avisos(); }));
+  $('sActivar').addEventListener('click', accion(async () => { await Store.activarJuego(true); await avisos(); }));
   $('sBtnAbrir').addEventListener('click', accion(async () => {
     const ada = $('sAda').value; if (!ada) throw new Error('elige una evaluación');
     const viva = { id: 's' + Date.now().toString(36), ada, estado: 'espera', latido: Date.now() }, curso = $('sCurso').value; if (curso) viva.curso = curso;
