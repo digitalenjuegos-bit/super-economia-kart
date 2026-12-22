@@ -136,6 +136,11 @@ function showScreen(id) {
   ['screen-title', 'screen-select', 'screen-results', 'screen-final'].forEach(s => $(s).classList.toggle('active', s === id));
   if (id) finishAnims($(id), 1600);
 }
+/* Iconos animados de los pilotos (modelos/iconos.py, Blender): una fila por piloto, 20 cuadros. Mientras no cargan, van las iniciales */
+const ICONOS = ['heroe', 'gaston', 'koopa', 'rey', 'tasa', 'dina', 'princesa', 'boo'], ICONOS_URL = new URL('./kart/modelos/pilotos.webp', import.meta.url).href;
+let iconosImg = null;
+function cargarIconos() { if (iconosImg) return; iconosImg = new Image(); iconosImg.onload = () => { document.documentElement.style.setProperty('--pilotos', 'url("' + ICONOS_URL + '")'); document.body.classList.add('con-iconos'); }; iconosImg.onerror = () => { iconosImg = null; }; iconosImg.src = ICONOS_URL; }
+function iconoHTML(c, i) { const f = ICONOS.indexOf(c.id); return f < 0 ? '' : '<i class="piloto3d" aria-hidden="true" style="--f:' + f + ';--d:' + (-0.37 * i).toFixed(2) + 's"></i>'; }
 function emblemHTML(c, big) {
   const [a, b] = charColors(c);
   const ini = (c.name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
@@ -864,6 +869,7 @@ const detenido = () => S.cerrada || S.finished;
 
 /* Presentación de la pista + carga + semáforo */
 async function startRace(i) {
+  cargarIconos();
   if (detenido()) return;
   S.worldIndex = i; S.coinsSpent = 0;
   saveProgress();
@@ -1150,7 +1156,7 @@ function showResults(w, res) {
       const me = (r.position === res.position) || (res.position == null && r.characterId === S.characterId);
       return '<li class="res-row' + (me ? ' me' : '') + '" style="--i:' + i + '">' +
         '<span class="res-pos">' + (r.position || i + 1) + 'º</span>' +
-        '<span class="res-av">' + emblemHTML(Object.assign({}, c, { name: r.name || c.name })) + '</span>' +
+        '<span class="res-av">' + emblemHTML(Object.assign({}, c, { name: r.name || c.name })) + iconoHTML(c, i) + '</span>' +
         '<span class="res-name">' + (me ? L.escapeHtml(S.heroName || 'TÚ') + '<small>' + L.escapeHtml(r.name || c.name) + '</small>' : L.escapeHtml(r.name || c.name)) + '</span>' +
         '<span class="res-time">' + (r.timeMs ? fmtTime(r.timeMs) : '--:--.---') + '</span>' +
         '<span class="res-pts">+' + (GP_POINTS[(r.position || i + 1) - 1] || 0) + '</span></li>';
