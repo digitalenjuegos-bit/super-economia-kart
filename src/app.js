@@ -863,7 +863,16 @@ function alCerrarSala(porHora) {
   ['modal-question', 'modal-pause', 'modal-howto', 'screen-transition'].forEach(id => { $(id).hidden = true; });
   if (completo) { endGame(); return; }
   showHud(false);
-  if (porHora) avisoTiempo(S.answered.length, TOTAL_QUESTIONS); else avisoCerrada(textoCerrada(S.answered.length, TOTAL_QUESTIONS));
+  if (porHora) avisoTiempo(S.answered.length, TOTAL_QUESTIONS); else { avisoCerrada(textoCerrada(S.answered.length, TOTAL_QUESTIONS).replace(/Todavía no tienes nota.*$/, S.answered.length ? 'Deja abierta esta página: si tu docente te pone la nota ahora, aparecerá aquí.' : 'Todavía no tienes nota.')); if (S.answered.length) esperarNota(); }
+}
+/* Carrera terminada por el docente: la nota que registre aparece sola en la pantalla del estudiante */
+async function esperarNota() {
+  const fila = { exam_id: EXAM_ID, course: S.course, student_lastname: S.lastname, student_name: S.name }; if (NO_WRITE || TEST_MODE) return;
+  for (let k = 0; k < 90; k++) {
+    await sleep(k < 30 ? 4000 : 10000); const p = document.querySelector('.sala-cerrada p'); if (!p) return;
+    try { const r = await Store.getResult(fila), este = r && (S.intento === 2 ? r.intento2 : r); if (!este || !este.answers || este.answers.completed !== true) continue;
+      p.textContent = 'Tu docente terminó la carrera y registró tu nota: ' + I.fmtNota(este.grade) + ' sobre 10. Acertaste ' + (este.score || 0) + ' de ' + (este.total || 0) + (este.answers.nota_sobre === 'respondidas' ? ' preguntas respondidas.' : ' preguntas.') + (S.intento === 2 ? ' Tu nota final es ' + I.fmtNota(I.notaFinal(r)) + '.' : ''); return; } catch (e) {}
+  }
 }
 const detenido = () => S.cerrada || S.finished;
 

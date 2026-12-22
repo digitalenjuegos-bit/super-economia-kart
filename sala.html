@@ -32,7 +32,7 @@
       <label>Curso <select id="sCurso"></select></label>
       <div id="sAvisos"></div>
       <div class="ev-row"><button class="ev-btn verde" id="sBtnAbrir" type="button">ABRIR SALA</button></div>
-      <p class="ev-help">Abre la sala antes de que entren los estudiantes. Ellos usan el enlace de siempre y eligen su nombre; quien llegue tarde entra directo a la partida. Deja esta página abierta durante el juego: cerrar la pestaña no cierra la sala. <b>MOSTRAR PODIO</b> solo congela la competencia; los estudiantes pueden seguir respondiendo. <b>DETENER A TODOS</b> cierra la sala y detiene el juego del curso: lo respondido queda guardado, y a quien ya respondió todo se le registra la nota. La posición en la sala no cambia la nota.</p>
+      <p class="ev-help">Abre la sala antes de que entren los estudiantes. Ellos usan el enlace de siempre y eligen su nombre; quien llegue tarde entra directo a la partida. Deja esta página abierta durante el juego: cerrar la pestaña no cierra la sala. <b>MOSTRAR PODIO</b> solo congela la competencia; los estudiantes pueden seguir respondiendo. <b>TERMINAR Y CALIFICAR</b> cierra la carrera en cualquier momento, por ejemplo si se acabó la hora: a quien respondió todo se le registra su nota, y a quien no terminó puedes ponérsela sobre lo que respondió (aciertos entre preguntas respondidas, sobre 10). La posición en la sala no cambia la nota.</p>
     </section>
     <section id="sEspera" hidden>
       <p class="sala-enlace"><span class="sEnlace"></span> <button class="ev-btn azul xs" id="sCopiar" type="button">COPIAR ENLACE</button></p>
@@ -49,6 +49,6 @@
     <p class="sala-red" id="sRed"></p>
   </div>
 </main>
-<script type="module">import { iniciarSalaDocente } from './src/sala/sala-docente.js'; import { crearCircuito } from './src/sala/circuito.js'; iniciarSalaDocente({ mapa: crearCircuito() });</script>
+<script type="module">import { iniciarSalaDocente } from './src/sala/sala-docente.js'; import { crearCircuito } from './src/sala/circuito.js'; import { calificadorKart } from './src/sala/calificador.js'; iniciarSalaDocente({ mapa: crearCircuito(), calificador: calificadorKart() });</script>
 </body>
 </html>

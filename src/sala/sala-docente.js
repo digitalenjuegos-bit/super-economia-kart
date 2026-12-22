@@ -14,8 +14,9 @@ const $ = id => document.getElementById(id), esc = L.escapeHtml, PARAMS = new UR
 const U = (JUEGO.sala && JUEGO.sala.unidad) || '', PLURAL = JUEGO.palabraJugadores || 'jugadores';
 
 const FLECHA_MS = 5000;   /* lo que dura la flecha de subió o bajó */
+/* calificador (opcional): pone nota a quienes no terminaron → { listar({ada,curso,desde,jugadores}), registrar(ada, item) } */
 /* mapa (opcional): dibujo propio del juego en lugar de la ladera → { montar(caja), pintar(jugadores, sala, tono), limpiar() } */
-export function iniciarSalaDocente({ color, mapa } = {}) {
+export function iniciarSalaDocente({ color, mapa, calificador } = {}) {
   const tono = j => (color && color(j.personaje)) || 'hsl(' + (parseInt(L.hashStr(j.id), 36) % 360 || 200) + ' 75% 55%)';
   let banks = [], activa = '', sala = null, lector = null, miId = '', latidoT = 0, ocupado = false, marcas = new Map(), filas = new Map(), filasSala = '', roster = {}, estado = null, estadoT = 0;
   const detalle = j => JUEGO.sala && JUEGO.sala.detalle ? JUEGO.sala.detalle(j) : j.puntos + U;   /* avance que se proyecta */
@@ -25,7 +26,7 @@ export function iniciarSalaDocente({ color, mapa } = {}) {
   function pintar() {
     const e = sala ? sala.estado : 'nada', js = sala ? sala.jugadores : [], on = js.filter(j => j.activo);
     $('sAbrir').hidden = e !== 'nada'; $('sEspera').hidden = e !== 'espera'; $('sVivo').hidden = e !== 'jugando' && e !== 'fin';
-    $('sEmpezar').hidden = e !== 'espera'; $('sTerminar').hidden = e !== 'jugando'; $('sCerrar').hidden = e === 'nada'; if ($('sCerrar').dataset.a !== '1') $('sCerrar').textContent = e === 'espera' ? 'CERRAR SALA' : 'DETENER A TODOS';
+    $('sEmpezar').hidden = e !== 'espera'; $('sTerminar').hidden = e !== 'jugando'; $('sCerrar').hidden = e === 'nada'; if ($('sCerrar').dataset.a !== '1') $('sCerrar').textContent = e === 'espera' ? 'CERRAR SALA' : calificador ? 'TERMINAR Y CALIFICAR' : 'DETENER A TODOS';
     pintarReloj(); pintarFaltan(e, js);
     $('sTitulo').textContent = sala ? nombreAda(sala.ada) + (sala.curso ? ' · ' + sala.curso : '') : 'Sala en línea';
     if (e === 'espera') {
@@ -162,15 +163,47 @@ export function iniciarSalaDocente({ color, mapa } = {}) {
     const js = (sala ? sala.jugadores : []).filter(j => !j.fin && !(j.llegada > 0));
     if (!js.length) { avisoHecho(sala && sala.jugadores.length ? 'Todos terminaron. Pulsa otra vez para cerrar la sala.' : ''); return; }
     const n = js.map(j => j.nombre + (j.activo ? '' : ' (sin señal)'));
-    avisoHecho('⚠ ' + (js.length === 1 ? '1 estudiante no ha terminado: ' : js.length + ' estudiantes no han terminado: ') + n.join(', ').replace(/\.$/, '') + '. Si cierras, lo respondido queda guardado pero todavía no tienen nota' + ((JUEGO.sala && JUEGO.sala.ayudaCierre) || '') + '. Pulsa otra vez el botón rojo para detenerlos.', true);
+    avisoHecho('⚠ ' + (js.length === 1 ? '1 estudiante no ha terminado: ' : js.length + ' estudiantes no han terminado: ') + n.join(', ').replace(/\.$/, '') + '. Si cierras, lo respondido queda guardado pero todavía no tienen nota' + (calificador ? '; enseguida podrás ponérsela sobre lo que respondieron' : (JUEGO.sala && JUEGO.sala.ayudaCierre) || '') + '. Pulsa otra vez el botón rojo para detenerlos.', true);
   }
   doble($('sTerminar'), accion(async () => { await Store.saveSalaCampo('estado', 'fin'); sala = await lector.leer(); }), '¿MOSTRAR PODIO? PULSA OTRA VEZ');
   doble($('sCerrar'), accion(async () => {
-    await Store.cerrarSala();
+    const deja = sala; await Store.cerrarSala();
     if (await Store.getSalaId().catch(() => null)) throw new Error('la sala no se borró');
     sala = null; miId = ''; marcas.forEach(m => m.remove()); marcas.clear(); if (mapa) mapa.limpiar(); avisos(); pintarEnlace();
     avisoHecho('✔ Sala cerrada: el juego se detuvo para todos. Lo respondido quedó guardado y quien terminó todas las preguntas ya tiene su nota.');
+    if (calificador && deja && deja.estado !== 'espera') cierreDe(deja);
   }), '¿SEGURO? PULSA OTRA VEZ', faltan);
+  /* Después de terminar: nota para quienes no acabaron, sobre lo respondido. Las notas no se muestran hasta pedirlas, porque esta página se proyecta */
+  let cierre = null, ESPERA_AVANCES = 6000;
+  async function cierreDe(s) {
+    const caja = document.getElementById('sCierre') || document.createElement('section'); caja.id = 'sCierre'; caja.className = 'ev-card sala-cierre'; $('sAbrir').before(caja);
+    const c = cierre = { ada: s.ada, curso: s.curso, desde: parseInt(String(s.id).slice(1), 36) || Date.now(), jugadores: s.jugadores.map(j => j.id), fuera: new Set(), lista: [], ver: false, hechas: 0 };
+    caja.innerHTML = '<h2>NOTAS DE QUIENES NO TERMINARON</h2><p class="sc-txt" aria-live="polite">Reuniendo las últimas respuestas…</p><div class="sc-lista" hidden></div><div class="ev-row"><button class="ev-btn verde" data-c="ok" type="button" disabled></button><button class="ev-btn gris" data-c="ver" type="button">VER NOTAS</button><button class="ev-btn gris" data-c="no" type="button">AHORA NO</button></div>';
+    const q = x => caja.querySelector(x), ok = q('[data-c=ok]'), ver = q('[data-c=ver]'), no = q('[data-c=no]'); ok.hidden = ver.hidden = true;
+    const leer = async () => { c.lista = await calificador.listar(c); };
+    const van = () => c.lista.filter(x => x.nota !== null && !c.fuera.has(x.id));
+    const pintarCierre = nota => {
+      const con = c.lista.filter(x => x.nota !== null), sin = c.lista.length - con.length, pocas = con.filter(x => x.respondidas < x.total / 2).length, n = van().length;
+      ok.hidden = !con.length; ok.disabled = !n; ok.textContent = n === 1 ? 'REGISTRAR 1 NOTA' : 'REGISTRAR ' + n + ' NOTAS'; ver.hidden = !con.length; ver.textContent = c.ver ? 'OCULTAR NOTAS' : 'VER NOTAS'; no.textContent = con.length ? 'AHORA NO' : 'LISTO';
+      q('.sc-txt').textContent = (nota ? nota + ' ' : '') + (!con.length ? (nota ? '' : 'No quedó nadie a medias con respuestas: no hay notas por poner.') : (con.length === 1 ? '1 estudiante no terminó. Su' : con.length + ' estudiantes no terminaron. Su') + ' nota sería aciertos entre preguntas respondidas, sobre 10.' + (pocas ? ' ' + pocas + (pocas === 1 ? ' respondió' : ' respondieron') + ' menos de la mitad.' : '')) + (sin ? ' ' + sin + (sin === 1 ? ' no respondió ninguna pregunta y queda' : ' no respondieron ninguna pregunta y quedan') + ' sin nota.' : '');
+      const l = q('.sc-lista'); l.hidden = !c.ver || !con.length;
+      l.innerHTML = con.map(x => '<label class="' + (x.respondidas < x.total / 2 ? 'pocas' : '') + '"><input type="checkbox" value="' + esc(x.id) + '"' + (c.fuera.has(x.id) ? '' : ' checked') + '> <b>' + esc(x.nombre) + '</b><span>' + esc(x.curso) + (x.intento === 2 ? ' · 2.º intento' : '') + '</span><span>' + x.aciertos + ' de ' + x.respondidas + ' respondidas (la ADA tiene ' + x.total + ')</span><strong>' + x.nota.toFixed(1) + '</strong></label>').join('');
+      l.querySelectorAll('input').forEach(i => i.addEventListener('change', () => { i.checked ? c.fuera.delete(i.value) : c.fuera.add(i.value); const m = van().length; ok.disabled = !m; ok.textContent = m === 1 ? 'REGISTRAR 1 NOTA' : 'REGISTRAR ' + m + ' NOTAS'; }));
+    };
+    const cargar = async nota => { try { await leer(); if (cierre === c) pintarCierre(nota); } catch (e) { q('.sc-txt').textContent = 'No se pudieron leer los intentos. Revisa el internet.'; ver.hidden = false; ver.textContent = 'REINTENTAR'; c.falla = true; } };
+    ver.addEventListener('click', () => { if (c.falla) { c.falla = false; cargar(); return; } c.ver = !c.ver; pintarCierre(); });
+    no.addEventListener('click', () => { if (cierre === c) cierre = null; caja.remove(); });
+    ok.addEventListener('click', async () => {
+      ok.disabled = ver.disabled = no.disabled = true; let bien = 0; const mal = [];
+      try {
+        const quiero = new Set(van().map(x => x.id)); await leer();                /* por si llegó otra respuesta mientras tanto */
+        for (const x of c.lista.filter(y => quiero.has(y.id) && y.nota !== null)) { ok.textContent = 'REGISTRANDO… ' + (bien + 1); try { await calificador.registrar(c.ada, x); bien++; } catch (e) { if (!/ya tenía nota/.test(e.message)) mal.push(x.nombre + ' (' + e.message + ')'); } }
+      } catch (e) { mal.push(e.message); }
+      ver.disabled = no.disabled = false; c.ver = false;
+      await cargar((bien === 1 ? '✔ 1 nota registrada.' : '✔ ' + bien + ' notas registradas.') + (mal.length ? ' No se pudo con: ' + mal.join(', ') + '. Vuelve a intentarlo.' : ''));
+    });
+    await new Promise(r => setTimeout(r, ESPERA_AVANCES)); if (cierre === c) cargar();
+  }
   /* Cerrar la pestaña no cierra la sala: se avisa antes */
   addEventListener('beforeunload', e => { if (sala && sala.estado !== 'nada') { e.preventDefault(); e.returnValue = ''; } });
   $('sCopiar').addEventListener('click', () => { const t = document.querySelector('.sEnlace').textContent; navigator.clipboard && navigator.clipboard.writeText(t).then(() => { $('sCopiar').textContent = '¡COPIADO!'; setTimeout(() => { $('sCopiar').textContent = 'COPIAR ENLACE'; }, 1500); }); });

@@ -3,7 +3,8 @@
 import { EXAM_ID, TEACHER_KEY_HASH } from '../config.js';
 import * as Store from './store.js';
 import * as I from '../intentos.js';
-import { resumen as salidasDe, fmtFuera, leer as leerSalidas, volver } from '../salidas.js';
+import { resumen as salidasDe, fmtFuera, leer as leerSalidas } from '../salidas.js';
+import { calificarIntento } from '../cierre.js';
 import { iniciarIdukay } from './idukay-panel.js';
 import { buildResultRow, escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions, parseRosterText, courseName, periodKey, rankRows, raceTimeMs, bestLapMs, fmtMs, itemAnalysis } from './logic.js';
 import { QUESTION_BANK } from '../bank.js';
@@ -184,14 +185,14 @@ async function loadEnCurso() {
   $('cursoCount').textContent = '(' + list.length + ')';
   const fecha = t => new Date(t).toLocaleString('es-EC', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   box.innerHTML = !list.length ? '<p class="t-msg">No hay intentos a medias.</p>' :
-    '<p class="t-help"><b>DEJAR TERMINAR</b>: el estudiante puede volver a entrar con su nombre y continuar donde iba durante ' + DIAS_PERMISO + ' días, aunque la ADA esté cerrada, el juego inactivo o la sala cerrada (para quien perdió la conexión). <b>CALIFICAR COMO ESTÁ</b>: pone la nota con lo que respondió; las preguntas que faltan cuentan como no respondidas.</p>' +
+    '<p class="t-help"><b>DEJAR TERMINAR</b>: el estudiante puede volver a entrar con su nombre y continuar donde iba durante ' + DIAS_PERMISO + ' días, aunque la ADA esté cerrada, el juego inactivo o la sala cerrada (para quien perdió la conexión). <b>CALIFICAR COMO ESTÁ</b>: pone la nota con lo que respondió; las preguntas que faltan cuentan como no respondidas. <b>SOBRE LO RESPONDIDO</b>: la nota es aciertos entre preguntas respondidas, sobre 10 (por ejemplo, si se acabó la hora).</p>' +
     '<table><thead><tr><th>Nombre</th><th>Apellido</th><th>Curso</th><th>Intento</th><th>Respondidas</th><th>Salidas</th><th>Última vez</th><th></th></tr></thead><tbody>' + list.map(a => {
       const p = perm[a.id], ok = Store.permisoVigente(p);
       return '<tr><td>' + escapeHtml(a.student_name) + '</td><td>' + escapeHtml(a.student_lastname) + '</td><td>' + escapeHtml(a.course) + '</td><td>' + (a.intento || 1) + '</td><td>' + (a.respondidas || 0) + ' / ' + (a.total || 0) + '</td><td class="sal">' + celdaSalidas((I.desempaquetar(a) || {}).salidas) + '</td><td>' +
         (a.actualizado ? new Date(a.actualizado).toLocaleString('es-EC') : '') + '</td><td class="nowrap">' +
         (ok ? '<span class="t-good">✔ Puede terminar hasta el ' + escapeHtml(fecha(p.hasta)) + '</span> <button class="mk-btn mk-xs" data-quitar="' + escapeHtml(a.id) + '">QUITAR PERMISO</button> '
           : '<button class="mk-btn mk-green mk-xs" data-dejar="' + escapeHtml(a.id) + '">DEJAR TERMINAR</button> ') +
-        '<button class="mk-btn mk-yellow mk-xs" data-calif="' + escapeHtml(a.id) + '">CALIFICAR COMO ESTÁ</button> ' +
+        '<button class="mk-btn mk-yellow mk-xs" data-calif="' + escapeHtml(a.id) + '">CALIFICAR COMO ESTÁ</button> ' + ((a.respondidas || 0) ? '<button class="mk-btn mk-yellow mk-xs" data-calif="' + escapeHtml(a.id) + '" data-sobre="respondidas">SOBRE LO RESPONDIDO</button> ' : '') +
         '<button class="mk-btn mk-red mk-xs" data-rei="' + escapeHtml(a.id) + '">REINICIAR INTENTO</button></td></tr>';
     }).join('') + '</tbody></table>';
   const porId = id => list.find(a => a.id === id);
@@ -208,35 +209,14 @@ async function loadEnCurso() {
   }));
   box.querySelectorAll('[data-calif]').forEach(b => b.addEventListener('click', () => armButton(b, async () => {
     const a = porId(b.dataset.calif); if (!a) return;
-    try { const f = await calificarComoEsta(ex, a); toastT('✔ Nota registrada: ' + I.fmtNota(f.intento2 ? I.nota2(f) : f.grade) + ' (' + (a.respondidas || 0) + ' de ' + (a.total || 0) + ' respondidas).'); }
+    try { const f = await calificarComoEsta(ex, a, b.dataset.sobre); toastT('✔ Nota registrada: ' + I.fmtNota(f.intento2 ? I.nota2(f) : f.grade) + ' (' + (a.respondidas || 0) + ' de ' + (a.total || 0) + ' respondidas).'); }
     catch (e) { toastT('No se pudo calificar (' + e.message + ')'); }
     load();
-  }, 'CALIFICAR COMO ESTÁ')));
+  }, b.textContent)));
 }
-/* Nota con lo respondido en el avance guardado; lo que falta cuenta como no respondido (sobre el total de la ADA) */
-async function calificarComoEsta(ex, a) {
-  const rec = I.desempaquetar(a); if (!rec) throw new Error('el avance no se pudo leer');
-  const answered = (rec.answered || []).filter(x => x && typeof x === 'object'), total = Number(a.total) || answered.length;
-  const gp = Array.isArray(rec.gp) ? rec.gp : [];
+function calificarComoEsta(ex, a, sobre) {
   const code = ex === EXAM_ID ? '' : ex.slice(RESULT_PREFIX.length), b = banks.find(x => x.code === code);
-  const fila = buildResultRow({
-    studentName: a.student_name, studentLastname: a.student_lastname, course: a.course, examId: ex, answered, total,
-    coins: (rec.carry && rec.carry.coins) || 0, scoreGame: rec.gameScore || 0, worlds: [],
-    extra: { game: 'kart', salidas: rec.salidas ? volver(rec.salidas, Date.now(), true) : undefined, periodo: (ROSTER_INFO && ROSTER_INFO.period) || '', exam_title: b ? b.title : (code || 'Banco original'), exam_code: code, character: rec.characterId || '',
-      incompleto: true, respondidas: answered.length, calificado_por_docente: new Date().toISOString(),
-      races: gp.map(r => ({ track: '', trackName: '', position: r.position, timeMs: r.timeMs, points: r.points, lapsMs: r.lapsMs || [] })), best_lap_ms: bestLapMs({ answers: { races: gp } }) }
-  });
-  let final = fila;
-  if ((a.intento || 1) === 2) {
-    const base = (await Store.listResults(ex)).filter(isCompletedRow).find(r => Store.studentKey(r) === a.id);
-    if (!base) throw new Error('no se encontró la nota del primer intento');
-    final = I.combinar(base, fila);
-  }
-  const r = await I.guardarNota(Store, final);
-  if (!r.nueva) throw new Error('ese intento ya tenía nota');
-  await Store.deleteAvance(ex, a.id).catch(() => {});
-  await Store.deletePermiso(ex, a.id).catch(() => {});
-  return r.fila;
+  return calificarIntento({ examId: ex, avance: a, titulo: b ? b.title : '', periodo: (ROSTER_INFO && ROSTER_INFO.period) || '', sobre });
 }
 
 /* ══════════ Estado del juego (activo / inactivo) ══════════ */
