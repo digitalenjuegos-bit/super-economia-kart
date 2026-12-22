@@ -442,7 +442,7 @@ function startSync() {
   S.sync = I.sincronizar({ Store, examId: EXAM_ID, key,
     paquete: () => I.empaquetar(progressRecord(), { lsKey: LS_KEY, nombre: S.name, apellido: S.lastname, curso: S.course, total: TOTAL_QUESTIONS }),
     alGuardar: () => { if (!S.synced) { S.synced = true; if (!S.completed) saveLocalRecord(progressRecord()); } },
-    alPerder: () => { if (!S.completed) showToast(I.AVISO_PERDIDO, 15000); } });
+    alPerder: () => { if (!S.completed && !S.cerrada) showToast(I.AVISO_PERDIDO, 15000); } });
 }
 
 /* ══════════ INTENTOS (fail-open: sin servidor se puede jugar) ══════════

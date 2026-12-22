@@ -318,7 +318,7 @@ export function shortName(r) {
 }
 export function rankRows(rows) {
   const list = (rows || []).filter(isCompletedRow).map(r => ({
-    row: r, name: shortName(r), course: r.course || '', grade: Number(r.grade || 0),
+    row: r, name: shortName(r), course: r.course || '', grade: r.answers.incompleto && r.answers.preguntas_ada ? computeGrade(Number(r.score || 0), r.answers.preguntas_ada) : Number(r.grade || 0),   /* incompleta: cuenta sobre todas las preguntas */
     points: Number((r.answers && r.answers.score_game) || 0), timeMs: raceTimeMs(r), bestLapMs: bestLapMs(r)
   }));
   const t = v => v > 0 ? v : Infinity;

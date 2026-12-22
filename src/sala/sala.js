@@ -40,6 +40,10 @@ export const codificarQuien = q => [limpio(q.nombre).slice(0, 24), limpio(q.curs
 export function decodificarQuien(s) { const a = String(s || '').split('|'); return { nombre: (a[0] || 'Jugador').slice(0, 24), curso: (a[1] || '').slice(0, 12), personaje: (a[2] || '').slice(0, 16) }; }
 /* Primero quienes llegaron a la meta (el que tardó menos desde SU salida); luego por puntos. Mismos puntos, mismo lugar. */
 export function ordenar(jugadores) {
+  if (JUEGO.sala && JUEGO.sala.orden === 'puntos') {   /* opción de config.js: solo por puntos; llegar antes no da ventaja */
+    const l = jugadores.slice().sort((a, b) => b.puntos - a.puntos || a.nombre.localeCompare(b.nombre));
+    let pos = 0, prev = null; l.forEach((j, i) => { if (prev === null || j.puntos !== prev) { pos = i + 1; prev = j.puntos; } j.pos = pos; }); return l;
+  }
   const cmp = (a, b) => (a.llegada > 0 ? a.llegada : Infinity) === (b.llegada > 0 ? b.llegada : Infinity) ? (a.llegada > 0 ? 0 : b.puntos - a.puntos) : (a.llegada > 0 ? a.llegada : Infinity) - (b.llegada > 0 ? b.llegada : Infinity);
   const l = jugadores.slice().sort((a, b) => cmp(a, b) || a.nombre.localeCompare(b.nombre));
   let prev = null; l.forEach((x, i) => { x.pos = prev && cmp(prev, x) === 0 ? prev.pos : i + 1; prev = x; });

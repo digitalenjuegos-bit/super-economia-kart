@@ -93,7 +93,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   /* Tras TERMINAR la sala sigue abierta y los estudiantes siguen jugando: se avisa en grande */
   function abierta() {
     let p = $('sAbierta');
-    if (!p) { p = document.createElement('p'); p.id = 'sAbierta'; p.className = 'lv-warn'; p.hidden = true; p.textContent = '⚠ La sala sigue ABIERTA: los estudiantes todavía pueden jugar. Para detener el juego pulsa DETENER A TODOS y confírmalo.'; $('sVivo').prepend(p); }
+    if (!p) { p = document.createElement('p'); p.id = 'sAbierta'; p.className = 'lv-warn'; p.hidden = true; p.textContent = '⚠ La sala sigue ABIERTA: los estudiantes todavía pueden jugar. Para detener el juego pulsa ' + (calificador ? 'TERMINAR Y CALIFICAR' : 'DETENER A TODOS') + ' y confírmalo.'; $('sVivo').prepend(p); }
     return p;
   }
   function avisoHecho(t, fijo) {

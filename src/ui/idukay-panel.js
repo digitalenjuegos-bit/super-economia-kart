@@ -50,8 +50,9 @@ export function iniciarIdukay({ boton, archivo, caja, cursos, evaluacion, evalId
     });
     /* Sin nota en su paralelo, pero con nota guardada en otro: se avisa y no se escribe */
     filas.forEach(f => { if (f.nota != null) return; for (const o of cs) { if (o === g || !o.m.has(f.i)) continue; const y = o.c.lista[o.m.get(f.i)]; if (y.nota != null) f.otro = { course: o.c.course, nota: y.nota }; } });
+    const guardada = leerLS(GP, []).find(x => x.clave === T.clave && x.b64 === T.b64), env = (guardada && guardada.enviado) || T.enviado, usada = !!(C && env && env.id !== C.id) && env;   /* ya se llenó para otra ADA: esta copia no trae esas notas */
     const vieja = !deHoy(T.fecha), choca = contradice(P.hoja, g.c.course), n = filas.filter(f => f.escribe).length;
-    return { T, P, g, filas, col, C, por: auto && auto.col === col ? auto.por : '', ajena, vieja, choca, n, lista: n > 0 && !vieja && (!(choca || ajena) || T.seguro), otros: filas.filter(f => f.otro).length, libres: g.c.lista.map((x, j) => ({ x, j })).filter(o => !usados.has(o.j)) };
+    return { T, P, g, filas, col, C, por: auto && auto.col === col ? auto.por : '', ajena, vieja, usada, choca, n, lista: n > 0 && !vieja && !usada && (!(choca || ajena) || T.seguro), otros: filas.filter(f => f.otro).length, libres: g.c.lista.map((x, j) => ({ x, j })).filter(o => !usados.has(o.j)) };
   }
   let previo = '';
   function pintar(forzar) {
@@ -60,7 +61,7 @@ export function iniciarIdukay({ boton, archivo, caja, cursos, evaluacion, evalId
     if (!de.some(x => x.t.clave === ver) && !(forzar && ver)) ver = de.length ? de[0].t.clave : '';
     const act = RS.find(x => x.t.clave === ver);
     if (!act && !aviso) { caja.hidden = true; caja.innerHTML = ''; previo = ''; return; }
-    const html = aviso + (de.length ? '<div class="idu-chips">' + de.map(({ t, R }) => { const f = R.g.c.lista.filter(x => x.nota == null).length; return '<button data-ver="' + esc(t.clave) + '" class="' + (t.clave === ver ? 'on ' : '') + (R.vieja ? 'vieja' : R.n ? 'lista' : '') + '"><b>Idukay ' + esc(R.g.c.course) + '</b> ' + (R.vieja ? 'plantilla de otro día' : !R.col ? 'elige la ADA' : R.n + (R.n === 1 ? ' nota lista' : ' notas listas') + (f ? ' · faltan ' + f : '')) + '</button>'; }).join('') + '</div>' : '') + (act ? cuerpo(act) : '') +
+    const html = aviso + (de.length ? '<div class="idu-chips">' + de.map(({ t, R }) => { const f = R.g.c.lista.filter(x => x.nota == null).length; return '<button data-ver="' + esc(t.clave) + '" class="' + (t.clave === ver ? 'on ' : '') + (R.vieja || R.usada ? 'vieja' : R.n ? 'lista' : '') + '"><b>Idukay ' + esc(R.g.c.course) + '</b> ' + (R.vieja ? 'plantilla de otro día' : R.usada ? 'descárgala otra vez' : !R.col ? 'elige la ADA' : R.n + (R.n === 1 ? ' nota lista' : ' notas listas') + (f ? ' · faltan ' + f : '')) + '</button>'; }).join('') + '</div>' : '') + (act ? cuerpo(act) : '') +
       '<div class="t-actions"><button class="mk-btn mk-xs" data-idu="ocultar">CERRAR AVISO</button></div>'.repeat(aviso ? 1 : 0);
     caja.hidden = false; if (!forzar && html === previo) return; previo = html; caja.innerHTML = html; enlazar(act && act.R, act && act.t);
   }
@@ -72,6 +73,7 @@ export function iniciarIdukay({ boton, archivo, caja, cursos, evaluacion, evalId
       '<p class="t-help">Notas de <b>' + esc(evaluacion()) + '</b>. La plantilla se guarda solo en este navegador; no la uses en un equipo compartido.</p>' +
       '<p class="idu-par">Las notas van a: <b>' + esc(R.g.c.course) + '</b> <b class="idu-ada">' + (R.C ? esc(R.C.nombre) : 'elige la ADA') + '</b> <span>' + R.g.m.size + ' de ' + P.estudiantes.length + ' nombres coinciden' + (P.hoja ? ' · hoja de Idukay: ' + esc(P.hoja) : '') + ' · descargada ' + (R.vieja ? 'el ' + new Date(T.fecha).toLocaleDateString('es-EC') : 'hoy a las ' + hora(T.fecha)) + '</span></p>' +
       (R.vieja ? '<p class="t-bad idu-msg"><b>Descarga la plantilla otra vez.</b> Esta es de otro día y también trae las notas de las demás ADAs: si allí cambiaste alguna después, se perdería el cambio.</p>' : '') +
+      (R.usada && !R.vieja ? '<p class="t-bad idu-msg"><b>Descarga la plantilla otra vez.</b> Con esta ya llenaste «' + esc(R.usada.ada) + '». Si la usas también para «' + esc(R.C.nombre) + '», las notas de la primera podrían perderse, porque esta copia no las trae.</p>' : '') +
       (R.choca ? '<p class="t-bad idu-msg"><b>Revisa el paralelo.</b> Los nombres son de ' + esc(R.g.c.course) + ', pero la hoja de Idukay dice «' + esc(P.hoja) + '».</p>' : '') +
       (R.ajena ? '<p class="t-bad idu-msg"><b>Revisa la ADA.</b> «' + esc(R.C.nombre) + '» de Idukay ya la usaste para otra evaluación del juego: ' + esc(R.ajena.tituloEval || R.ajena.eval) + '.</p>' : '') +
       (R.choca || R.ajena ? '<label class="idu-todas"><input type="checkbox" id="iduSeguro"' + (T.seguro ? ' checked' : '') + '> Ya lo revisé: es correcto</label>' : '') +
@@ -120,6 +122,8 @@ export function iniciarIdukay({ boton, archivo, caja, cursos, evaluacion, evalId
     if (e.data.idukayKart === 'recibido') avisar('✔ Archivo listo en la pestaña de Idukay.');
     if (e.data.idukayKart === 'fallo') avisar('No se pudo pasar el archivo a Idukay. Usa DESCARGAR LLENA.');
   });
+  /* Otro panel abierto (de este u otro juego) cambió las plantillas: se releen para no pisarlas */
+  addEventListener('storage', async e => { if (e.key !== GP) return; await cargarCFB(); todas = leerLS(GP, []).map(x => { const y = todas.find(t => t.clave === x.clave && t.b64 === x.b64); if (y) { y.enviado = x.enviado; return y; } try { return nueva(x.nombre, de64(x.b64), x.recibida, x.enviado); } catch (er) { return null; } }).filter(Boolean); pintar(); });
   postMessage({ idukayKart: 'hola' }, location.origin);
   /* Plantillas de otras veces: se abren solas. Las de hace más de 7 días se borran */
   (async () => {
