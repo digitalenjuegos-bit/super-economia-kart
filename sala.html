@@ -12,8 +12,10 @@
   <header class="lv-head">
     <div><div class="lv-brand"><span id="sJuego"></span> · SALA EN LÍNEA</div><h1 id="sTitulo">Sala en línea</h1></div>
     <div class="lv-tools">
+      <span class="sala-reloj" id="sReloj" hidden></span>
+      <button class="ev-btn gris" id="sRenovar" type="button" hidden></button>
       <button class="ev-btn verde" id="sEmpezar" type="button" hidden>▶ EMPEZAR</button>
-      <button class="ev-btn amarillo" id="sTerminar" type="button" hidden>TERMINAR Y VER PODIO</button>
+      <button class="ev-btn amarillo" id="sTerminar" type="button" hidden>MOSTRAR PODIO</button>
       <button class="ev-btn rojo" id="sCerrar" type="button" hidden>CERRAR SALA</button>
       <button class="ev-btn azul" id="sPantalla" type="button">PANTALLA COMPLETA</button>
     </div>
@@ -28,8 +30,8 @@
       <label>Evaluación <select id="sAda"></select></label>
       <label>Curso <select id="sCurso"></select></label>
       <div id="sAvisos"></div>
-      <div class="ev-row"><button class="ev-btn amarillo" id="sActivar" type="button" hidden>ACTIVAR EL JUEGO 45 MIN</button><button class="ev-btn verde" id="sBtnAbrir" type="button">ABRIR SALA</button></div>
-      <p class="ev-help">Abre la sala antes de que entren los estudiantes. Ellos usan el enlace de siempre y eligen su nombre; quien llegue tarde entra directo a la partida. Deja esta página abierta durante el juego: cerrar la pestaña no cierra la sala. <b>TERMINAR Y VER PODIO</b> solo congela la competencia y muestra el podio; los estudiantes pueden seguir respondiendo. Al <b>cerrar la sala</b> (CERRAR SALA y confirmar) se detiene el juego de todos: lo respondido queda guardado, y a quien ya respondió todo se le registra la nota. La posición en la sala no cambia la nota.</p>
+      <div class="ev-row"><button class="ev-btn verde" id="sBtnAbrir" type="button">ABRIR SALA</button></div>
+      <p class="ev-help">Abre la sala antes de que entren los estudiantes. Ellos usan el enlace de siempre y eligen su nombre; quien llegue tarde entra directo a la partida. Deja esta página abierta durante el juego: cerrar la pestaña no cierra la sala. <b>MOSTRAR PODIO</b> solo congela la competencia; los estudiantes pueden seguir respondiendo. <b>DETENER A TODOS</b> cierra la sala y detiene el juego del curso: lo respondido queda guardado, y a quien ya respondió todo se le registra la nota. La posición en la sala no cambia la nota.</p>
     </section>
     <section id="sEspera" hidden>
       <p class="sala-enlace"><span class="sEnlace"></span> <button class="ev-btn azul xs" id="sCopiar" type="button">COPIAR ENLACE</button></p>
@@ -39,8 +41,10 @@
     <section id="sVivo" hidden>
       <div class="sala-podio" id="sPodio" hidden></div>
       <p class="sala-resumen" id="sResumen"></p>
+      <p class="sala-regla" id="sRegla"></p>
       <div class="sala-vivo"><div class="sala-monte" id="sMonte"><em>🏁</em></div><ol class="sala-tabla" id="sTabla"></ol></div>
     </section>
+    <div class="sala-faltan" id="sFaltan" hidden></div>
     <p class="sala-red" id="sRed"></p>
   </div>
 </main>

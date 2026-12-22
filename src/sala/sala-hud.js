@@ -3,14 +3,15 @@
    Solo adorno: no lee ni cambia la nota. */
 import { JUEGO } from './config.js';
 const el = (tag, cls, t) => { const e = document.createElement(tag); if (cls) e.className = cls; if (t != null) e.textContent = t; return e; };
-const valor = j => j.puntos + ((JUEGO.sala && JUEGO.sala.unidad) || '');
+/* JUEGO.sala.valor(j): cómo se lee el avance en este juego (si no, puntos + unidad). JUEGO.sala.rotulo: título del recuadro */
+const valor = j => JUEGO.sala && JUEGO.sala.valor ? JUEGO.sala.valor(j) : j.puntos + ((JUEGO.sala && JUEGO.sala.unidad) || '');
 
 export function tableroSala(sala, { alTerminar } = {}) {
   const caja = el('div', 'sala-chip'), lugar = el('b'), ol = el('ol'); caja.append(lugar, ol); caja.hidden = true; document.body.append(caja);
   let fin = null;
   sala.alCambiar(s => {
     const js = s ? s.jugadores : [], yo = s && s.yo; caja.hidden = js.length < 2; if (!s) return;
-    lugar.textContent = yo ? '👥 Vas ' + yo.pos + '.º de ' + js.length : '👥 ' + js.length + ' en la sala';
+    lugar.textContent = yo ? '👥 ' + ((JUEGO.sala && JUEGO.sala.rotulo) || 'Vas') + ' ' + yo.pos + '.º de ' + js.length : '👥 ' + js.length + ' en la sala';
     const ver = js.slice(0, 3); if (yo && !ver.includes(yo)) ver.push(yo);
     ol.textContent = ''; ver.forEach(j => { const li = el('li', j === yo ? 'yo' : null); li.append(el('span', null, j.pos + '. ' + j.nombre), el('em', null, j.llegada > 0 ? '🏁' : valor(j))); ol.append(li); });
     if (s.estado === 'fin' && !fin) { fin = s; if (alTerminar) alTerminar(s); }
@@ -19,10 +20,23 @@ export function tableroSala(sala, { alTerminar } = {}) {
 }
 export const textoFin = s => (s.yo && s.jugadores.length > 1 ? 'La competencia terminó: quedaste ' + s.yo.pos + '.º de ' + s.jugadores.length + '. ' : 'La competencia terminó. ') + 'Sigue a tu ritmo: tu nota depende de tus respuestas.';
 export const textoCerrada = (hechas, total) => 'Tu docente cerró la sala. Tu avance quedó guardado: respondiste ' + hechas + ' de ' + total + ' preguntas. Todavía no tienes nota; si tu docente te lo indica, vuelve a entrar con tu nombre y continúas donde ibas.';
-export function tarjetaSala(s) {
-  if (!s || !s.yo || s.jugadores.length < 2) return null;
-  const t = el('div', 'ev-card sala-fin');
-  t.append(el('h3', null, '👥 Tu sala'), el('p', null, (s.estado === 'fin' ? 'Quedaste ' : 'Por ahora vas ') + s.yo.pos + '.º de ' + s.jugadores.length + (s.yo.llegada > 0 ? ': ¡llegaste a la meta!' : ', con ' + valor(s.yo) + '.')),
-    el('p', null, 'La competencia es solo por diversión: tu nota depende únicamente de tus respuestas.'));
+/* Tarjeta de la pantalla final. Con la sala como segundo dato se mantiene al día: quien termina primero en su equipo
+   puede perder el puesto después, y al final ve el podio. */
+export function tarjetaSala(s, sala) {
+  if (!sala && (!s || !s.yo || s.jugadores.length < 2)) return null;
+  const t = el('div', 'ev-card sala-fin'); let ultima = null;
+  const pintar = x => {
+    const cierre = !x; if (x) ultima = x; const u = ultima;
+    t.hidden = !u || !u.yo || u.jugadores.length < 2; if (t.hidden) return;
+    const corren = u.jugadores.filter(j => !j.fin && !(j.llegada > 0) && j.activo).length, listo = u.estado === 'fin' || (!corren && cierre);
+    t.textContent = '';
+    t.append(el('h3', null, '👥 Tu sala' + (u.estado === 'fin' ? ' · Resultado final' : '')),
+      el('p', null, (listo ? 'Quedaste ' : cierre ? 'La sala se cerró cuando ibas ' : 'Por ahora vas ') + u.yo.pos + '.º de ' + u.jugadores.length + (u.yo.llegada > 0 ? ': ¡llegaste a la meta!' : ', con ' + valor(u.yo) + '.')));
+    if (!listo && !cierre && corren) t.append(el('p', null, (corren === 1 ? 'Todavía juega 1 compañero' : 'Todavía juegan ' + corren + ' compañeros') + ': tu puesto puede cambiar.'));
+    if (listo) { const ol = el('ol', 'sala-top'); u.jugadores.slice(0, 3).forEach(j => ol.append(el('li', j === u.yo ? 'yo' : null, (['🥇', '🥈', '🥉'][j.pos - 1] || j.pos + '.') + ' ' + j.nombre))); t.append(ol); }
+    t.append(el('p', null, 'La competencia es solo por diversión: tu nota depende únicamente de tus respuestas.'));
+  };
+  pintar(s);
+  if (sala && sala.seguir && !(s && s.estado === 'fin')) sala.seguir(pintar, () => t.isConnected);
   return t;
 }

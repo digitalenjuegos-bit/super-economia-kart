@@ -483,8 +483,28 @@ function revisarPermiso(v) {
   }).catch(() => {});
 }
 const conPermiso = nombre => !!(S.permiso && S.permiso.nombre === nombre);
-const MSG_INACTIVO = 'El juego <b>no está activo</b> en este momento. Tu docente lo activa durante la clase: cuando te avise, recarga esta página.';
-function cerrarPorInactivo() { S.msgCierre = MSG_INACTIVO; if (conPermiso($('studentSelect').value.trim())) return; showNameError(MSG_INACTIVO); $('btnStart').dataset.closed = '1'; $('btnStart').disabled = true; }
+const MSG_INACTIVO = 'El juego <b>no está activo</b> en este momento. Tu docente lo activa durante la clase: quédate aquí y la página se abrirá sola.';
+function cerrarPorInactivo() { S.msgCierre = MSG_INACTIVO; if (conPermiso($('studentSelect').value.trim())) return; showNameError(MSG_INACTIVO); $('btnStart').dataset.closed = '1'; $('btnStart').disabled = true; esperarActivacion(); }
+/* Con el juego inactivo se pregunta cada 10 s y, al activarse, se recarga sola: así llegan también el tema y la nómina del momento */
+const ELEGIDO = 'kart_elegido';
+let esperando = false;
+async function esperarActivacion() {
+  if (esperando || TEST_MODE || NO_WRITE) return; esperando = true;
+  for (;;) {
+    await sleep(9000 + Math.random() * 2000);   /* repartido, para que el curso no recargue a la vez */
+    if (mode !== 'title' || S.starting || TEST_MODE || !$('modal-rules').hidden || !$('modal-tkey').hidden || conPermiso($('studentSelect').value.trim())) continue;
+    let activo = false; try { activo = Store.estaActivo(await Store.getEstado()); } catch (e) {}
+    if (!activo || mode !== 'title' || S.starting) continue;
+    try { sessionStorage.setItem(ELEGIDO, JSON.stringify([selectedCourse(), $('studentSelect').value])); } catch (e) {}
+    location.reload(); return;
+  }
+}
+function recuperarElegido() {
+  let v = null; try { v = JSON.parse(sessionStorage.getItem(ELEGIDO) || 'null'); sessionStorage.removeItem(ELEGIDO); } catch (e) {}
+  if (!v || !v[1]) return;
+  const o = [...$('studentSelect').options].find(x => x.value === v[1] && x.parentNode.label === v[0]);
+  if (o) { o.selected = true; onStudentChange(); }
+}
 function onStartClick() {
   initAudio();
   const sel = $('studentSelect');
@@ -781,6 +801,7 @@ async function unirseASala() {
   sala = await entrarSala({ personaje: S.characterId, sesion: { prueba: TEST_MODE, examen: { codigo: EXAM.code || 'original' }, estudiante: { curso: S.course, nombre: S.name, apellido: S.lastname } } });
   if (!sala) return;
   tablero = tableroSala(sala, { alTerminar: s => { if (!S.finished) showToast(textoFin(s), 7000); } });
+  document.body.classList.toggle('en-sala', !sala.solo);
   sala.alCerrarse(() => alCerrarSala());
   sala.mover(posicionSala);
 }
@@ -794,7 +815,8 @@ function posicionSala() {
   const hechas = S.clearedWorlds.length, av = hechas + parteDePista();
   /* Llega primero quien corre más rápido: el tiempo de carrera no cuenta lo que se tarda en leer las preguntas */
   const llego = hechas >= WORLDS.length && S.gp.length >= WORLDS.length && S.gp.every(r => r.timeMs > 0);
-  return { lugar: S.worldIndex, dx: 0, dy: 0, puntos: Math.round(av * 1000), prog: av / WORLDS.length, llegada: llego ? Math.max(1, Math.round(S.gp.reduce((s, r) => s + r.timeMs, 0) / 1000)) : 0 };
+  const enPista = game && game.worldIndex === S.worldIndex && !S.gp.some(r => r.w === S.worldIndex) ? game.raceTime || 0 : 0;
+  return { lugar: S.worldIndex, dx: (S.gp.reduce((s, r) => s + (r.timeMs || 0), 0) + enPista) / 1000, dy: S.answered.length, puntos: Math.round(av * 1000), prog: av / WORLDS.length, llegada: llego ? Math.max(1, Math.round(S.gp.reduce((s, r) => s + r.timeMs, 0) / 1000)) : 0 };
 }
 /* El docente cerró la sala o se acabó el tiempo de clase (porHora): se detiene la carrera. Con todo respondido se registra la nota; si faltan portales,
    el avance queda guardado sin nota y sin gastar el intento. */
@@ -1165,7 +1187,7 @@ function endGame() {
   if (S.finished) return;
   S.finished = true; S.completed = true;
   if (tablero) tablero.quitar();
-  if (sala) sala.terminar().then(s => { const t = tarjetaSala(tablero.fin || s); if (t) document.querySelector('#screen-final .final-wrap').append(t); }).catch(() => {});   /* en paralelo: no demora ni condiciona la nota */
+  if (sala) sala.terminar().then(s => { const t = tarjetaSala(tablero.fin || s, sala); if (t) document.querySelector('#screen-final .final-wrap').append(t); }).catch(() => {});   /* en paralelo: no demora ni condiciona la nota */
   mode = 'final'; setBodyMode('final');
   pauseGame(); call('setTouchControls', false); hideBanner();
   const correct = correctCount();
@@ -1596,6 +1618,7 @@ function enableTestMode() {
   bindEvents();
   updateSoundLabels();
   $('btnStart').disabled = true;
+  recuperarElegido();
   loadSettings();
   loadLapRecords();
   schedulePendingRetry(2500);

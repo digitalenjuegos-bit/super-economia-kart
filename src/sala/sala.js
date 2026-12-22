@@ -58,6 +58,7 @@ export function crearVigia(limite) {
     cambio(k) { const x = v.get(k); return !!x && x.cambio; }
   };
 }
+export const idJugador = (curso, apellido, nombre) => 'j' + L.hashStr(Store.studentKey({ course: curso, student_lastname: apellido, student_name: nombre }));
 const conLimite = (p, ms = 8000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('tiempo de espera agotado')), ms))]);
 const dormir = ms => new Promise(r => setTimeout(r, ms));
 
@@ -99,10 +100,10 @@ export async function entrarSala({ sesion, personaje = '' }) {
   /* El docente en modo prueba entra con un nombre inventado, distinto en cada pestaña */
   const azar = Math.random().toString(36).slice(2, 6);
   const yo = sesion.prueba ? { id: 'prueba' + azar, nombre: 'Docente ' + azar.toUpperCase(), curso: 'PRUEBA' }
-    : { id: 'j' + L.hashStr(Store.studentKey({ course: e.curso, student_lastname: e.apellido, student_name: e.nombre })), nombre: L.shortName({ student_name: e.nombre, student_lastname: e.apellido }), curso: e.curso };
+    : { id: idJugador(e.curso, e.apellido, e.nombre), nombre: L.shortName({ student_name: e.nombre, student_lastname: e.apellido }), curso: e.curso };
   const id = viva.id, lector = crearLector(), latido = crearVigia(SIN_DOCENTE);
   const anterior = decodificar((viva.p || {})[yo.id]);          /* al recargar la página sigue donde iba */
-  let seq = Date.now() % 100000, fuera = false, ultima = null, oyentes = [], leerPos = null, ultimoTxt = '', ultimoEnvio = 0, enVuelo = null, acabada = false, alCerrar = null;
+  let cerrada = false, seq = Date.now() % 100000, fuera = false, ultima = null, oyentes = [], leerPos = null, ultimoTxt = '', ultimoEnvio = 0, enVuelo = null, acabada = false, alCerrar = null;
   const pos = () => (leerPos && leerPos()) || anterior || { lugar: 0, dx: 0, dy: 0, puntos: 0, prog: 0, llegada: 0 };
   const presentarse = () => conLimite(Store.saveSalaQuien(yo.id, codificarQuien(Object.assign({ personaje }, yo))));
   const enviar = (extra) => { const m = Object.assign({}, pos(), extra); ultimoTxt = codificar(m, 0); ultimoEnvio = Date.now(); return conLimite(Store.saveSalaPos(yo.id, codificar(m, ++seq))); };
@@ -129,10 +130,10 @@ export async function entrarSala({ sesion, personaje = '' }) {
   function salaDeEspera() {
     return new Promise(listo => {
       const ov = document.createElement('div'); ov.className = 'ev-overlay sala-espera'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
-      ov.innerHTML = '<div class="ev-card"><h2>SALA DE ESPERA</h2><p class="sala-sub">Estás dentro como <b></b> Todos empiezan a la vez cuando tu docente lo indique.</p>' +
+      ov.innerHTML = '<div class="ev-card"><h2>SALA DE ESPERA</h2><p class="sala-sub">Estás dentro como <b></b> Todos empiezan a la vez cuando tu docente lo indique.</p><p class="sala-regla"></p>' +
         '<p class="sala-n" aria-live="polite"></p><div class="sala-lista"></div><p class="sala-aviso" hidden></p><button class="ev-btn gris" type="button" hidden>JUGAR SIN SALA</button></div>';
       document.body.append(ov);
-      ov.querySelector('b').textContent = yo.nombre;
+      ov.querySelector('b').textContent = yo.nombre + '.'; ov.querySelector('.sala-regla').textContent = JUEGO.sala.regla || '';
       const n = ov.querySelector('.sala-n'), lista = ov.querySelector('.sala-lista'), aviso = ov.querySelector('.sala-aviso'), boton = ov.querySelector('button');
       let fin = false, fallos = 0, bien = Date.now(), latidoVal, latidoT = Date.now();
       const cerrar = r => { if (fin) return; fin = true; ov.remove(); listo(r); };
@@ -172,7 +173,7 @@ export async function entrarSala({ sesion, personaje = '' }) {
         if (fuera) return;
         const es = await mirar(); if (fuera) return;
         /* El docente la cerró a propósito (un fallo de internet no llega aquí: lanza error) */
-        if (!es) { fuera = true; ultima = null; avisar(); if (alCerrar) alCerrar(); return; }
+        if (!es) { fuera = true; cerrada = true; ultima = null; avisar(); if (alCerrar) alCerrar(); return; }
         /* Carrera terminada: posiciones congeladas; solo queda atento al cierre */
         if (ultima.estado === 'fin') { if (!acabada) { acabada = true; avisar(); } espera = 4000; continue; }
         if (!ultima.docente) ultima = null;               /* sala olvidada: no mostrar a nadie; si revive, vuelve sola */
@@ -189,9 +190,24 @@ export async function entrarSala({ sesion, personaje = '' }) {
     async terminar() {
       if (fuera) return ultima;
       /* Tras TERMINAR ya no se mandan posiciones, pero sí que este jugador llegó al final (para el aviso de cierre) */
-      if (acabada) { fuera = true; try { await conLimite(enviar({ fin: true }), 5000); } catch (err) {} return ultima; }
+      /* con la posición congelada: el podio ya proyectado no cambia porque alguien termine después */
+      if (acabada) { fuera = true; try { await conLimite(enviar(Object.assign({}, decodificar(ultimoTxt), { fin: true })), 5000); } catch (err) {} return ultima; }
       fuera = true;
       try { return await conLimite((async () => { if (enVuelo) await enVuelo.catch(() => {}); await enviar({ fin: true }); return (await mirar()) ? ultima : null; })(), 5000); } catch (err) { return null; }
+    },
+    /* Después de terminar(): sigue mirando para que el puesto de la pantalla final no quede viejo. f(sala) en cada cambio y
+       f(null) si el docente la cierra. Se detiene con el podio, con el cierre, o cuando sigue() dice que ya no hace falta. */
+    async seguir(f, sigue = () => true) {
+      let avisada = false;
+      while (!cerrada) {
+        await dormir(4000); if (!sigue()) return;
+        try {
+          if (!(await mirar())) return f(null);
+          f(ultima); if (ultima.estado === 'fin') return;
+          /* El último envío pudo perderse sin internet: se repite hasta que la sala lo tenga */
+          if (!(ultima.yo && ultima.yo.fin) && !avisada) { avisada = true; await enviar({ fin: true }).catch(() => { avisada = false; }); }
+        } catch (err) {}
+      }
     }
   };
 }
@@ -208,7 +224,8 @@ function soloCierre(id, para) {
       if (id) return vigilar();
       (async () => { while (on) { await dormir(5000); if (!on) return; try { const v = await conLimite(Store.getSala()); if (!salaPara(v, para, ['espera', 'jugando', 'fin'])) return; id = v.id; if (on) vigilar(); return; } catch (err) {} } })();
     },
-    async terminar() { on = false; parar(); return null; }
+    async terminar() { on = false; parar(); return null; },
+    async seguir() {}
   };
 }
 

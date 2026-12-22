@@ -224,8 +224,12 @@ body.ev-live { background: #0d1b4a; color: #fff; }
 .sala-podio { display: flex; justify-content: center; align-items: flex-end; gap: 14px; margin: 14px 0; } .sala-podio div { background: rgba(255, 255, 255, .12); border-radius: 14px 14px 0 0; padding: 12px 22px; text-align: center; font-size: clamp(18px, 2.2vw, 30px); display: grid; justify-items: center; gap: 4px; }
 .sala-podio i { width: 44px; height: 44px; border-radius: 50%; background: var(--c); border: 4px solid #fff; } .sala-podio .p1 { order: 2; padding-bottom: 46px; background: rgba(255, 215, 0, .28); } .sala-podio .p2 { order: 1; padding-bottom: 26px; } .sala-podio .p3 { order: 3; }
 @media (max-width: 800px) { .sala-vivo { grid-template-columns: 1fr; } .sala-monte { height: 50vh; } .sala-tabla { height: auto; } }
+.sala-reloj { align-self: center; font: 800 18px var(--ev-fuente); color: #cfe0ff; padding: 0 6px; font-variant-numeric: tabular-nums; } .sala-reloj.poco { color: #ffd54a; }
+.sala-pag .sala-regla { color: #b8c6ff; margin: 0 0 10px; } .sala-pag .sala-regla:empty, .sala-espera .sala-regla:empty { display: none; }
+.sala-faltan { margin: 18px 0 6px; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; color: #b8c6ff; font-weight: 700; } .sala-faltan b { color: #ffd54a; margin-right: 4px; } .sala-faltan span { border: 1px dashed rgba(184, 198, 255, .5); border-radius: 8px; padding: 3px 10px; }
 /* Recuadro del juego con el lugar en la sala (sala-hud.js). Cada juego lo ubica con .sala-chip en su hoja */
 .sala-chip { position: fixed; left: 14px; top: 10px; z-index: 12; min-width: 170px; background: rgba(255, 255, 255, .92); border-radius: 12px; padding: 8px 12px; font: 700 13px var(--ev-fuente); color: #2b2d42; box-shadow: 0 3px 10px rgba(0, 0, 0, .15); pointer-events: none; }
 .sala-chip b { font-size: 15px; } .sala-chip ol { list-style: none; margin: 4px 0 0; padding: 0; } .sala-chip li { display: flex; justify-content: space-between; gap: 12px; padding: 1px 0; } .sala-chip li.yo { color: #c2410c; } .sala-chip em { font-style: normal; white-space: nowrap; }
 .sala-fin { text-align: center; } .sala-fin h3 { margin: 0 0 6px; } .sala-fin p { margin: 4px 0; } .sala-fin p:first-of-type { font-weight: 800; }
 @media (max-width: 900px) { .sala-chip { min-width: 0; padding: 5px 9px; } .sala-chip ol { display: none; } }
+.sala-top { list-style: none; margin: 8px 0; padding: 0; font-weight: 800; } .sala-top .yo { color: #c2410c; }

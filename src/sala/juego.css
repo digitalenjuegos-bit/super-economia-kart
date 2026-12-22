@@ -31,8 +31,14 @@
 .sala-fin { text-align: center; } .sala-fin h3 { margin: 0 0 6px; } .sala-fin p { margin: 4px 0; } .sala-fin p:first-of-type { font-weight: 800; }
 @media (max-width: 900px) { .sala-chip { min-width: 0; padding: 5px 9px; } .sala-chip ol { display: none; } }
 
+.sala-top { list-style: none; margin: 8px 0; padding: 0; font-weight: 800; } .sala-top .yo { color: #c2410c; }
 /* Ajustes del kart */
 .ev-overlay .ev-card, .sala-fin { color: var(--ev-texto); font-family: var(--ev-fuente); }
 .sala-chip { left: 118px; top: 14px; } .sala-fin { margin: 14px 0 0; }
 body.has-banner .sala-chip, body.card-open .sala-chip { display: none; }
 @media (max-width: 900px) { .sala-chip { left: 12px; top: 130px; } }
+/* En sala hay dos puestos: el del curso manda (recuadro) y el de la pista, contra la computadora, va rotulado y más pequeño */
+.hud-br::before { content: 'EN LA PISTA'; display: none; position: absolute; right: 0; bottom: 100%; font: 900 12px var(--ev-fuente); letter-spacing: .06em; color: #fff; background: rgba(7, 22, 80, .75); border-radius: 8px; padding: 3px 8px; white-space: nowrap; }
+body.en-sala .hud-br::before { display: block; } body.en-sala .hud-pos { zoom: .72; }
+body.en-sala .sala-chip b { font-size: 17px; }
+@media (max-width: 900px) { .hud-br::before { font-size: 9px; padding: 2px 6px; bottom: auto; top: 100%; } }
