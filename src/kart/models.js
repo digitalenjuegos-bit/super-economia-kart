@@ -1403,13 +1403,13 @@ function gateFrameGeo(color) {
     const light = new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.45).getHex();
     for (const sx of [-1, 1]) {
       m.add(G.rbox(0.85, 0.5, 0.85, 1, 0.1), C.dark, SLOT.PLASTIC, [sx * x0, 0.25, 0]);
-      m.add(G.cyl(1, 1, 20), color, SLOT.PAINT, [sx * x0, 0.5 + H / 2, 0], null, [tb, H, tb]);
-      for (let i = 0; i < 6; i++) m.add(G.torus(0.22, 6, 16), i % 2 ? C.white : light, SLOT.PAINT, [sx * x0, 0.85 + i * 0.8, 0], [PI / 2, 0, 0], tb * 1.08);
-      m.add(G.sphere(16, 10), C.gold, SLOT.GOLD, [sx * x0, 0.55, 0], null, [tb * 1.25, 0.12, tb * 1.25]);
+      m.add(G.cyl(1, 1, 14), color, SLOT.PAINT, [sx * x0, 0.5 + H / 2, 0], null, [tb, H, tb]);
+      for (let i = 0; i < 6; i++) m.add(G.torus(0.22, 4, 12), i % 2 ? C.white : light, SLOT.PAINT, [sx * x0, 0.85 + i * 0.8, 0], [PI / 2, 0, 0], tb * 1.08);
+      m.add(G.sphere(12, 5), C.gold, SLOT.GOLD, [sx * x0, 0.55, 0], null, [tb * 1.25, 0.12, tb * 1.25]);
     }
     // medio arco elíptico
-    m.add(G.torus(tb / Rr, 12, 32, PI), color, SLOT.PAINT, [0, 0.5 + H, 0], null, [Rr, Rr * sy, Rr]);
-    m.add(G.torus((tb * 0.45) / (Rr + tb * 0.75), 6, 32, PI), light, SLOT.PAINT, [0, 0.5 + H, 0.0], null, [Rr + tb * 0.85, (Rr + tb * 0.85) * sy, Rr + tb * 0.85]);
+    m.add(G.torus(tb / Rr, 9, 24, PI), color, SLOT.PAINT, [0, 0.5 + H, 0], null, [Rr, Rr * sy, Rr]);
+    m.add(G.torus((tb * 0.45) / (Rr + tb * 0.75), 5, 24, PI), light, SLOT.PAINT, [0, 0.5 + H, 0.0], null, [Rr + tb * 0.85, (Rr + tb * 0.85) * sy, Rr + tb * 0.85]);
     // peana dorada para la letra
     m.add(G.rbox(1.1, 0.3, 0.6, 1, 0.1), C.gold, SLOT.GOLD, [0, GATE.topY + 0.1, 0]);
     return m.build([0, 0.6, 0.6]);
@@ -1421,9 +1421,9 @@ function gateBulbsGeo() {
     const x0 = GATE.span / 2, H = GATE.pillarH, Rr = GATE.archR, sy = GATE.archSY;
     for (let i = 0; i <= 14; i++) {
       const a = (i / 14) * PI;
-      for (const z of [-GATE.tube * 0.9, GATE.tube * 0.9]) { const s = new THREE.SphereGeometry(0.08, 6, 4); s.translate(Math.cos(a) * Rr, 0.5 + H + Math.sin(a) * Rr * sy, z); geos.push(s); }
+      for (const z of [-GATE.tube * 0.9, GATE.tube * 0.9]) { const s = new THREE.SphereGeometry(0.08, 5, 3); s.translate(Math.cos(a) * Rr, 0.5 + H + Math.sin(a) * Rr * sy, z); geos.push(s); }
     }
-    for (const sx of [-1, 1]) for (let i = 0; i < 7; i++) for (const z of [-GATE.tube * 0.95, GATE.tube * 0.95]) { const s = new THREE.SphereGeometry(0.07, 6, 4); s.translate(sx * x0, 1.25 + i * 0.68, z); geos.push(s); }
+    for (const sx of [-1, 1]) for (let i = 0; i < 7; i++) for (const z of [-GATE.tube * 0.95, GATE.tube * 0.95]) { const s = new THREE.SphereGeometry(0.07, 5, 3); s.translate(sx * x0, 1.25 + i * 0.68, z); geos.push(s); }
     return mergePlain(geos);
   });
 }
@@ -1440,9 +1440,10 @@ function gateMats(color) {
   GATE_MATS.set(color, M);
   return M;
 }
-function letterGeo(L) {
-  return cached('letter' + L, () => {
-    const g = new THREE.ExtrudeGeometry(letterShape(L), { depth: 0.28, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.07, bevelSegments: 3, curveSegments: 12 });
+// borde = false: versión ligera para el contorno blanco, que solo se ve de silueta
+function letterGeo(L, borde = true) {
+  return cached('letter' + L + (borde ? '' : '_c'), () => {
+    const g = new THREE.ExtrudeGeometry(letterShape(L), { depth: 0.28, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.07, bevelSegments: borde ? 2 : 1, curveSegments: 12 });
     g.translate(0, 0, -0.14); g.clearGroups(); g.computeBoundingSphere();
     return g;
   });
@@ -1458,7 +1459,7 @@ export function buildGateArch(letter = 'A', color = 0xe8202a) {
   letterMesh.scale.setScalar(GATE.letterScale); letterMesh.position.set(0, GATE.letterY, 0); letterMesh.castShadow = true;
   g.add(letterMesh);
   // contorno blanco (malla aparte, un solo material)
-  const outline = new THREE.Mesh(letterGeo(L), LETTER_OUTLINE); outline.name = 'letterOutline';
+  const outline = new THREE.Mesh(letterGeo(L, false), LETTER_OUTLINE); outline.name = 'letterOutline';
   outline.scale.setScalar(1.08); outline.position.z = -0.05 / GATE.letterScale; letterMesh.add(outline);
   const curtain = new THREE.Mesh(cached('curtainGeo2', () => new THREE.PlaneGeometry(GATE.span - 0.3, GATE.pillarH + 0.5)), M.curtain);
   curtain.position.set(0, (GATE.pillarH + 0.5) / 2, 0); curtain.renderOrder = 4; g.add(curtain);

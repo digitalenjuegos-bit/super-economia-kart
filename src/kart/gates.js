@@ -52,7 +52,7 @@ export class Gates {
       arch.scale.setScalar(s);
       const lat = -hw + laneW * (i + 0.5);
       arch.position.set(latToX(lat), 0, 0); arch.rotation.y = Math.PI; // el frente del arco mira al piloto que llega
-      arch.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      arch.traverse((o) => { if (o.isMesh) o.castShadow = o.name !== 'bulbs' && o.name !== 'letterOutline'; });   // esas dos no aportan sombra visible
       root.add(arch); g.arches.push(arch);
     }
     // ---------- elementos que se levantan (muros, pintura)
