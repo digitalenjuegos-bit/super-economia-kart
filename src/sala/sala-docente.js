@@ -132,16 +132,24 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     }
     setTimeout(vuelta, 1500);
   }
-  const accion = f => async () => { if (ocupado) return; ocupado = true; error(''); try { await f(); } catch (e) { error('No se pudo: ' + e.message + '. Revisa el internet e inténtalo otra vez.'); } ocupado = false; pintar(); };
+  const accion = f => async () => { if (ocupado) return; ocupado = true; error(''); try { await f(); } catch (e) { error(/^falta/.test(e.message) ? 'Falta elegir el tema de evaluación.' : 'No se pudo: ' + e.message + '. Revisa el internet e inténtalo otra vez.'); } ocupado = false; pintar(); };
   async function avisos() {
     const ada = $('sAda').value, t = [];
     await leerEstado().catch(() => {}); const inactivo = !!estado && !Store.estaActivo(estado);
     if (inactivo) t.push('El juego está inactivo. Al abrir la sala se activa por ' + MINUTOS + ' minutos.');
     $('sBtnAbrir').textContent = inactivo ? 'ACTIVAR Y ABRIR SALA' : 'ABRIR SALA'; pintarReloj();
-    if (activa && ada && activa !== ada) t.push('El tema en juego es «' + nombreAda(activa) + '». Para esta sala comparte el enlace de abajo, no el enlace general.');
-    if (!activa && ada) t.push('No hay tema en juego: comparte el enlace de abajo.');
+    const curso = $('sCurso').value, b = banks.find(x => x.code === ada); $('sListo').textContent = ada ? 'Al abrir la sala quedan listos: ' + (b ? b.title : ada) + (b && b.total ? ' (' + b.total + ' preguntas)' : '') + ' · ' + (curso || 'todos los cursos') + '. Los estudiantes entran con el enlace de siempre.' : 'Elige el tema de evaluación.';
+    if (activa && ada && activa !== ada) t.push('Ahora está en juego «' + nombreAda(activa) + '». Al abrir la sala se cambia por el que elegiste; quien ya tenía abierta la página del juego debe recargarla.');
+    const n = nivelDe(curso); if (b && n && b.level && !String(b.level).includes(n)) t.push('Este tema es de ' + b.level + ' y el curso es ' + curso + '. Revisa que sea el correcto.');
     if (ada) { const st = await Store.getSettings('ada-' + ada).catch(() => null); if (st && st.open === false) t.push('Esta ADA está cerrada en el panel: no acepta intentos.'); }
     $('sAvisos').innerHTML = t.map(x => '<p>⚠ ' + esc(x) + '</p>').join('');
+  }
+  /* Los temas del nivel del curso elegido van primero; el que está en juego lleva ⭐ */
+  const nivelDe = c => (String(c || '').match(/^\d\s*BGU/i) || [''])[0].replace(/\s/g, '').toUpperCase();
+  function pintarTemas(elegido) {
+    const n = nivelDe($('sCurso').value), op = x => '<option value="' + esc(x.code) + '">' + (x.code === activa ? '⭐ ' : '') + esc((x.level ? x.level + ' · ' : '') + x.title) + '</option>', mio = x => n && String(x.level || '').includes(n), si = banks.filter(mio), no = banks.filter(x => !mio(x));
+    $('sAda').innerHTML = '<option value="">Elige el tema…</option>' + (si.length ? '<optgroup label="Temas de ' + n + '">' + si.map(op).join('') + '</optgroup>' + (no.length ? '<optgroup label="Otros temas">' + no.map(op).join('') + '</optgroup>' : '') : banks.map(op).join(''));
+    $('sAda').value = banks.some(x => x.code === elegido) ? elegido : '';
   }
   const enlace = (ada, curso) => gameBaseUrl() + '?ada=' + encodeURIComponent(ada) + (curso ? '&curso=' + encodeURIComponent(curso.replace(/\s+/g, '-')) : '');
   const pintarEnlace = () => { const a = sala ? sala.ada : $('sAda').value, c = sala ? sala.curso : $('sCurso').value; document.querySelectorAll('.sEnlace').forEach(x => { x.textContent = a ? enlace(a, c) : ''; }); };
@@ -150,10 +158,10 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     $('sLogin').hidden = true; $('sCuerpo').hidden = false;
     const [b, a, c, nom] = await Promise.all([Store.listBanks().catch(() => []), Store.getActive().catch(() => ''), Store.getActiveCourse().catch(() => ''), loadNomina().catch(() => ({ roster: {} }))]);
     banks = b; activa = a || ''; roster = nom.roster || {};
-    $('sAda').innerHTML = banks.map(x => '<option value="' + esc(x.code) + '">' + (x.code === activa ? '⭐ ' : '') + esc((x.level ? x.level + ' · ' : '') + x.title) + '</option>').join('');
-    const pedida = L.slugify(PARAMS.get('ada') || ''); $('sAda').value = banks.some(x => x.code === pedida) ? pedida : activa || (banks[0] && banks[0].code) || '';
     $('sCurso').innerHTML = '<option value="">Todos los cursos</option>' + Object.keys(nom.roster).sort().map(x => '<option>' + esc(x) + '</option>').join(''); $('sCurso').value = c || ''; if ($('sCurso').selectedIndex < 0) $('sCurso').value = '';
-    ['sAda', 'sCurso'].forEach(id => $(id).addEventListener('change', () => { avisos(); pintarEnlace(); }));
+    const pedida = L.slugify(PARAMS.get('ada') || ''); pintarTemas(banks.some(x => x.code === pedida) ? pedida : activa);
+    $('sCurso').addEventListener('change', () => pintarTemas($('sAda').value));
+    ['sAda', 'sCurso'].forEach(id => $(id).addEventListener('change', () => { error(''); avisos(); pintarEnlace(); }));
     avisos(); lector = crearLector(); await vuelta(); pintarEnlace();
   }
   /* Reloj de la carrera, el mismo que ven los estudiantes */
@@ -164,8 +172,11 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   }, 250));
   $('sRenovar').addEventListener('click', accion(async () => { estado = await Store.activarJuego(true); estadoT = Date.now(); }));
   $('sBtnAbrir').addEventListener('click', accion(async () => {
-    const ada = $('sAda').value; if (!ada) throw new Error('elige una evaluación');
+    const ada = $('sAda').value; if (!ada) throw new Error('falta elegir el tema de evaluación');
     const viva = { id: 's' + Date.now().toString(36), ada, estado: 'espera', latido: Date.now() }, curso = $('sCurso').value; if (curso) viva.curso = curso;
+    /* El tema y el curso quedan en juego antes de activar: así los estudiantes entran con el enlace de siempre y ven lo correcto */
+    if (ada !== activa) { await Store.saveActive(ada); activa = ada; pintarTemas(ada); }
+    await Store.saveActiveCourse(curso);
     await leerEstado(); if (!Store.estaActivo(estado)) { estado = await Store.activarJuego(true); estadoT = Date.now(); }
     await Store.abrirSala(viva); latidoT = Date.now(); miId = viva.id; lector = crearLector(); marcas.forEach(m => m.remove()); marcas.clear(); if (mapa) mapa.limpiar(); sala = await lector.leer(); pintarEnlace();
   }));

@@ -244,3 +244,5 @@ body.ev-live { background: #0d1b4a; color: #fff; }
 .sala-crono { margin: 0 0 4px; text-align: center; font-weight: 800; font-size: clamp(24px, 3vw, 44px); font-variant-numeric: tabular-nums; }
 .sala-tiempo { display: block; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; } .sala-tiempo[hidden] { display: none; }
 .sala-crono[hidden] { display: none; }
+
+.sala-listo { margin: 0; padding: 10px 14px; border-radius: 10px; background: #e8f6ec; color: #14532d; font-weight: 700; line-height: 1.4; }

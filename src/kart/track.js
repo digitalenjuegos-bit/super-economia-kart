@@ -120,11 +120,12 @@ export function buildTrack(def, tex, theme, opts = {}) {
 
   // ------------------------------------------------------------------ calzada
   const asphalt = mat({ map: tex.asphalt || null, normalMap: tex.asphaltNormal || null, color: tex.asphalt ? 0xffffff : 0x55565e, roughness: 0.82, metalness: 0.0 });
+  if (theme === 'castle' && tex.asphalt) asphalt.color.setRGB(1.12, 1.1, 1.22);   /* de noche el camino se confundía con el fondo */
   if (asphalt.normalMap) asphalt.normalScale.set(0.6, 0.6);
   const hw = (i) => T.hw[i];
   res.road = ribbon((i) => -hw(i), hw, asphalt, { cols: 5, vLen: W0 / 2.5, uRep: 2.5 });
   // líneas de borde (0,4 m) y línea central discontinua (3 m de raya cada 6 m)
-  const LC = { overworld: [0xf4f4ee, 0], forest: [0xf6ead0, 0], underground: [0xbfeeff, 0.22], castle: [0xffd8a8, 0.12] }[theme] || [0xf2f2ea, 0];
+  const LC = { overworld: [0xf4f4ee, 0], forest: [0xf6ead0, 0], underground: [0xbfeeff, 0.22], castle: [0xffd8a8, 0.34] }[theme] || [0xf2f2ea, 0];
   const lineM = mat({ color: LC[0], emissive: LC[0], emissiveIntensity: LC[1], roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   ribbon((i) => -hw(i) + 0.25, (i) => -hw(i) + 0.65, lineM, { dy: 0.012 });
   ribbon((i) => hw(i) - 0.65, (i) => hw(i) - 0.25, lineM, { dy: 0.012 });
@@ -166,6 +167,7 @@ export function buildTrack(def, tex, theme, opts = {}) {
   }
   // bordillos elevados: suben del borde de la calzada a CURB_H en el exterior, con labio vertical
   const curbM = mat({ map: tex.curb || null, color: tex.curb ? 0xffffff : 0xd03030, roughness: 0.5 });
+  if (theme === 'castle' && tex.curb) { curbM.emissive.setHex(0xffffff); curbM.emissiveMap = tex.curb; curbM.emissiveIntensity = 0.3; }
   const curbY = (i, lat) => { const a = Math.min(1, Math.max(0, (Math.abs(lat) - T.hw[i]) / CURB_W)); return T.surfaceY(i, 0, Math.sign(lat) * Math.min(Math.abs(lat), T.hw[i] + CURB_W)) + CURB_H * Math.min(1, a * 1.6); };
   ribbon((i) => -hw(i) - CURB_W, (i) => -hw(i), curbM, { cols: 4, vLen: 4, yFn: curbY });
   ribbon(hw, (i) => hw(i) + CURB_W, curbM, { cols: 4, vLen: 4, yFn: curbY });
@@ -311,7 +313,7 @@ function buildWalls(T, look, theme, group, disposables, tex) {
     const hOf = (s) => 0.85 + 0.45 * (((Math.floor(s.d / 40) * 7 + (s.side > 0 ? 3 : 0)) % 5) / 4);
     const tires = segs.filter((s) => sec(s) === 0), hedge = segs.filter((s) => sec(s) === 1), fence = segs.filter((s) => sec(s) === 2);
     const tm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
-    const tg = new THREE.TorusGeometry(0.36, 0.17, 8, 16).rotateX(Math.PI / 2).translate(0, 0.17, 0);
+    const tg = new THREE.TorusGeometry(0.36, 0.17, 6, 14).rotateX(Math.PI / 2).translate(0, 0.17, 0);
     const TL = []; for (const s of tires) for (let k = 0; k < 2; k++) for (let h = 0; h < 3; h++) TL.push({ s, k, h });
     add(tg, tm, TL, (o) => put(o.s, (o.k - 0.5) * 0.98, o.h * 0.3), true, (o) => { c.copy((Math.floor(o.s.k / 2) % 2) ? colA : colB); if (o.h === 1) c.multiplyScalar(0.85); });
     const hg = roundedBox(0.95, 1, SEG * 1.04, 0.3).translate(0, 0.5, 0);

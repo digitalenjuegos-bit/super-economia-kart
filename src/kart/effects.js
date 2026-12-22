@@ -139,13 +139,14 @@ export class Effects {
   }
   flame(x, y, z, vx, vy, vz, kind = 0) {
     // kind 0 turbo naranja, 1 azul (mini-turbo), 3 morado; núcleo azul-blanco siempre
-    const c = kind === 1 ? [0.5, 0.9, 3.4] : kind === 3 ? [2.2, 0.6, 3.4] : [3.2, 1.25, 0.25];
-    for (let j = 0; j < 4; j++) {
+    const c = kind === 1 ? [0.25, 0.5, 1.9] : kind === 3 ? [1.2, 0.3, 1.9] : [1.9, 0.72, 0.14];
+    /* pocas y breves: antes se acumulaban en una nube blanca que tapaba el kart y el camino */
+    for (let j = 0; j < 2; j++) {
       const r = Math.random();
       this.add.spawn(x, y, z, vx * (0.7 + r * 0.4) + (Math.random() - 0.5) * 1.2, vy + Math.random() * 0.9, vz * (0.7 + r * 0.4) + (Math.random() - 0.5) * 1.2,
-        0.1 + Math.random() * 0.12, 0.45, 0.15, c[0], c[1], c[2], 1, 3);
+        0.07 + Math.random() * 0.07, 0.3, 0.08, c[0], c[1], c[2], 0.8, 3);
     }
-    this.add.spawn(x, y, z, vx * 0.5, vy * 0.5, vz * 0.5, 0.05, 0.34, 0.16, 1.6, 2.2, 3.2, 1, 3);
+    this.add.spawn(x, y, z, vx * 0.5, vy * 0.5, vz * 0.5, 0.04, 0.22, 0.1, 0.8, 1.1, 1.6, 0.8, 3);
   }
   burst(x, y, z, col = 0xffd040, n = 60, power = 9) {
     _c.set(col);
@@ -260,8 +261,8 @@ export class SpeedLines {
           float band = smoothstep(0.35, 0.0, abs(fract(a * 38.0 / 6.2831 * 4.0) - 0.5) - 0.18);
           float run = fract(r * 0.8 - uT * (1.6 + rnd * 1.8) + rnd * 10.0);
           float streak = smoothstep(0.0, 0.25, run) * smoothstep(0.75, 0.3, run);
-          float m = band * streak * smoothstep(0.62 - 0.12 * uA, 1.15, r) * step(0.62 - 0.22 * min(uA, 1.0), rnd);
-          gl_FragColor = vec4(uCol, m * uA * 0.6);
+          float m = band * streak * smoothstep(0.85, 1.45, r) * step(0.62 - 0.22 * min(uA, 1.0), rnd);
+          gl_FragColor = vec4(uCol, m * uA * 0.3);
         }`,
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
     });

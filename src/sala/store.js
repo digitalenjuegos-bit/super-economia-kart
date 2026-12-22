@@ -2,7 +2,7 @@
 import { FIREBASE_DB_URL, FIREBASE_ROOT, EXAM_ID } from '../config.js';
 import * as K from '../ui/store.js';
 import { JUEGO } from './config.js';
-export const { studentKey, getEstado, activarJuego, estaActivo, getActiveCourse, getTeacherHash } = K;
+export const { studentKey, getEstado, activarJuego, estaActivo, getActiveCourse, saveActiveCourse, getTeacherHash } = K;
 
 const S = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/juegos/' + JUEGO.id + '/sala';
 async function fb(ruta, method = 'GET', v) {
@@ -28,5 +28,6 @@ export const deleteSalaJugador = async jid => { await fb('/viva/p/' + jid, 'DELE
 
 /* El banco original del kart también se puede jugar en sala */
 export const getActive = async () => (await K.getActive()) || 'original';
+export const saveActive = c => K.saveActive(c && c !== 'original' ? c : null);
 export const listBanks = async () => (await K.listBanks()).concat({ code: 'original', level: '1BGU', title: 'Banco original del kart' });
 export const getSettings = id => K.getSettings(id === 'ada-original' ? EXAM_ID : String(id).replace(/^ada-/, 'kart-'));

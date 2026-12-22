@@ -2,6 +2,8 @@
  * y "Flujo pedagógico" (portales A-B-C-D). */
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { trocear } from './trozos.js';
+import { Calidad } from './calidad.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
@@ -63,6 +65,7 @@ export class KartGame {
     this.look = new ShaderPass(LookShader);
     this.composer.addPass(this.look);
     this.composer.addPass(new OutputPass());
+    this.calidad = new Calidad(this);
     this.effects = new Effects(this.scene);
     this.speedLines = new SpeedLines(this.cam.cam);
     this.pmrem = new THREE.PMREMGenerator(r);
@@ -154,6 +157,7 @@ export class KartGame {
     const gDef = Object.assign({}, def, { questionGates: qg });
     this.gates = new Gates(this, gDef, Models, this.answered);
     this.gates.arm(1);
+    trocear(this.track.group); trocear(this.backdrop.group); this.calidad.aplicar();
     // estado
     this.state = 'grid'; this.raceTime = 0; this.cdT = 0; this.freeze = null; this.slowmo = 1; this.slowTarget = 1;
     this.lapTimes = []; this._lapStart = 0; this.lapRecordMs = opts.lapRecordMs > 0 ? opts.lapRecordMs : 0;
@@ -351,6 +355,7 @@ export class KartGame {
     this._lastTick = now;
     let dt = (now - this.last) / 1000; this.last = now;
     if (!(dt > 0)) dt = 0;
+    this.calidad.medir(dt, !!this.track && !this.paused && this.state !== 'idle' && this.state !== 'grid');
     if (this.enVivo && dt > 0.05 && this.track) this._alDia(dt - 0.05);
     if (dt > 0.05) dt = 0.05;
     dt *= this.qaTimeScale || 1; // solo QA
@@ -788,7 +793,7 @@ export class KartGame {
     const boost = (f.boostT > 0 || f.starT > 0) && !this.attract ? 1 : 0;
     this._boostVis = (this._boostVis || 0) + (boost - (this._boostVis || 0)) * Math.min(1, dt * 5);
     this.speedLines.update(t, this._boostVis * Math.min(1, Math.max(0, f.fwd) / 25));
-    this.look.uniforms.uBlur.value = this._boostVis * 0.05;
+    this.look.uniforms.uBlur.value = this._boostVis * 0.022;
     // ---- texto central
     if (this._bigT > 0) { this._bigT -= dt; if (this._bigT <= 0) { this.bigEl.style.opacity = 0; this.bigEl.style.transform = 'scale(.6)'; } }
     // ---- HUD / minimapa / sonido
@@ -844,6 +849,7 @@ export class KartGame {
     if (k.starT > 0 && Math.random() < 0.7) this.effects.spark(k.x + (Math.random() - 0.5) * 1.6, k.y + Math.random() * 1.6, k.z + (Math.random() - 0.5) * 1.6, new THREE.Color().setHSL((t * 2) % 1, 1, 0.6).getHex(), 1, 2);
     if (R.isPlayer) {
       if (k.starT > 0) { this.starLight.position.set(k.x, k.y + 1.5, k.z); this.starLight.color.setHSL((t * 2) % 1, 1, 0.6); this.starLight.intensity = 25; }
+      else if (this.theme === 'castle') { this.starLight.position.set(k.x - fx * 1.6, k.y + 2.6, k.z - fz * 1.6); this.starLight.color.setHex(0xffe6c8); this.starLight.intensity = 16; }   /* luz propia: de noche el kart se perdía */
       else this.starLight.intensity = 0;
     }
   }

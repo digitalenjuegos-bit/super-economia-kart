@@ -15,7 +15,7 @@ export const SKY = {
   overworld: { stops: ['#2f7fe8', '#6fb4ff', '#cfe9ff'], fog: '#bfe0ff', sun: '#fff4d6', sunDir: [0.45, 0.62, 0.35], fogNear: 120, fogFar: 950, hemiSky: 0xcfe6ff, hemiGround: 0x6a8a40, hemi: 1.2, sunI: 3.4, exposure: 1.0 },
   forest: { stops: ['#3a2a7a', '#c4588a', '#ffb27a'], fog: '#f0a888', sun: '#ffc078', sunDir: [-0.55, 0.22, 0.5], fogNear: 90, fogFar: 760, hemiSky: 0xffc8a8, hemiGround: 0x4a3a40, hemi: 1.0, sunI: 3.2, exposure: 1.05 },
   underground: { stops: ['#05040e', '#140f32', '#2a1d5a'], fog: '#1c1440', sun: '#a8b8ff', sunDir: [0.2, 0.9, 0.3], fogNear: 60, fogFar: 420, hemiSky: 0x8a90ff, hemiGround: 0x2a1a3a, hemi: 1.1, sunI: 1.6, exposure: 1.15 },
-  castle: { stops: ['#03030c', '#140a2a', '#4a1416'], fog: '#2a0e14', sun: '#c8d0ff', sunDir: [0.35, 0.75, -0.4], fogNear: 70, fogFar: 600, hemiSky: 0x7a80d0, hemiGround: 0x601808, hemi: 0.9, sunI: 1.5, exposure: 1.1 },
+  castle: { stops: ['#03030c', '#140a2a', '#4a1416'], fog: '#2a0e14', sun: '#c8d0ff', sunDir: [0.35, 0.75, -0.4], fogNear: 70, fogFar: 600, hemiSky: 0x9aa2ec, hemiGround: 0x7a2c18, hemi: 1.7, sunI: 2.4, exposure: 1.25 },
 };
 
 const SKY_VS = 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = gl_Position.w; }';
