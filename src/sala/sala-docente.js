@@ -13,10 +13,11 @@ import { keyOk, sessionOk, setSessionKey } from './clave.js';
 const $ = id => document.getElementById(id), esc = L.escapeHtml, PARAMS = new URLSearchParams(location.search);
 const U = (JUEGO.sala && JUEGO.sala.unidad) || '', PLURAL = JUEGO.palabraJugadores || 'jugadores';
 
+const FLECHA_MS = 5000;   /* lo que dura la flecha de subió o bajó */
 /* mapa (opcional): dibujo propio del juego en lugar de la ladera → { montar(caja), pintar(jugadores, sala, tono), limpiar() } */
 export function iniciarSalaDocente({ color, mapa } = {}) {
   const tono = j => (color && color(j.personaje)) || 'hsl(' + (parseInt(L.hashStr(j.id), 36) % 360 || 200) + ' 75% 55%)';
-  let banks = [], activa = '', sala = null, lector = null, miId = '', latidoT = 0, ocupado = false, marcas = new Map(), roster = {}, estado = null, estadoT = 0;
+  let banks = [], activa = '', sala = null, lector = null, miId = '', latidoT = 0, ocupado = false, marcas = new Map(), filas = new Map(), filasSala = '', roster = {}, estado = null, estadoT = 0;
   const detalle = j => JUEGO.sala && JUEGO.sala.detalle ? JUEGO.sala.detalle(j) : j.puntos + U;   /* avance que se proyecta */
   const nombreAda = c => { const b = banks.find(x => x.code === c); return b ? b.title : c; };
   const error = t => { $('sErr').textContent = t || ''; $('sErr').hidden = !t; };
@@ -39,10 +40,31 @@ export function iniciarSalaDocente({ color, mapa } = {}) {
       $('sPodio').hidden = e !== 'fin';
       abierta().hidden = e !== 'fin';
       if (e === 'fin') $('sPodio').innerHTML = js.slice(0, 3).map((j, i) => '<div class="p' + (i + 1) + '"><i style="--c:' + tono(j) + '"></i><b>' + esc(j.nombre) + '</b><span>' + (['🥇', '🥈', '🥉'][j.pos - 1] || j.pos) + '</span></div>').join('');
-      $('sTabla').innerHTML = js.map(j => '<li class="' + (j.pos <= 3 ? 'top' + j.pos : '') + (j.activo ? '' : ' off') + '"><span>' + j.pos + '</span><i style="--c:' + tono(j) + '"></i><b>' + esc(j.nombre) + '</b><em>' +
-        (j.llegada > 0 ? '🏁 ' + Math.floor(j.llegada / 60) + ':' + String(j.llegada % 60).padStart(2, '0') : detalle(j) + (j.fin ? ' ✔' : '')) + (j.activo ? '' : ' · sin señal') + '</em></li>').join('');
+      pintarTabla(js, e);
       subir(js);
     }
+  }
+  /* Tabla de la carrera: cada fila se conserva y se desliza a su nuevo puesto; la flecha dice cuántos puestos subió o bajó en los últimos segundos */
+  function pintarTabla(js, e) {
+    const caja = $('sTabla'), t = Date.now(), vistos = new Set(js.map(j => j.id)); if (filasSala !== sala.id) { filasSala = sala.id; filas.clear(); caja.textContent = ''; }
+    filas.forEach((f, k) => { if (!vistos.has(k)) { f.li.remove(); filas.delete(k); } });
+    const cambia = js.some((j, i) => { const f = filas.get(j.id); return !f || caja.children[i] !== f.li; }), antes = new Map(), alto = caja.scrollTop;
+    if (cambia) filas.forEach((f, k) => antes.set(k, f.li.getBoundingClientRect().top));
+    js.forEach((j, i) => {
+      let f = filas.get(j.id);
+      if (!f) { const li = document.createElement('li'); li.innerHTML = '<span></span><u></u><i></i><b></b><em></em>'; const [n, u, c, b, em] = li.children; f = { li, n, u, c, b, em, pos: j.pos, de: j.pos, hasta: 0, corrio: false }; filas.set(j.id, f); }
+      if (f.pos !== j.pos) { if (t > f.hasta) f.de = f.pos; f.hasta = f.corrio && e === 'jugando' ? t + FLECHA_MS : 0; f.pos = j.pos; }
+      f.corrio = f.corrio || j.puntos > 0;             /* en la salida todos empatan: ahí nadie sube ni baja */
+      const d = t < f.hasta && e === 'jugando' ? f.de - j.pos : 0, pon = (x, v) => { if (x.textContent !== v) x.textContent = v; };
+      pon(f.n, String(j.pos)); pon(f.u, d ? (d > 0 ? '▲' : '▼') + Math.abs(d) : ''); f.u.className = d > 0 ? 'sube' : d < 0 ? 'baja' : ''; f.c.style.setProperty('--c', tono(j)); pon(f.b, j.nombre);
+      pon(f.em, (j.llegada > 0 ? '🏁 ' + Math.floor(j.llegada / 60) + ':' + String(j.llegada % 60).padStart(2, '0') : detalle(j) + (j.fin ? ' ✔' : '')) + (j.activo ? '' : ' · sin señal'));
+      f.li.className = (j.pos <= 3 ? 'top' + j.pos : '') + (j.activo ? '' : ' off') + (d > 0 ? ' subio' : '');
+      if (caja.children[i] !== f.li) caja.insertBefore(f.li, caja.children[i] || null);
+    });
+    if (!cambia) return;
+    caja.scrollTop = alto; if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const ahoraEn = js.map(j => { const f = filas.get(j.id); if (f.anim) f.anim.cancel(); return f; }).map(f => f.li.getBoundingClientRect().top);
+    js.forEach((j, i) => { const f = filas.get(j.id), dy = antes.has(j.id) ? antes.get(j.id) - ahoraEn[i] : 0; if (Math.abs(dy) > 1) f.anim = f.li.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], { duration: 700, easing: 'cubic-bezier(.3,.8,.3,1)' }); });
   }
   /* Tiempo que le queda al juego (candado de clase). Se relee del servidor cada 20 s */
   function pintarReloj() {
