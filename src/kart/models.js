@@ -1683,6 +1683,9 @@ const treeCounter = {};
 export const TREE_VARIANTS = ['pine', 'oak', 'birch', 'round'];
 function treeVariant(m, T, theme, variant) {
   const autumn = theme === 'forest';
+  // tonos claros: la copa de Blender ya trae sus sombras y racimos más oscuros
+  const hoja = { pine: autumn ? 0x4f9446 : 0x46cf4a, oak: autumn ? 0x8fae3c : 0x62d650, birch: autumn ? 0xffc63a : 0xcbe45c, round: autumn ? 0xffa03a : 0x55d24c }[variant];
+  if (m.blend('arbol-' + variant, { kart: hoja, kart2: variant === 'oak' ? (autumn ? 0x6a4526 : 0x8a5c38) : T.trunk })) return;
   if (variant === 'pine') {
     m.add(G.cyl(0.7, 1, 10), T.trunk, SLOT.WOOD, [0, 1.0, 0], null, [0.35, 2, 0.35]);
     const greens = autumn ? [0x2e6a32, 0x3a7a3a, 0x2a5e2e, 0x4a8a3a, 0x356f34] : [0x2ea83a, 0x3fc23f, 0x279a34, 0x4acb44, 0x30a83a];
@@ -1740,6 +1743,16 @@ function publicoBlender(m, semilla) {
     M.compose(new V3(x0 + i * dx + (R() - 0.5) * 0.14, 0.6 + r * 0.6, 0.02 - r * 1.1), q.setFromEuler(e.set(0, (R() - 0.5) * 0.5, 0)), new V3(s, s, s));
     m.blend('fan-' + id, { kart: ROPAS[c], kart2: PIELES[Math.floor(R() * PIELES.length)], trim: pelo }, M);
   }));
+}
+// pieza del castillo de Blender apoyada en un muro (origen en el muro, frente +Z); giro alrededor de Y y ladeo en Z
+function relieve(m, nodo, x, y, z, s = 1, giro = 0, ladeo = 0) {
+  const M = new THREE.Matrix4().makeRotationY(giro).multiply(new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, ladeo)), new V3(s, s, s)));
+  return m.blend(nodo, null, M);
+}
+// luz de una ventana en arco (0,7 × 1,5 m más medio punto)
+function luzVentana(list, x, y, z, s = 1, giro = 0) {
+  const b = new THREE.BoxGeometry(0.7, 1.5, 0.05), c = new THREE.CylinderGeometry(0.35, 0.35, 0.05, 10, 1, false, 0, PI); c.rotateX(PI / 2); c.rotateZ(PI / 2); c.translate(0, 0.75, 0);
+  for (const g of [b, c]) { g.scale(s, s, 1); g.translate(x, y, z); if (giro) g.rotateY(giro); list.push(g); }
 }
 function sceneryParts(type, theme, variant = null) {
   const T = THEMES[theme] || THEMES.overworld;
@@ -1825,17 +1838,19 @@ function sceneryParts(type, theme, variant = null) {
         m.add(G.rbox(0.9, 0.5, 0.05, 1, 0.02), T.accent, SLOT.CLOTH, [x + 0.45, 14.1, z]);
         m.add(G.rbox(0.35, 0.8, 0.2, 1, 0.1), 0x1a1420, SLOT.MATTE, [x, 6.5, z + Math.sign(z) * 1.3]);
       }
-      // puerta y ventanas
-      m.add(G.cyl(1, 1, 20), 0x2a1a10, SLOT.WOOD, [0, 1.6, 3.02], [PI / 2, 0, 0], [1.2, 0.1, 1.2]);
-      m.add(G.rbox(2.4, 1.6, 0.2, 1, 0.05), 0x2a1a10, SLOT.WOOD, [0, 0.8, 3.02]);
+      // puerta y ventanas (vx: con marco van un poco más al centro, para no rozar las torres)
+      const conMarco = relieve(m, 'portada', 0, 0.02, 3.0, 0.56), vx = conMarco ? 2.4 : 2.8;
+      if (conMarco) for (const [x, y, z] of [[-vx, 3.8, 3.0], [vx, 3.8, 3.0], [0, 8.5, 1.5]]) relieve(m, 'ventana', x, y, z, 0.8);
+      else { m.add(G.cyl(1, 1, 20), 0x2a1a10, SLOT.WOOD, [0, 1.6, 3.02], [PI / 2, 0, 0], [1.2, 0.1, 1.2]); m.add(G.rbox(2.4, 1.6, 0.2, 1, 0.05), 0x2a1a10, SLOT.WOOD, [0, 0.8, 3.02]); }
       m.add(G.rbox(0.6, 1.0, 0.2, 1, 0.1), 0x1a1420, SLOT.MATTE, [0, 8.5, 1.5]);
-      for (const x of [-2.8, 2.8]) m.add(G.rbox(0.7, 1.1, 0.2, 1, 0.1), 0x1a1420, SLOT.MATTE, [x, 3.8, 3.02]);
+      for (const x of [-vx, vx]) m.add(G.rbox(0.7, 1.1, 0.2, 1, 0.1), 0x1a1420, SLOT.MATTE, [x, 3.8, 3.02]);
       m.add(G.cone(16), roof, SLOT.SHELL, [0, 12.2, -0.5], null, [2.2, 3.6, 2.2]);
-      if (theme === 'castle') extra.push([cached('castleWin', () => { const a = []; for (const x of [-2.8, 2.8]) { const b = new THREE.BoxGeometry(0.5, 0.85, 0.1); b.translate(x, 3.8, 3.1); a.push(b); } const b2 = new THREE.BoxGeometry(0.45, 0.8, 0.1); b2.translate(0, 8.5, 1.58); a.push(b2); return mergePlain(a); }), scMat('glow' + 0xffa030), 'windows']);
+      if (theme === 'castle') extra.push([cached('castleWin', () => { const a = []; for (const x of [-vx, vx]) { const b = new THREE.BoxGeometry(0.5, 0.85, 0.1); b.translate(x, 3.8, 3.1); a.push(b); } const b2 = new THREE.BoxGeometry(0.45, 0.8, 0.1); b2.translate(0, 8.5, 1.58); a.push(b2); return mergePlain(a); }), scMat('glow' + 0xffa030), 'windows']);
       break;
     }
     case 'mushroomHouse': { // casita-tienda del mercado con toldo a rayas
       const wall = 0xfff1d6, roof = T.cap, wood = 0x8a4a1a;
+      if (m.blend('tienda', { kart: roof })) { m.add(GLYPH.dollarLo(), 0xa86a00, SLOT.GOLD, [-1.05, 2.22, 1.72], null, [0.34, 0.34, 0.2]); break; }
       m.add(G.rbox(3.6, 2.6, 3.0, 1, 0.08), wall, SLOT.SATIN, [0, 1.3, 0]);
       const rg = cached('hRoof', () => { const g = new THREE.CylinderGeometry(0, 1, 1, 4, 1); g.rotateY(PI / 4); return g; });
       m.add(rg, roof, SLOT.SHELL, [0, 3.45, 0], null, [3.2, 1.8, 2.8]);
@@ -1944,6 +1959,7 @@ function sceneryParts(type, theme, variant = null) {
       break;
     }
     case 'rock': {
+      if (m.blend('roca', { kart: T.rock, kart2: T.rock2 })) { if (theme === 'overworld' || theme === 'forest') m.blend('roca-musgo', { trim: T.grass }); break; }
       m.add(lumpyRock(5, 2), T.rock, SLOT.STONE, [0, 0.9, 0], [0, 0.5, 0], [1.6, 1.3, 1.4]);
       m.add(lumpyRock(6, 1), T.rock2, SLOT.STONE, [1.5, 0.4, 0.6], null, [0.75, 0.6, 0.7]);
       m.add(lumpyRock(7, 1), T.rock, SLOT.STONE, [-1.2, 0.3, 0.8], null, [0.5, 0.4, 0.5]);
@@ -2043,10 +2059,11 @@ function sceneryParts(type, theme, variant = null) {
       for (const z of [1.15, -1.15]) merlonsRow(m, st, -5, 5, 9.8, z);
       for (const x of [-6, 6]) m.add(G.box(), st2, SLOT.STONE, [x, 5.2, 0], null, [0.8, 9.4, 2.7]); // pilastras
       brick = 2.2;
-      const glow = []; for (const x of [-3, 3]) for (const z of [1.235, -1.235]) { const b = new THREE.BoxGeometry(0.7, 1.5, 0.05); b.translate(x, 6.2, z); glow.push(b); const c = new THREE.CylinderGeometry(0.35, 0.35, 0.05, 10, 1, false, 0, PI); c.rotateX(PI / 2); c.rotateZ(PI / 2 + PI / 2); c.translate(x, 6.95, z); glow.push(c); }
+      const glow = []; for (const x of [-3, 3]) { luzVentana(glow, x, 6.2, 1.235); luzVentana(glow, -x, 6.2, 1.235, 1, PI); }
       extra.push([cached('cwGlow', () => mergePlain(glow)), scMat('glow' + 0xffa030), 'windows']);
       const t = new Mesher();
-      for (const x of [-3, 3]) for (const z of [1.205, -1.205]) t.add(G.box(), 0x1a1418, SLOT.MATTE, [x, 6.4, z], null, [0.95, 2.0, 0.04]);
+      if (BLENDER && BLENDER.ventana) for (const x of [-3, 3]) for (const a of [0, PI]) relieve(t, 'ventana', x, 6.2, 1.2, 1, a);
+      else for (const x of [-3, 3]) for (const z of [1.205, -1.205]) t.add(G.box(), 0x1a1418, SLOT.MATTE, [x, 6.4, z], null, [0.95, 2.0, 0.04]);
       extra.push([t.build(), MAT.std, 'frames']);
       break;
     }
@@ -2070,10 +2087,13 @@ function sceneryParts(type, theme, variant = null) {
       t.add(G.box(), theme === 'castle' ? 0xd9262e : T.accent, SLOT.CLOTH, [0.55, 22.0, 0], null, [1.1, 0.6, 0.05]);
       t.add(G.sphere(8, 6), C.gold, SLOT.GOLD, [0, 22.45, 0], null, 0.14);
       // estandarte colgante con $
-      t.add(G.box(), 0xb01a26, SLOT.CLOTH, [0, 11.2, 3.05], null, [1.4, 3.6, 0.06]);
-      t.add(GLYPH.dollarLo(), C.gold, SLOT.GOLD, [0, 11.6, 3.1], null, [0.9, 0.9, 0.3]);
+      const tela = relieve(t, 'estandarte', 0, 13.3, 2.98, 0.8);
+      if (!tela) t.add(G.box(), 0xb01a26, SLOT.CLOTH, [0, 11.2, 3.05], null, [1.4, 3.6, 0.06]);
+      t.add(GLYPH.dollarLo(), C.gold, SLOT.GOLD, [0, 11.6, tela ? 3.24 : 3.1], null, [0.9, 0.9, 0.3]);
+      const VT = [[0.75, 6], [2.4, 9.5], [4.2, 6.5], [5.4, 12]];
+      for (const [a, y] of VT) relieve(t, 'ventana', 0, y, 2.93, 0.87, a);
       extra.push([t.build(), MAT.std, 'roof']);
-      const glow = []; for (const [a, y] of [[0.6, 6], [2.4, 9.5], [4.2, 6.5], [5.4, 12]]) { const b = new THREE.BoxGeometry(0.6, 1.3, 0.1); b.translate(0, y, 3.02); b.rotateY(a); glow.push(b); }
+      const glow = []; for (const [a, y] of VT) luzVentana(glow, 0, y, 3.0, 0.87, a);
       extra.push([cached('ctGlow', () => mergePlain(glow)), scMat('glow' + 0xffa030), 'windows']);
       break;
     }
@@ -2096,20 +2116,27 @@ function sceneryParts(type, theme, variant = null) {
       t.add(G.cyl(1, 0.92, 24, true), C.gold, SLOT.GOLD, [0, 24.6, 0], null, [5.2, 3.0, 5.2]);
       t.add(G.torus(0.06, 6, 28), 0xffe14a, SLOT.GOLD, [0, 23.2, 0], [PI / 2, 0, 0], 5.2);
       for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; t.add(G.cone(8), C.gold, SLOT.GOLD, [Math.sin(a) * 4.9, 27.6, Math.cos(a) * 4.9], null, [0.75, 3.2, 0.75]); t.add(G.sphere(8, 6), i % 2 ? 0xe8101e : 0x22b8ff, SLOT.GLOSS, [Math.sin(a) * 5.25, 24.6, Math.cos(a) * 5.25], null, 0.5); }
-      // puerta con rastrillo
-      t.add(G.box(), 0x140e10, SLOT.MATTE, [0, 3.0, 6.03], null, [4.2, 4.2, 0.1]);
-      t.add(G.cyl(1, 1, 16, false), 0x140e10, SLOT.MATTE, [0, 5.1, 6.03], [PI / 2, 0, 0], [2.1, 0.1, 2.1]);
-      for (let i = -2; i <= 2; i++) t.add(G.box(), 0x3a3a44, SLOT.METAL, [i * 0.8, 3.6, 6.1], null, [0.14, 5.2, 0.14]);
-      for (let j = 0; j < 4; j++) t.add(G.box(), 0x3a3a44, SLOT.METAL, [0, 1.6 + j * 1.3, 6.12], null, [4.0, 0.14, 0.14]);
-      // estandartes rojos con $ y emblema
-      for (const x of [-4.2, 4.2]) { t.add(G.box(), 0xb01a26, SLOT.CLOTH, [x, 13, 6.08], null, [2.0, 7.5, 0.08]); t.add(GLYPH.dollarLo(), C.gold, SLOT.GOLD, [x, 14, 6.16], null, [1.3, 1.3, 0.4]); t.add(G.cone(3), 0xb01a26, SLOT.CLOTH, [x, 8.9, 6.08], [PI, PI / 6, 0], [1.15, 0.9, 0.08]); }
-      t.add(G.cyl(1, 1, 24), C.gold, SLOT.GOLD, [0, 9.3, 6.1], [PI / 2, 0, 0], [1.6, 0.2, 1.6]);
-      t.add(GLYPH.dollarLo(), 0xb06a00, SLOT.GOLD, [0, 9.3, 6.25], null, [1.6, 1.6, 0.5]);
+      // puerta con rastrillo: con relieve, contrafuertes y escalones si está el modelo de Blender
+      const conRelieve = relieve(t, 'portada', 0, 2, 6.0, 0.95);
+      if (conRelieve) relieve(t, 'escalones', 0, 0, 7.45);
+      else {
+        t.add(G.box(), 0x140e10, SLOT.MATTE, [0, 3.0, 6.03], null, [4.2, 4.2, 0.1]);
+        t.add(G.cyl(1, 1, 16, false), 0x140e10, SLOT.MATTE, [0, 5.1, 6.03], [PI / 2, 0, 0], [2.1, 0.1, 2.1]);
+        for (let i = -2; i <= 2; i++) t.add(G.box(), 0x3a3a44, SLOT.METAL, [i * 0.8, 3.6, 6.1], null, [0.14, 5.2, 0.14]);
+        for (let j = 0; j < 4; j++) t.add(G.box(), 0x3a3a44, SLOT.METAL, [0, 1.6 + j * 1.3, 6.12], null, [4.0, 0.14, 0.14]);
+      }
+      // estandartes rojos con $ y emblema (entre las torres, a la vista)
+      if (conRelieve) for (const x of [-2.95, 2.95]) { relieve(t, 'estandarte', x, 15.3, 6.0); t.add(GLYPH.dollarLo(), C.gold, SLOT.GOLD, [x, 12.6, 6.34], null, [1.25, 1.25, 0.4]); }
+      else for (const x of [-4.2, 4.2]) { t.add(G.box(), 0xb01a26, SLOT.CLOTH, [x, 13, 6.08], null, [2.0, 7.5, 0.08]); t.add(GLYPH.dollarLo(), C.gold, SLOT.GOLD, [x, 14, 6.16], null, [1.3, 1.3, 0.4]); t.add(G.cone(3), 0xb01a26, SLOT.CLOTH, [x, 8.9, 6.08], [PI, PI / 6, 0], [1.15, 0.9, 0.08]); }
+      const yM = conRelieve ? 11.2 : 9.3, rM = conRelieve ? 1.45 : 1.6;
+      t.add(G.cyl(1, 1, 24), C.gold, SLOT.GOLD, [0, yM, 6.1], [PI / 2, 0, 0], [rM, 0.2, rM]);
+      t.add(GLYPH.dollarLo(), 0xb06a00, SLOT.GOLD, [0, yM, 6.25], null, [rM, rM, 0.5]);
+      if (conRelieve) { for (const sx of [-1, 1]) relieve(t, 'ojo', sx * 2.3, 17.6, 6.0, 0.88, 0, sx * 0.32); for (const x of [-6.5, 6.5]) for (const y of [10, 17]) relieve(t, 'ventana', x, y, 8.83); }
       extra.push([t.build(), MAT.std, 'trim']);
       // ojos-ventana furiosos + ventanas de torretas
       const glow = [];
-      for (const sx of [-1, 1]) { const b = new THREE.BoxGeometry(2.4, 1.1, 0.1); b.rotateZ(sx * 0.32); b.translate(sx * 2.5, 16.5, 6.05); glow.push(b); }
-      for (const [x, z] of [[-6.5, 6.5], [6.5, 6.5]]) for (const y of [10, 17]) { const b = new THREE.BoxGeometry(0.7, 1.5, 0.1); b.translate(x, y, z + 2.42); glow.push(b); }
+      for (const sx of [-1, 1]) { const k = conRelieve ? 0.88 : 1, b = new THREE.BoxGeometry(2.4 * k, 1.1 * k, 0.1); b.rotateZ(sx * 0.32); b.translate(sx * (conRelieve ? 2.3 : 2.5), conRelieve ? 17.6 : 16.5, 6.05); glow.push(b); }
+      for (const x of [-6.5, 6.5]) for (const y of [10, 17]) luzVentana(glow, x, y, 8.92);
       extra.push([cached('keepGlow', () => mergePlain(glow)), scMat('glow' + 0xffa030), 'windows']);
       break;
     }
