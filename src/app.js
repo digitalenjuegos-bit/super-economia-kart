@@ -15,6 +15,7 @@ import { textosRetro, descargarPDF } from './retro.js';
 import { entrarSala, avisoCerrada } from './sala/sala.js';
 import { vigilar, avisoTiempo } from './candado.js';
 import { crearCompaneros } from './sala/companeros.js';
+import { dormirOculto } from './kart/pulso.js';
 import { tableroSala, tarjetaSala, textoFin, textoCerrada } from './sala/sala-hud.js';
 
 const $ = id => document.getElementById(id);
@@ -223,7 +224,7 @@ function renderHud() {
   $('hudLaps').textContent = h.laps || 3;
   $('hudCoins').textContent = currentCoins();
   $('qCoins').textContent = currentCoins();
-  $('hudTime').textContent = fmtTime(h.raceTimeMs);
+  $('hudTime').textContent = fmtTime(enLinea() ? tiempoSala() : h.raceTimeMs);
   $('hudLapTime').textContent = L.fmtMs(h.lapTimeMs);
   $('hudBest').textContent = L.fmtMs(h.bestLapMs);
   $('hudRecWrap').hidden = !(h.lapRecordMs > 0);
@@ -608,7 +609,7 @@ const hooks = {
     Object.assign(S.hud, h);
     if (mode === 'play' && h.coins != null) S.carry.coins = currentCoins();
     if (mode === 'play' && h.raceTimeMs > 0 && !S.clearedWorlds.includes(S.worldIndex)) {
-      S.raceClock = { w: S.worldIndex, ms: h.raceTimeMs };
+      const pt = game && game.punto ? game.punto() : null; S.raceClock = Object.assign({ w: S.worldIndex, ms: h.raceTimeMs }, pt);
       if (h.raceTimeMs - (S._clockSaved || 0) > 3000) { S._clockSaved = h.raceTimeMs; saveProgress(); }
     }
     if (mode === 'play' || mode === 'shot') renderHud();
@@ -780,7 +781,7 @@ async function launchGame(fullName, course) {
   S.lastname = parsed.lastname; S.name = parsed.name;
   S.heroName = (String(parsed.name).trim().split(/\s+/)[0] || 'PILOTO').toUpperCase();
   S.course = course || selectedCourse();
-  S.worldIndex = 0; S.answered = []; S.clearedWorlds = []; S.gp = []; S.salidas = Salidas.vacias(); S.completed = false; S.finished = false; S.raceClock = null; S._clockSaved = 0;
+  S.worldIndex = 0; S.answered = []; S.clearedWorlds = []; S.gp = []; S.salidas = Salidas.vacias(); S.completed = false; S.finished = false; S.llegadaSala = 0; S.raceClock = null; S._clockSaved = 0;
   S.slotMap = L.emptySlotMap(WORLDS.length); S.plan = null; S.coinsSpent = 0; S.carry = { coins: 0 };
   const at = S.pendingAttempt || { intento: 1 }, local = at.rec;
   S.intento = at.intento || 1; S.base = S.intento === 2 ? at.base : null;
@@ -821,16 +822,21 @@ async function launchGame(fullName, course) {
    Si el docente abrió una, aquí se espera la salida; si no, se juega como siempre. La salida la da el semáforo
    de la primera pista. Solo competencia: la nota no depende de la sala. */
 let sala = null, tablero = null, amigos = null;
+/* Carrera en línea en marcha: todos con el reloj de la sala, que nadie puede detener. Con el podio ya mostrado, cada uno sigue a su ritmo */
+const enLinea = () => !!sala && !sala.solo && !(tablero && tablero.fin) && !S.finished;
+const tiempoSala = () => sala && !sala.solo ? Math.max(0, sala.hora() - sala.inicio) : 0;
+function marcarLlegada() { if (enLinea() && !S.llegadaSala && S.clearedWorlds.length >= WORLDS.length) S.llegadaSala = Math.max(1, Math.round(tiempoSala() / 1000)); }
 async function unirseASala() {
   if (NO_WRITE || Store.STORE_KIND !== 'firebase') return;
   mode = 'sala';
   sala = await entrarSala({ personaje: S.characterId, sesion: { prueba: TEST_MODE, examen: { codigo: EXAM.code || 'original' }, estudiante: { curso: S.course, nombre: S.name, apellido: S.lastname } } });
   if (!sala) return;
-  tablero = tableroSala(sala, { alTerminar: s => { if (!S.finished) showToast(textoFin(s), 7000); } });
+  tablero = tableroSala(sala, { alTerminar: s => { call('setEnVivo', false); if (!S.finished) showToast(textoFin(s), 7000); } });
   if (!sala.solo) amigos = crearCompaneros(sala, tablero.caja);
   document.body.classList.toggle('en-sala', !sala.solo);
   sala.alCerrarse(() => alCerrarSala());
-  sala.mover(posicionSala);
+  sala.mover(posicionSala, dormirOculto);
+  if (!sala.solo) { ensureGame(); call('setEnVivo', true); setInterval(() => { if (enLinea() && mode === 'play') $('hudTime').textContent = fmtTime(tiempoSala()); }, 100); }
 }
 /* Parte recorrida de la pista actual (0 a 1). En el motor, la vuelta 1 empieza en progress = largo de la pista */
 function parteDePista() {
@@ -840,10 +846,9 @@ function parteDePista() {
 }
 function posicionSala() {
   const hechas = S.clearedWorlds.length, av = hechas + parteDePista();
-  /* Llega primero quien corre más rápido: el tiempo de carrera no cuenta lo que se tarda en leer las preguntas */
-  const llego = hechas >= WORLDS.length && S.gp.length >= WORLDS.length && S.gp.every(r => r.timeMs > 0);
+  marcarLlegada();   /* llega primero quien cruza antes la última meta, con el reloj común */
   const enPista = game && game.worldIndex === S.worldIndex && !S.gp.some(r => r.w === S.worldIndex) ? game.raceTime || 0 : 0;
-  return { lugar: S.worldIndex, dx: (S.gp.reduce((s, r) => s + (r.timeMs || 0), 0) + enPista) / 1000, dy: S.answered.length, puntos: Math.round(av * 1000), prog: av / WORLDS.length, llegada: llego ? Math.max(1, Math.round(S.gp.reduce((s, r) => s + r.timeMs, 0) / 1000)) : 0 };
+  return { lugar: S.worldIndex, dx: (S.gp.reduce((s, r) => s + (r.timeMs || 0), 0) + enPista) / 1000, dy: S.answered.length, puntos: Math.round(av * 1000), prog: av / WORLDS.length, llegada: S.llegadaSala || 0 };
 }
 /* El docente cerró la sala o se acabó el tiempo de clase (porHora): se detiene la carrera. Con todo respondido se registra la nota; si faltan portales,
    el avance queda guardado sin nota y sin gastar el intento. */
@@ -898,7 +903,8 @@ async function startRace(i) {
   if (ensureGame()) {
     call('setAttractMode', false);
     ok = await loadRaceSafe(i, { answeredSlots: S.answered.filter(a => a.wi === i).map(a => a.slot), gateCount: L.drawCount(WORLDS[i]), laps: LAPS, powers: S.settings.powers !== false, characterId: S.characterId, coins: S.carry.coins || 0, lapRecordMs: (S.lapRec[track(i).code || ''] || {}).ms || 0,
-      startTimeMs: S.raceClock && S.raceClock.w === i && !TEST_MODE ? S.raceClock.ms : 0 });
+      startTimeMs: S.raceClock && S.raceClock.w === i && !TEST_MODE ? S.raceClock.ms : 0,
+      retomar: S.raceClock && S.raceClock.w === i && !TEST_MODE ? S.raceClock : null });
     S._clockSaved = S.raceClock && S.raceClock.w === i ? S.raceClock.ms : 0;
     if (ok) pauseGame();
   }
@@ -911,7 +917,10 @@ async function startRace(i) {
   if (ok) {
     call('setTouchControls', isTouch());
     resumeGame();
-    call('startCountdown');
+    /* En línea la primera salida es a la misma hora para todos; quien llega tarde o retoma la pista sale con un semáforo corto */
+    const faltan = enLinea() && !sala.salio ? (sala.inicio - sala.hora()) / 1000 : null, retoma = !!(S.raceClock && S.raceClock.w === i && S.raceClock.p);
+    if (sala) sala.salio = true;
+    call('startCountdown', retoma ? 0 : faltan);
     Sound.playMusic(tr.music || 'raceOverworld');
   } else runQuizFallback(i);
 }
@@ -1147,6 +1156,7 @@ function onRaceFinished(w, res) {
   const tc = track(w).code || '', best = lapsMs.length ? Math.min(...lapsMs) : 0;
   if (best && (!S.lapRec[tc] || best < S.lapRec[tc].ms)) S.lapRec[tc] = { ms: best, name: 'TÚ', track: track(w).name };
   if (!S.clearedWorlds.includes(w)) S.clearedWorlds.push(w);
+  marcarLlegada();
   S.carry.coins = currentCoins();
   saveProgress(true);
   hideBanner(); hideResultToast();
@@ -1200,8 +1210,11 @@ function togglePause(force) {
   if (open && (cardOpen || !$('screen-transition').hidden || mode !== 'play')) return;
   pauseOpen = open;
   $('modal-pause').hidden = !open;
-  if (open) { pauseGame(); Sound.sfx('pause'); Sound.duck(true); updateSoundLabels(); setTimeout(() => $('btnResume').focus(), 50); }
-  else { $('modal-howto').hidden = true; Sound.duck(false); Sound.sfx('pause'); resumeGame(); }
+  /* En línea se abre el menú, pero la carrera y el reloj siguen */
+  const vivo = enLinea(); $('pauseTitle').textContent = vivo ? 'MENÚ' : 'PAUSA'; $('pauseVivo').hidden = !vivo;
+  call('setInputEnabled', !(vivo && open));
+  if (open) { if (!vivo) pauseGame(); Sound.sfx('pause'); Sound.duck(true); updateSoundLabels(); setTimeout(() => $('btnResume').focus(), 50); }
+  else { $('modal-howto').hidden = true; Sound.duck(false); Sound.sfx('pause'); if (!vivo || (game && game.isPaused && game.isPaused())) resumeGame(); }
 }
 
 /* ══════════ SONIDO ══════════ */
@@ -1467,7 +1480,14 @@ function bindEvents() {
     } catch (e) { b.textContent = 'No se pudo crear el PDF. Inténtalo de nuevo.'; }
     setTimeout(() => { b.disabled = false; b.textContent = txt; }, 3000);
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play' && !cardOpen) togglePause(true); });
+  let seFue = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (!enLinea()) { if (document.hidden && mode === 'play' && !cardOpen) togglePause(true); return; }
+    if (document.hidden) { seFue = performance.now(); Sound.duck(true); return; }
+    if (!cardOpen && !pauseOpen) Sound.duck(false);
+    if (seFue && performance.now() - seFue > 3000 && mode === 'play') showToast('La carrera en línea siguió mientras no estabas.', 5000);
+    seFue = 0;
+  });
   /* Salidas de la página: solo mientras se evalúa. Se registra antes de que el avance salga hacia el servidor */
   Salidas.vigilar({ activa: () => mode === 'play' && !!S.full && !TEST_MODE && !NO_WRITE && !detenido(),
     pregunta: () => cardOpen && card && card.kind !== 'feedback' && !card.answered ? card.ctx.number : enCamino,

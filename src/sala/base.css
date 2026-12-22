@@ -238,3 +238,7 @@ body.ev-live { background: #0d1b4a; color: #fff; }
 .sala-cierre { max-width: 980px; margin: 0 auto 18px; color: #14203c; } .sala-cierre h2 { margin: 0 0 8px; font-size: 20px; color: #14203c; } .sala-cierre .sc-txt { margin: 0 0 12px; font-size: 17px; line-height: 1.45; color: #14203c; } .sala-cierre .sc-lista { max-height: 46vh; overflow: auto; margin: 10px 0; }
 .sala-cierre label { display: grid; grid-template-columns: 24px 2fr 1fr 2fr 56px; gap: 10px; align-items: center; padding: 7px 8px; border-bottom: 1px solid rgba(20, 40, 90, .14); font-size: 15px; cursor: pointer; } .sala-cierre label.pocas { background: #fff3d6; color: #4a3200; } .sala-cierre label strong { text-align: right; font-size: 18px; }
 @media (max-width: 700px) { .sala-cierre label { grid-template-columns: 24px 1fr 50px; } .sala-cierre label span { grid-column: 2; font-size: 13px; } .sala-cierre label strong { grid-column: 3; grid-row: 1; } }
+
+/* Reloj de la carrera en la pantalla del docente (juegos con reloj común) */
+.sala-crono { margin: 0 0 4px; text-align: center; font-weight: 800; font-size: clamp(24px, 3vw, 44px); font-variant-numeric: tabular-nums; }
+.sala-crono[hidden] { display: none; }

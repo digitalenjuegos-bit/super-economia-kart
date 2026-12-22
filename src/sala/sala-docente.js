@@ -5,7 +5,7 @@ import { JUEGO } from './config.js';
 import * as L from './logic.js';
 import * as Store from './store.js';
 import { ahora, MINUTOS } from './candado.js';
-import { crearLector, idJugador } from './sala.js';
+import { crearLector, idJugador, relojComun, ADELANTO } from './sala.js';
 import { loadNomina } from './nomina.js';
 import { gameBaseUrl } from './exam.js';
 import { keyOk, sessionOk, setSessionKey } from './clave.js';
@@ -20,6 +20,7 @@ const FLECHA_MS = 5000;   /* lo que dura la flecha de subió o bajó */
 export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   const tono = j => (color && color(j.personaje)) || 'hsl(' + (parseInt(L.hashStr(j.id), 36) % 360 || 200) + ' 75% 55%)';
   let banks = [], activa = '', sala = null, lector = null, miId = '', latidoT = 0, ocupado = false, marcas = new Map(), filas = new Map(), filasSala = '', roster = {}, estado = null, estadoT = 0;
+  const hora = JUEGO.sala && JUEGO.sala.reloj ? relojComun() : null;
   const detalle = j => JUEGO.sala && JUEGO.sala.detalle ? JUEGO.sala.detalle(j) : j.puntos + U;   /* avance que se proyecta */
   const nombreAda = c => { const b = banks.find(x => x.code === c); return b ? b.title : c; };
   const error = t => { $('sErr').textContent = t || ''; $('sErr').hidden = !t; };
@@ -150,6 +151,12 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     ['sAda', 'sCurso'].forEach(id => $(id).addEventListener('change', () => { avisos(); pintarEnlace(); }));
     avisos(); lector = crearLector(); await vuelta(); pintarEnlace();
   }
+  /* Reloj de la carrera, el mismo que ven los estudiantes */
+  if (hora) hora.then(h => setInterval(() => {
+    const e = sala && sala.inicio ? sala.estado : '', x = $('sResumen'); let r = x.previousElementSibling; if (!r || r.className !== 'sala-crono') { r = document.createElement('p'); r.className = 'sala-crono'; x.before(r); }
+    if (e === 'fin') return; const s = Math.floor((h() - (sala ? sala.inicio : 0)) / 1000); r.hidden = e !== 'jugando';
+    if (!r.hidden) r.textContent = s < 0 ? 'Salida en ' + -s : '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }, 250));
   $('sRenovar').addEventListener('click', accion(async () => { estado = await Store.activarJuego(true); estadoT = Date.now(); }));
   $('sBtnAbrir').addEventListener('click', accion(async () => {
     const ada = $('sAda').value; if (!ada) throw new Error('elige una evaluación');
@@ -157,7 +164,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     await leerEstado(); if (!Store.estaActivo(estado)) { estado = await Store.activarJuego(true); estadoT = Date.now(); }
     await Store.abrirSala(viva); latidoT = Date.now(); miId = viva.id; lector = crearLector(); marcas.forEach(m => m.remove()); marcas.clear(); if (mapa) mapa.limpiar(); sala = await lector.leer(); pintarEnlace();
   }));
-  $('sEmpezar').addEventListener('click', accion(async () => { await Store.saveSalaCampo('estado', 'jugando'); sala = await lector.leer(); }));
+  $('sEmpezar').addEventListener('click', accion(async () => { if (hora) await Store.saveSalaCampo('inicio', Math.round((await hora)() + ADELANTO)); await Store.saveSalaCampo('estado', 'jugando'); sala = await lector.leer(); }));
   /* Doble pulsación: la primera solo pide confirmar (5 s) */
   const doble = (b, f, pide, alArmar) => { let t = ''; b.addEventListener('click', () => { clearTimeout(b._h); if (b.dataset.a !== '1') t = b.textContent; if (b.dataset.a === '1') { b.dataset.a = ''; b.textContent = t; f(); } else { b.dataset.a = '1'; b.textContent = pide; if (alArmar) alArmar(); b._h = setTimeout(() => { b.dataset.a = ''; b.textContent = t; if (alArmar) avisoHecho(''); }, 8000); } }); };
   /* Antes de cerrar: quién no ha terminado (y quién está sin señal), para decidir si esperar */

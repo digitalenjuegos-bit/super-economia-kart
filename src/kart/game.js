@@ -10,6 +10,7 @@ import { TRACKS } from '../tracks.js';
 import * as Models from './models.js';
 import { getKartTextures } from '../textures.js';
 import { Sound } from '../audio.js';
+import { cadaPulso } from './pulso.js';
 import { KP, KMH, makeKart, stepKart, placeKart, collideKarts } from './physics.js';
 import { buildTrack } from './track.js';
 import { Backdrop, SKY } from './backdrop.js';
@@ -158,6 +159,7 @@ export class KartGame {
     this.lapTimes = []; this._lapStart = 0; this.lapRecordMs = opts.lapRecordMs > 0 ? opts.lapRecordMs : 0;
     /* pista retomada tras recargar: el reloj sigue desde donde iba (recargar no da un cronómetro nuevo) */
     if (opts.startTimeMs > 0) { this.raceTime = opts.startTimeMs; this._lapStart = opts.startTimeMs; }
+    if (opts.retomar && opts.retomar.p > this.T.length) this._retomar(opts.retomar);
     this.finishOrder = []; this.autoDrive = false; this.paused = false;
     this.powersOn = opts.powers !== false; this.powerOffer = null; this.powerT = nextPowerDelay(true);
     this.autoAI = new AIDriver(this.player, this.T, 1, { rubber: false, offset: 0 });
@@ -171,9 +173,43 @@ export class KartGame {
     if (id !== this._loadId) return;
   }
 
-  startCountdown() {
+  /* Pista retomada: el kart vuelve al punto donde iba (15 m antes, por si estaba cruzando un portal), con sus vueltas y rivales cerca */
+  _retomar(r) {
+    const T = this.T, L = T.length, sd = T.startIndex * T.step, p = Math.max(L + 2, Math.min((this.laps + 1) * L - 20, r.p - 15));
+    const poner = (k, q, lat) => placeKart(k, T, T.wrapDist(q % L + sd), lat, Math.floor(q / L));
+    poner(this.player.k, p, 0);
+    const lejos = [14, -10, 28, 6, -22, 42, 20]; let j = 0;
+    for (const R of this.racers) if (!R.isPlayer) { poner(R.k, Math.max(L + 1, Math.min((this.laps + 1) * L - 5, p + lejos[j % 7])), ((j % 3) - 1) * 4.5); j++; }
+    this.lapTimes = Array.isArray(r.laps) ? r.laps.slice() : []; this._lapStart = r.ls >= 0 && r.ls <= this.raceTime ? r.ls : this.raceTime;
+    this.gates.arm(Math.max(1, this.player.k.lap)); this._updatePositions();
+  }
+  /* Lo que hace falta para retomar la pista. null antes de cruzar la salida */
+  punto() { const k = this.player && this.player.k; return k && this.T && this.state === 'race' && k.progress > this.T.length ? { p: Math.round(k.progress), ls: Math.round(this._lapStart || 0), laps: this.lapTimes.slice() } : null; }
+
+  /* Carrera en línea: el tiempo es el mismo para todos. No se detiene si la ventana queda oculta, y un equipo lento
+     no corre en cámara lenta: el tiempo que faltó se simula sin dibujar. */
+  setEnVivo(on) {
+    this.enVivo = !!on;
+    if (on && !this._quitarPulso) this._quitarPulso = cadaPulso(() => {
+      if (!this.enVivo || !document.hidden || !this.track || this._disposed) return;
+      const now = performance.now(), falta = (now - this.last) / 1000; this.last = now;
+      this._alDia(falta); this._hudT = 0.1; this._hud(false);
+    });
+  }
+  _alDia(seg) {
+    /* un «¡YA!» de hace rato no debe verse al volver: parecería que la carrera empieza otra vez */
+    if (this._bigT > 0 && seg > 0.15) { this._bigT = Math.max(0.001, this._bigT - seg); if (this._bigT <= 0.001) { this.bigEl.style.opacity = 0; this.bigEl.style.transform = 'scale(.6)'; } }
+    if (this.paused || this.freeze || this.state === 'idle' || this.state === 'grid') return;
+    const suelto = this.inputDisabled; if (seg > 0.25) this.inputDisabled = true;   /* nadie conduce mientras no se ve la pista */
+    let n = Math.ceil(Math.min(seg, 180) * 60); const h = Math.min(seg, 180) / n;
+    while (n-- > 0 && !this.freeze) { this.slowmo += (this.slowTarget - this.slowmo) * Math.min(1, h * 4); const d = h * this.slowmo; this._step(d / 2); if (!this.freeze) this._step(d / 2); }
+    this.inputDisabled = suelto;
+  }
+
+  /* faltan: segundos para la salida común (en línea). Sin dato, semáforo completo desde ya */
+  startCountdown(faltan) {
     if (!this.track) return;
-    this.state = 'countdown'; this.cdT = 0; this._cdStep = 0; this._rocket = { pressedEarly: false, t: -1 };
+    this.state = 'countdown'; this.cdT = faltan == null ? 0 : Math.min(1.5, 4.6 - faltan); this._cdStep = 0; this._rocket = { pressedEarly: false, t: -1 };
     snd(() => { Sound.engineStart('player', { rpm: 0.1, load: 0, gain: 0.8 }); });
   }
   pause() { this.paused = true; this.input.enabled = false; snd(() => Sound.engineStopAll && Sound.engineStopAll()); }
@@ -242,7 +278,7 @@ export class KartGame {
   }
 
   dispose() {
-    this._disposed = true; this._loadId++;
+    this._disposed = true; this._loadId++; if (this._quitarPulso) this._quitarPulso();
     cancelAnimationFrame(this._raf); clearInterval(this._fb);
     if (this._ro) this._ro.disconnect();
     window.removeEventListener('resize', this._onWin);
@@ -314,7 +350,9 @@ export class KartGame {
     if (this._disposed) return;
     this._lastTick = now;
     let dt = (now - this.last) / 1000; this.last = now;
-    if (!(dt > 0)) dt = 0; if (dt > 0.05) dt = 0.05;
+    if (!(dt > 0)) dt = 0;
+    if (this.enVivo && dt > 0.05 && this.track) this._alDia(dt - 0.05);
+    if (dt > 0.05) dt = 0.05;
     dt *= this.qaTimeScale || 1; // solo QA
     this.input.enabled = !this.paused && !this.freeze && this.state !== 'idle' && !this.attract;
     this.input.poll();
@@ -816,7 +854,7 @@ export class KartGame {
     if (this.attract) return this._attractCam(dt);
     if (this.state === 'grid' || this.state === 'countdown') {
       // barrido cinematográfico: desde delante de la parrilla hasta detrás del jugador
-      const ct = this.state === 'countdown' ? this.cdT : 0;
+      const ct = this.state === 'countdown' ? Math.max(0, this.cdT) : 0;
       const a = Math.min(1, ct / 2.4), e = a * a * (3 - 2 * a);
       const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
       const orbit = (1 - e) * 2.4 + 0.6 * Math.sin(this.time * 0.25) * (1 - e);

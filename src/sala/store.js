@@ -18,6 +18,10 @@ export const cerrarSala = () => fb('', 'DELETE');
 export const saveSalaCampo = (campo, v) => fb('/viva/' + campo, 'PUT', v);
 export const saveSalaPos = (jid, txt) => fb('/viva/p/' + jid, 'PUT', txt);
 export const saveSalaQuien = (jid, txt) => fb('/quien/' + jid, 'PUT', txt);
+export async function horaServidor() {
+  const r = await fetch(S.replace(/sala$/, 'hora') + '.json', { method: 'PUT', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: '{".sv":"timestamp"}' });
+  if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
+}
 export const deleteSalaJugador = async jid => { await fb('/viva/p/' + jid, 'DELETE'); await fb('/quien/' + jid, 'DELETE'); };
 
 /* El banco original del kart también se puede jugar en sala */
