@@ -13,7 +13,8 @@ import { keyOk, sessionOk, setSessionKey } from './clave.js';
 const $ = id => document.getElementById(id), esc = L.escapeHtml, PARAMS = new URLSearchParams(location.search);
 const U = (JUEGO.sala && JUEGO.sala.unidad) || '', PLURAL = JUEGO.palabraJugadores || 'jugadores';
 
-export function iniciarSalaDocente({ color } = {}) {
+/* mapa (opcional): dibujo propio del juego en lugar de la ladera → { montar(caja), pintar(jugadores, sala, tono), limpiar() } */
+export function iniciarSalaDocente({ color, mapa } = {}) {
   const tono = j => (color && color(j.personaje)) || 'hsl(' + (parseInt(L.hashStr(j.id), 36) % 360 || 200) + ' 75% 55%)';
   let banks = [], activa = '', sala = null, lector = null, miId = '', latidoT = 0, ocupado = false, marcas = new Map(), roster = {}, estado = null, estadoT = 0;
   const detalle = j => JUEGO.sala && JUEGO.sala.detalle ? JUEGO.sala.detalle(j) : j.puntos + U;   /* avance que se proyecta */
@@ -77,6 +78,7 @@ export function iniciarSalaDocente({ color } = {}) {
   }
   /* Todos sobre la misma ladera: la altura es el avance; a lo ancho, repartidos para que no se tapen */
   function subir(js) {
+    if (mapa) { if (!subir.listo) { subir.listo = true; mapa.montar($('sMonte')); } return mapa.pintar(js, sala, tono); }
     const caja = $('sMonte'), ids = js.map(j => j.id).sort(), vistos = new Set();
     js.forEach(j => {
       vistos.add(j.id); let m = marcas.get(j.id);
@@ -128,7 +130,7 @@ export function iniciarSalaDocente({ color } = {}) {
     const ada = $('sAda').value; if (!ada) throw new Error('elige una evaluación');
     const viva = { id: 's' + Date.now().toString(36), ada, estado: 'espera', latido: Date.now() }, curso = $('sCurso').value; if (curso) viva.curso = curso;
     await leerEstado(); if (!Store.estaActivo(estado)) { estado = await Store.activarJuego(true); estadoT = Date.now(); }
-    await Store.abrirSala(viva); latidoT = Date.now(); miId = viva.id; lector = crearLector(); marcas.forEach(m => m.remove()); marcas.clear(); sala = await lector.leer(); pintarEnlace();
+    await Store.abrirSala(viva); latidoT = Date.now(); miId = viva.id; lector = crearLector(); marcas.forEach(m => m.remove()); marcas.clear(); if (mapa) mapa.limpiar(); sala = await lector.leer(); pintarEnlace();
   }));
   $('sEmpezar').addEventListener('click', accion(async () => { await Store.saveSalaCampo('estado', 'jugando'); sala = await lector.leer(); }));
   /* Doble pulsación: la primera solo pide confirmar (5 s) */
@@ -144,7 +146,7 @@ export function iniciarSalaDocente({ color } = {}) {
   doble($('sCerrar'), accion(async () => {
     await Store.cerrarSala();
     if (await Store.getSalaId().catch(() => null)) throw new Error('la sala no se borró');
-    sala = null; miId = ''; marcas.forEach(m => m.remove()); marcas.clear(); avisos(); pintarEnlace();
+    sala = null; miId = ''; marcas.forEach(m => m.remove()); marcas.clear(); if (mapa) mapa.limpiar(); avisos(); pintarEnlace();
     avisoHecho('✔ Sala cerrada: el juego se detuvo para todos. Lo respondido quedó guardado y quien terminó todas las preguntas ya tiene su nota.');
   }), '¿SEGURO? PULSA OTRA VEZ', faltan);
   /* Cerrar la pestaña no cierra la sala: se avisa antes */

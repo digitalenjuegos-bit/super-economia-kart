@@ -42,3 +42,5 @@ body.has-banner .sala-chip, body.card-open .sala-chip { display: none; }
 body.en-sala .hud-br::before { display: block; } body.en-sala .hud-pos { zoom: .72; }
 body.en-sala .sala-chip b { font-size: 17px; }
 @media (max-width: 900px) { .hud-br::before { font-size: 9px; padding: 2px 6px; bottom: auto; top: 100%; } }
+.sala-chip .sala-cerca { margin: 4px 0 0; font-size: 13px; color: #475173; white-space: pre; } .sala-chip .sala-cerca:empty { display: none; } .sala-chip .sala-cerca.paso { color: #b4460c; font-size: 15px; font-weight: 900; }
+@media (max-width: 900px) { .sala-chip .sala-cerca { font-size: 11px; margin-top: 2px; } .sala-chip .sala-cerca.paso { font-size: 13px; } }

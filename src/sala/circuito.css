@@ -1,0 +1,10 @@
+/* Circuito que proyecta el docente (circuito.js) */
+.sala-monte.circuito { height: auto; min-height: 0; background: none; overflow: visible; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.circuito .pista { background: rgba(255, 255, 255, .06); border-radius: 14px; padding: 8px 12px; display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
+.circuito .pista:nth-child(1) { --via: #4f9d5c; } .circuito .pista:nth-child(2) { --via: #b07a3a; } .circuito .pista:nth-child(3) { --via: #6a5cc8; } .circuito .pista:nth-child(4) { --via: #b8483e; }
+.circuito h3 { margin: 0; font: 800 clamp(13px, 1.2vw, 17px) var(--ev-fuente); } .circuito .pista > span { color: #ffd54a; font-weight: 800; font-size: 14px; white-space: nowrap; }
+.circuito svg { grid-column: 1 / -1; width: 100%; height: 27vh; overflow: visible; } .circuito .vacia { opacity: .45; }
+.circuito path { fill: none; stroke-linejoin: round; } .circuito .orilla { stroke: var(--via); stroke-width: 27; } .circuito .via { stroke: #39415f; stroke-width: 20; } .circuito .meta { stroke: #fff; stroke-width: 5; stroke-dasharray: 4 3; }
+.piloto circle { fill: var(--c); stroke: #fff; stroke-width: 2; } .piloto text { text-anchor: middle; font: 900 10px var(--ev-fuente); fill: #0d1b4a; } .piloto.off { opacity: .35; }
+.piloto .nombre { display: none; font-size: 13px; fill: #fff; stroke: #0d1b4a; stroke-width: 4; paint-order: stroke; } .piloto.top .nombre { display: block; } .piloto.primero circle { stroke: #ffd23f; stroke-width: 4; }
+@media (max-width: 800px) { .sala-monte.circuito { grid-template-columns: 1fr; } }

@@ -13,6 +13,7 @@ import * as I from './intentos.js';
 import { textosRetro, descargarPDF } from './retro.js';
 import { entrarSala, avisoCerrada } from './sala/sala.js';
 import { vigilar, avisoTiempo } from './candado.js';
+import { crearCompaneros } from './sala/companeros.js';
 import { tableroSala, tarjetaSala, textoFin, textoCerrada } from './sala/sala-hud.js';
 
 const $ = id => document.getElementById(id);
@@ -292,11 +293,21 @@ function drawMinimap(data) {
   const [sx, sy] = map(mmPath[0]); ctx.fillStyle = '#fff'; ctx.fillRect(sx - 6, sy - 2, 12, 4); ctx.fillStyle = '#000'; ctx.fillRect(sx - 6, sy - 2, 3, 2); ctx.fillRect(sx, sy - 2, 3, 2); ctx.fillRect(sx - 3, sy, 3, 2); ctx.fillRect(sx + 3, sy, 3, 2);
   const racers = (data && data.racers) || lastRacers || [];
   lastRacers = racers;
+  /* En sala: los compañeros van con sus iniciales; los rivales de la computadora, pequeños y tenues */
+  const juntos = amigos && mode === 'play' && game && game.T && game._mm && game.worldIndex === S.worldIndex && !S.clearedWorlds.includes(S.worldIndex) ? amigos.enPista(S.worldIndex) : null;
   racers.slice().sort((a, b) => (a.isPlayer ? 1 : 0) - (b.isPlayer ? 1 : 0)).forEach(r => {
     const [x, y] = map([r.x, r.z]);
-    ctx.beginPath(); ctx.arc(x, y, r.isPlayer ? 8 : 5.5, 0, Math.PI * 2);
+    ctx.beginPath(); ctx.arc(x, y, r.isPlayer ? 8 : juntos ? 4 : 5.5, 0, Math.PI * 2); ctx.globalAlpha = juntos && !r.isPlayer ? 0.45 : 1;
     ctx.fillStyle = r.color || '#ccc'; ctx.fill(); ctx.lineWidth = r.isPlayer ? 3.5 : 2; ctx.strokeStyle = r.isPlayer ? '#fff' : '#0b1236'; ctx.stroke();
     if (r.isPlayer) { ctx.beginPath(); ctx.arc(x, y, 11.5, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = '#0b1236'; ctx.stroke(); }
+  });
+  ctx.globalAlpha = 1; if (!juntos) return;
+  const T = game.T, mm = game._mm;
+  ctx.font = '900 13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  juntos.reverse().forEach(a => {   /* los más cercanos, encima */
+    const i = T.wrap(T.startIndex + Math.floor(a.parte * game.laps % 1 * T.N)), [x, y] = map([(T.px[i] - mm.cx) / mm.s + 0.5, (T.pz[i] - mm.cz) / mm.s + 0.5]);
+    ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.fillStyle = a.color; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#0b1236'; ctx.stroke();
+    ctx.fillStyle = '#0b1236'; ctx.fillText(a.ini, x, y + 1);
   });
 }
 let lastRacers = null;
@@ -794,13 +805,14 @@ async function launchGame(fullName, course) {
 /* ══════════ SALA EN LÍNEA (src/sala) ══════════
    Si el docente abrió una, aquí se espera la salida; si no, se juega como siempre. La salida la da el semáforo
    de la primera pista. Solo competencia: la nota no depende de la sala. */
-let sala = null, tablero = null;
+let sala = null, tablero = null, amigos = null;
 async function unirseASala() {
   if (NO_WRITE || Store.STORE_KIND !== 'firebase') return;
   mode = 'sala';
   sala = await entrarSala({ personaje: S.characterId, sesion: { prueba: TEST_MODE, examen: { codigo: EXAM.code || 'original' }, estudiante: { curso: S.course, nombre: S.name, apellido: S.lastname } } });
   if (!sala) return;
   tablero = tableroSala(sala, { alTerminar: s => { if (!S.finished) showToast(textoFin(s), 7000); } });
+  if (!sala.solo) amigos = crearCompaneros(sala, tablero.caja);
   document.body.classList.toggle('en-sala', !sala.solo);
   sala.alCerrarse(() => alCerrarSala());
   sala.mover(posicionSala);

@@ -6,6 +6,7 @@
 <title>Sala en línea</title>
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="src/sala/base.css">
+<link rel="stylesheet" href="src/sala/circuito.css">
 </head>
 <body class="ev-page ev-live sala-pag">
 <main class="lv-wrap">
@@ -48,6 +49,6 @@
     <p class="sala-red" id="sRed"></p>
   </div>
 </main>
-<script type="module">import { iniciarSalaDocente } from './src/sala/sala-docente.js'; iniciarSalaDocente();</script>
+<script type="module">import { iniciarSalaDocente } from './src/sala/sala-docente.js'; import { crearCircuito } from './src/sala/circuito.js'; iniciarSalaDocente({ mapa: crearCircuito() });</script>
 </body>
 </html>
