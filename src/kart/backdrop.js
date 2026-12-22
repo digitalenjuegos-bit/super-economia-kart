@@ -273,7 +273,7 @@ export class Backdrop {
     for (const side of [-1, 1]) for (let k = -3; k <= 3; k++) {
       T.pointAt(sd + k * 7, 0, _o); const i = _o.i;
       T.pointAt(sd + k * 7, side * (wallAt(i, side) + 3.5), _o);
-      place.push({ type: 'crowd', x: _o.x, y: _o.y, z: _o.z, yaw: Math.atan2(_o.tx, _o.tz) + (side > 0 ? Math.PI / 2 : -Math.PI / 2), s: 1 });
+      place.push({ type: k % 2 ? 'crowdB' : 'crowd', x: _o.x, y: _o.y, z: _o.z, yaw: Math.atan2(_o.tx, _o.tz) + (side > 0 ? Math.PI / 2 : -Math.PI / 2), s: 1 });
     }
     // agrupar por tipo → instanciar
     const byType = {};

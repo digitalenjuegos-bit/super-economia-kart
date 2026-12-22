@@ -216,10 +216,11 @@ class Mesher {
   linkSym(geo, color, slot, a, b, radius) { this.link(geo, color, slot, a, b, radius); return this.link(geo, color, slot, a, b, radius, true); }
   // piezas modeladas en Blender para este nodo (modelos/karts.py); K = colores del piloto para las de rol kart/kart2/trim.
   // Devuelve false si no hay (archivo sin cargar o ?codigo): entonces se arma en código como siempre.
-  blend(nodo, K) {
+  // M = matriz opcional para colocar la pieza (público de las gradas).
+  blend(nodo, K, M = null) {
     const L = BLENDER && BLENDER[nodo]; if (!L) return false;
     for (const { geo, rol } of L) {
-      const g = geo.clone(); g.userData.blender = true;
+      const g = geo.clone(); g.userData.blender = true; if (M) g.applyMatrix4(M);
       if (rol !== 'fijo' && K && K[rol] != null) { _c.set(K[rol]); const c = g.attributes.color.array; for (let i = 0; i < c.length; i += 3) { c[i] *= _c.r; c[i + 1] *= _c.g; c[i + 2] *= _c.b; } }
       this.parts.push(g);
     }
@@ -1719,6 +1720,26 @@ function merlonsRow(m, color, x0, x1, y, z, w = 1.1, h = 1.4, d = 0.7, step = 2)
   for (let x = x0; x <= x1 + 1e-6; x += step) m.add(G.box(), color, SLOT.STONE, [x, y + h / 2, z], null, [w, h, d]);
 }
 
+// Público de Blender: seis espectadores (fan-*) repartidos en tres filas; cambian ropa, piel y pelo.
+const PELOS = [0x1f1a1c, 0x3a2418, 0x5a3520, 0x2b2b33, 0x7a4a26];
+const PIELES = [0xf2c9a0, 0xd9a273, 0xb97f52, 0x8a5a3a, 0xe8b88a];
+const ROPAS = [0xe8453a, 0x2f6fe0, 0x23a559, 0xffc531, 0xff7fb0, 0x8f62e8, 0xff8f2a, 0xf4f4f0];
+const FILAS_PUBLICO = [
+  { fans: ['vendedora', 'estudiante', 'agricultor', 'coletas'], x0: -2.55, dx: 1.7 },
+  { fans: ['coletas', 'abuelo', 'estudiante', 'vendedora', 'agricultor'], x0: -2.9, dx: 1.42 },
+  { fans: ['estudiante', 'banquera', 'coletas', 'abuelo'], x0: -2.45, dx: 1.62 },
+];
+function publicoBlender(m, semilla) {
+  const R = rng(semilla), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), giro = semilla % 4;
+  let antes = -1;
+  FILAS_PUBLICO.forEach(({ fans, x0, dx }, r) => fans.forEach((_, i) => {
+    const id = fans[(i + giro) % fans.length], s = 1.16 + R() * 0.12;
+    let c = Math.floor(R() * ROPAS.length); if (c === antes) c = (c + 3) % ROPAS.length; antes = c;
+    const pelo = id === 'abuelo' ? 0xe9e9ee : PELOS[Math.floor(R() * PELOS.length)];
+    M.compose(new V3(x0 + i * dx + (R() - 0.5) * 0.14, 0.6 + r * 0.6, 0.02 - r * 1.1), q.setFromEuler(e.set(0, (R() - 0.5) * 0.5, 0)), new V3(s, s, s));
+    m.blend('fan-' + id, { kart: ROPAS[c], kart2: PIELES[Math.floor(R() * PIELES.length)], trim: pelo }, M);
+  }));
+}
 function sceneryParts(type, theme, variant = null) {
   const T = THEMES[theme] || THEMES.overworld;
   const m = new Mesher();
@@ -1832,6 +1853,7 @@ function sceneryParts(type, theme, variant = null) {
       break;
     }
     case 'crowd': {
+      if (m.blend('grada', { kart: T.accent })) { publicoBlender(m, variant === 'B' ? 7919 : 104729); break; }
       const w = 9;
       for (let r = 0; r < 3; r++) m.add(G.rbox(w, 0.6, 1.1, 1, 0.08), r % 2 ? 0x2357d8 : 0xe8e8f0, SLOT.PLASTIC, [0, 0.3 + r * 0.6, -r * 1.1]);
       m.add(G.rbox(w + 0.4, 0.25, 0.25, 1, 0.08), T.accent, SLOT.PAINT, [0, 2.5, -2.6]);
@@ -1841,8 +1863,7 @@ function sceneryParts(type, theme, variant = null) {
         const cc = caps[Math.floor(R() * caps.length)];
         m.add(G.sphere(8, 5), cc, SLOT.CLOTH, [x, y + 0.32, z], null, [0.28, 0.32, 0.24]);
         m.add(G.sphere(8, 6), 0xffd9b8, SLOT.SKIN, [x, y + 0.85, z + 0.02], null, 0.26);
-        m.add(G.hemi(8, 3), cc, SLOT.SHELL, [x, y + 0.98, z], [-0.1, 0, 0], [0.38, 0.32, 0.38]);
-        m.add(G.sphere(5, 3), C.white, SLOT.SHELL, [x, y + 1.18, z + 0.18], [-0.6, 0, 0], [0.1, 0.1, 0.04]);
+        m.add(G.hemi(8, 3), PELOS[(i * 3 + r * 5) % PELOS.length], SLOT.SATIN, [x, y + 0.9, z - 0.02], [-0.35, 0, 0], [0.3, 0.28, 0.3]);
         for (const sx of [-1, 1]) m.add(G.sphere(4, 3), C.black, SLOT.GLOSS, [x + sx * 0.08, y + 0.88, z + 0.25], null, [0.035, 0.06, 0.02]);
         const armUp = R() > 0.5;
         if (armUp) m.add(G.capsule(0.06, 0.35, 1, 5), 0xffd9b8, SLOT.SKIN, [x + 0.28, y + 0.85, z], [0, 0, -0.4]);
@@ -2109,6 +2130,7 @@ export function buildScenery(type, theme = 'overworld', opts = {}) {
   if (!THEMES[theme]) theme = 'overworld';
   let variant = (opts && opts.variant) || null;
   if (type === 'pine' || type === 'oak' || type === 'birch') { variant = type; type = 'tree'; }
+  if (type === 'crowdB') { type = 'crowd'; variant = 'B'; }   // segunda grada, con la gente en otro orden
   if (type === 'tree' && !variant && TREE_CYCLE[theme]) { const c = TREE_CYCLE[theme]; treeCounter[theme] = (treeCounter[theme] || 0) + 1; variant = c[treeCounter[theme] % c.length]; }
   let key = type + '|' + theme + (variant ? '|' + variant : '');
   if (type === 'banner') key += '|' + (bannerCounter % BANNER_TEXTS.length);
