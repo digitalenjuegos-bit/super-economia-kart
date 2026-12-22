@@ -715,7 +715,7 @@ body.is-playing .teacher-trigger, body.is-select .teacher-trigger{ display:none;
 /* ── Página del panel docente (docente.html) ── */
 body.docente-page{ overflow:auto; background:linear-gradient(160deg,#0b2a8a,#06123f); min-height:100%; }
 .docente-overlay{ position:static !important; display:block !important; background:none !important; padding:20px 12px 40px; }
-.docente-overlay .teacher-card{ width:min(1100px, 100%); max-height:none; margin:0 auto; }
+.docente-overlay .teacher-card{ width:min(1280px, 100%); max-height:none; margin:0 auto; }
 .t-center{ text-align:center; }
 .link-btn{ background:none; border:none; padding:0; font:inherit; color:var(--blue); text-decoration:underline; cursor:pointer; }
 .t-form-2{ grid-template-columns:1fr 1fr; }
@@ -886,3 +886,12 @@ body.live-page{ overflow:auto; min-height:100vh; color:#fff; background:radial-g
 .t-estado-luz{ width:16px; height:16px; border-radius:50%; background:#aaa; border:2px solid var(--ink); }
 .t-estado.on .t-estado-luz{ background:#2fb24a; } .t-estado.off .t-estado-luz{ background:#e52521; }
 .t-estado-btns{ display:flex; flex-wrap:wrap; gap:8px; }
+/* Panel: plantilla de Idukay, quién no ha rendido y salidas de la página */
+.idu-box{ border:3px solid var(--ink); border-radius:14px; background:#eef6ff; padding:12px 14px; margin-bottom:14px; color:#1b2550; }
+.idu-box .nm-h{ margin:0 0 6px; } .idu-msg{ padding:8px 12px; border-radius:10px; } .idu-res{ font-weight:900; margin:6px 0; } .idu-col{ font-weight:900; } .idu-box select{ font:inherit; padding:5px 8px; border:2px solid var(--ink); border-radius:8px; max-width:100%; }
+.idu-todas{ display:block; font-weight:800; margin:6px 0; } .idu-tabla tr.idu-si td{ background:#e3f8e6 !important; } .idu-tabla tr.idu-no td{ background:#ffe6e4 !important; }
+.fal-curso{ margin:0 0 10px; } .fal-curso b{ display:block; margin-bottom:4px; } .fal-curso span{ display:inline-block; background:#fff; border:2px solid #cfd8ee; border-radius:999px; padding:3px 10px; margin:0 6px 6px 0; font-size:13px; font-weight:700; color:#1b2550; } .fal-curso span.medio{ border-color:#e0a800; background:#fff7dc; }
+.sal details{ font-size:13px; } .sal summary{ cursor:pointer; font-weight:800; white-space:nowrap; } .sal small{ display:block; font-weight:600; white-space:nowrap; } .sal .preg{ color:#a33900; }
+@media (max-width:700px){ .idu-tabla tr{ display:block; } }
+@media (min-width:1000px){ #cursoWrap td.nowrap{ white-space:normal; min-width:290px; } #cursoWrap td.nowrap .mk-btn{ margin:2px 0; } #teacherTableWrap th, #teacherTableWrap td{ padding-left:7px; padding-right:7px; } #teacherTableWrap td.c-hide-m:nth-last-child(2){ white-space:normal; min-width:84px; font-size:13px; } }
+.idu-par{ font-weight:800; margin:6px 0; } .idu-par b{ background:#ffd23f; border:2px solid var(--ink); border-radius:999px; padding:3px 14px; font-size:18px; margin:0 6px; } .idu-par span{ font-size:13px; font-weight:700; color:#4a5a86; } .idu-otro{ color:#a3150c; display:block; font-size:13px; }

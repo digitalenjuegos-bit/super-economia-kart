@@ -3,6 +3,8 @@
 import { EXAM_ID, TEACHER_KEY_HASH } from '../config.js';
 import * as Store from './store.js';
 import * as I from '../intentos.js';
+import { resumen as salidasDe, fmtFuera, leer as leerSalidas, volver } from '../salidas.js';
+import { iniciarIdukay } from './idukay-panel.js';
 import { buildResultRow, escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions, parseRosterText, courseName, periodKey, rankRows, raceTimeMs, bestLapMs, fmtMs, itemAnalysis } from './logic.js';
 import { QUESTION_BANK } from '../bank.js';
 import { ROSTER as ROSTER_START, ROSTER_INFO } from '../rosterLive.js';
@@ -76,7 +78,7 @@ function renderTable() {
   }
   const place = new Map(rankRows(rows).map(x => [x.row, x.pos]));
   let html = '<table><thead><tr><th>Nombre</th><th>Apellido</th><th>Nota final /10</th><th>Intento 1</th><th>Intento 2</th><th>Curso</th><th>Correctas</th><th>Total</th>' +
-    '<th>Lugar</th><th>Tiempo total</th><th>Mejor vuelta</th><th>Fecha</th><th></th></tr></thead><tbody>';
+    '<th>Lugar</th><th>Tiempo total</th><th>Mejor vuelta</th><th title="Veces que salió de la página mientras corría y tiempo fuera">Salidas</th><th>Fecha</th><th></th></tr></thead><tbody>';
   rows.forEach(r => {
     const date = r.timestamp || r.created_at || '';
     const g = I.notaFinal(r), s2 = r.intento2;
@@ -86,6 +88,7 @@ function renderTable() {
       '<td class="c-extra">' + escapeHtml(r.course || '1BGU') + '</td><td class="c-extra c-hide-m">' + (r.score || 0) + (s2 ? ' · ' + (s2.score || 0) : '') + '</td><td class="c-extra c-hide-m">' + (r.total || 0) + (r.answers && r.answers.incompleto ? '<br><small title="Calificada por el docente con lo respondido">incompleta · ' + (r.answers.respondidas || 0) + ' resp.</small>' : '') + '</td>' +
       '<td class="c-extra">' + (place.get(r) || '—') + '</td>' +
       '<td class="c-extra nowrap">' + fmtMs(raceTimeMs(r)) + '</td><td class="c-extra c-hide-m nowrap">' + fmtMs(bestLapMs(r)) + '</td>' +
+      '<td class="c-extra sal">' + celdaSalidas(r.answers && r.answers.salidas) + (s2 ? '<small>Intento 2:</small>' + celdaSalidas(s2.answers && s2.answers.salidas) : '') + '</td>' +
       '<td class="c-extra c-hide-m">' + (date ? new Date(date).toLocaleString('es-EC') : '-') + '</td>' +
       '<td class="c-del nowrap"><button class="del-btn" data-del="' + escapeHtml(String(r.id)) + '" title="Eliminar (doble clic para confirmar)" aria-label="Eliminar nota de ' + escapeHtml(r.student_name || '') + '">🗑</button></td></tr>';
   });
@@ -104,7 +107,38 @@ function renderTable() {
   });
 }
 
-function refresh() { renderFilterOptions(); renderAverages(); renderTable(); renderItems(); updateClearBtn(); }
+/* Veces y tiempo fuera de la página, con el detalle al tocar. «—» = nota anterior a este registro */
+function celdaSalidas(s) {
+  const x = salidasDe(s); if (!x) return '—';
+  const extra = (x.pregunta ? '<small class="preg">' + x.pregunta + ' con pregunta abierta</small>' : '') + (x.fuera ? '<small class="preg">Salió a las ' + new Date(x.fuera.t).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }) + ' y no ha vuelto</small>' : '');
+  return x.n ? '<details><summary>' + x.texto + '</summary>' + x.lista.map(t => '<small>' + escapeHtml(t) + '</small>').join('') + '</details>' + extra : (x.fuera ? '' : x.texto) + extra;
+}
+/* Cursos de la evaluación con su lista completa y la nota final de cada uno: lo usan el Excel, NO HAN RENDIDO e Idukay */
+function filasPeriodo() { const per = ROSTER_INFO.period || ''; return allRows.filter(r => !per || !(r.answers && r.answers.periodo) || r.answers.periodo === per); }
+function cursosEvaluacion(rowsP) {
+  const info = examInfo(), con = [...new Set(rowsP.map(r => r.course || '1BGU'))], cs = Object.keys(ROSTER).filter(c => info.level ? c.indexOf(info.level) === 0 : con.includes(c));
+  con.forEach(c => { if (!cs.includes(c)) cs.push(c); }); return cs.sort();
+}
+let aMedias = [];
+function listasCurso() {
+  const rowsP = filasPeriodo(), por = new Map(), medio = new Set(aMedias.map(a => a.id));
+  rowsP.forEach(r => { const k = Store.studentKey(r), p = por.get(k); if (!p || String(r.timestamp) > String(p.timestamp)) por.set(k, r); });
+  return cursosEvaluacion(rowsP).map(course => {
+    const vistos = new Set(), lista = (ROSTER[course] || []).map(full => { const p = L_parse(full), k = Store.studentKey({ course, student_lastname: p.lastname, student_name: p.name }), r = por.get(k); vistos.add(k);
+      return { nombre: p.lastname + ', ' + p.name, nota: r ? I.notaFinal(r) : null, estado: medio.has(k) ? 'A medias' : 'Sin intento' }; });
+    por.forEach((r, k) => { if ((r.course || '1BGU') === course && !vistos.has(k)) lista.push({ nombre: (r.student_lastname || '') + ', ' + (r.student_name || ''), nota: I.notaFinal(r), estado: '' }); });
+    return { course, lista };
+  });
+}
+function renderFaltan() {
+  if (!$('faltanWrap')) return;
+  const f = $('teacherFilter').value, cs = listasCurso().filter(c => (!f || c.course === f) && (ROSTER[c.course] || []).length).map(c => ({ course: c.course, total: c.lista.length, l: c.lista.filter(x => x.nota == null) }));
+  $('faltanCount').textContent = cs.length ? '(' + cs.reduce((n, c) => n + c.l.length, 0) + ')' : '';
+  $('faltanWrap').innerHTML = !cs.length ? '<p class="t-msg">No hay una nómina cargada para esta evaluación.</p>' : cs.map(c => '<div class="fal-curso"><b>' + escapeHtml(c.course) + ' · ' + (c.l.length ? 'faltan ' + c.l.length + ' de ' + c.total : 'todos rindieron (' + c.total + ')') + '</b>' +
+    c.l.map(x => '<span class="' + (x.estado === 'A medias' ? 'medio' : '') + '">' + escapeHtml(x.nombre) + (x.estado === 'A medias' ? ' · a medias' : '') + '</span>').join('') + '</div>').join('');
+}
+let idukay = null;
+function refresh() { renderFilterOptions(); renderAverages(); renderTable(); renderItems(); updateClearBtn(); renderFaltan(); if (idukay) idukay.refrescar(); }
 function renderItems() {
   const a = itemAnalysis(filteredRows());
   $('itemsCount').textContent = a.length ? '(' + a.length + ' preguntas)' : '';
@@ -121,7 +155,7 @@ function updateClearBtn() { const b = $('btnClearAll'); if (b.dataset.armed === 
 function load() {
   if (sampleMode) { refresh(); return; }
   if (!Store.STORE_CONFIGURED) { allRows = []; setMsg('El servidor no está configurado (config.js).', 'err'); return; }
-  setMsg('Cargando notas…');
+  setMsg('Cargando notas…'); aMedias = [];
   loadSettingsUI();
   Store.listResults(examId)
     .then(rows => { allRows = (rows || []).filter(isCompletedRow).sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
@@ -138,14 +172,14 @@ async function loadEnCurso() {
   const ex = examId, box = $('cursoWrap'); let av, perm = {};
   try { [av, perm] = await Promise.all([Store.listAvances(ex), Store.listPermisos(ex).catch(() => ({}))]); } catch (e) { box.innerHTML = '<p class="t-msg">No se pudieron leer los intentos en curso.</p>'; return; }
   if (ex !== examId) return;
-  const list = I.enCurso(av, allRows, Store.studentKey);
+  const list = I.enCurso(av, allRows, Store.studentKey); aMedias = list; renderFaltan();
   $('cursoCount').textContent = '(' + list.length + ')';
   const fecha = t => new Date(t).toLocaleString('es-EC', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   box.innerHTML = !list.length ? '<p class="t-msg">No hay intentos a medias.</p>' :
     '<p class="t-help"><b>DEJAR TERMINAR</b>: el estudiante puede volver a entrar con su nombre y continuar donde iba durante ' + DIAS_PERMISO + ' días, aunque la ADA esté cerrada, el juego inactivo o la sala cerrada (para quien perdió la conexión). <b>CALIFICAR COMO ESTÁ</b>: pone la nota con lo que respondió; las preguntas que faltan cuentan como no respondidas.</p>' +
-    '<table><thead><tr><th>Nombre</th><th>Apellido</th><th>Curso</th><th>Intento</th><th>Respondidas</th><th>Última vez</th><th></th></tr></thead><tbody>' + list.map(a => {
+    '<table><thead><tr><th>Nombre</th><th>Apellido</th><th>Curso</th><th>Intento</th><th>Respondidas</th><th>Salidas</th><th>Última vez</th><th></th></tr></thead><tbody>' + list.map(a => {
       const p = perm[a.id], ok = Store.permisoVigente(p);
-      return '<tr><td>' + escapeHtml(a.student_name) + '</td><td>' + escapeHtml(a.student_lastname) + '</td><td>' + escapeHtml(a.course) + '</td><td>' + (a.intento || 1) + '</td><td>' + (a.respondidas || 0) + ' / ' + (a.total || 0) + '</td><td>' +
+      return '<tr><td>' + escapeHtml(a.student_name) + '</td><td>' + escapeHtml(a.student_lastname) + '</td><td>' + escapeHtml(a.course) + '</td><td>' + (a.intento || 1) + '</td><td>' + (a.respondidas || 0) + ' / ' + (a.total || 0) + '</td><td class="sal">' + celdaSalidas((I.desempaquetar(a) || {}).salidas) + '</td><td>' +
         (a.actualizado ? new Date(a.actualizado).toLocaleString('es-EC') : '') + '</td><td class="nowrap">' +
         (ok ? '<span class="t-good">✔ Puede terminar hasta el ' + escapeHtml(fecha(p.hasta)) + '</span> <button class="mk-btn mk-xs" data-quitar="' + escapeHtml(a.id) + '">QUITAR PERMISO</button> '
           : '<button class="mk-btn mk-green mk-xs" data-dejar="' + escapeHtml(a.id) + '">DEJAR TERMINAR</button> ') +
@@ -180,7 +214,7 @@ async function calificarComoEsta(ex, a) {
   const fila = buildResultRow({
     studentName: a.student_name, studentLastname: a.student_lastname, course: a.course, examId: ex, answered, total,
     coins: (rec.carry && rec.carry.coins) || 0, scoreGame: rec.gameScore || 0, worlds: [],
-    extra: { game: 'kart', periodo: (ROSTER_INFO && ROSTER_INFO.period) || '', exam_title: b ? b.title : (code || 'Banco original'), exam_code: code, character: rec.characterId || '',
+    extra: { game: 'kart', salidas: rec.salidas ? volver(rec.salidas, Date.now(), true) : undefined, periodo: (ROSTER_INFO && ROSTER_INFO.period) || '', exam_title: b ? b.title : (code || 'Banco original'), exam_code: code, character: rec.characterId || '',
       incompleto: true, respondidas: answered.length, calificado_por_docente: new Date().toISOString(),
       races: gp.map(r => ({ track: '', trackName: '', position: r.position, timeMs: r.timeMs, points: r.points, lapsMs: r.lapsMs || [] })), best_lap_ms: bestLapMs({ answers: { races: gp } }) }
   });
@@ -403,12 +437,12 @@ async function exportXLSX() {
         if (!lista.some(s => Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }) === Store.studentKey(r)))
           lista.push({ lastname: r.student_lastname || '', name: r.student_name || '', extra: true });
       });
-      const aoa = [['Nº', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Tiempo total', 'Mejor vuelta', 'Lugar ranking', 'Intento 1', 'Intento 2', 'Correctas 2']];
+      const aoa = [['Nº', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Tiempo total', 'Mejor vuelta', 'Lugar ranking', 'Intento 1', 'Intento 2', 'Correctas 2', 'Salidas', 'Tiempo fuera', 'Salidas con pregunta abierta']];
       lista.forEach((s, i) => {
         const k = Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }), r = byKey.get(k);
         if (r) used.add(k);
         const row = [i + 1, s.lastname, s.name, r ? I.notaFinal(r) : '', r ? (r.score || 0) : '', r ? (r.total || 0) : '',
-          r ? 'Completado' : 'Sin intento', fecha(r)].concat(tiempos(r), r ? [I.nota1(r), r.intento2 ? I.nota2(r) : '', r.intento2 ? r.intento2.score || 0 : ''] : ['', '', '']);
+          r ? 'Completado' : 'Sin intento', fecha(r)].concat(tiempos(r), r ? [I.nota1(r), r.intento2 ? I.nota2(r) : '', r.intento2 ? r.intento2.score || 0 : ''] : ['', '', ''], salidasExcel(r));
         aoa.push(row);
         resumen.push([course].concat(row.slice(1)));
       });
@@ -418,7 +452,7 @@ async function exportXLSX() {
       XLSX.utils.book_append_sheet(wb, ws, course.slice(0, 31));
     });
     const head = [['Super Economía Kart · ' + info.title], ['Exportado: ' + new Date().toLocaleString('es-EC') + (f ? ' · ' + f : '') + (per ? ' · Periodo ' + per : '')], [],
-      ['Curso', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Tiempo total', 'Mejor vuelta', 'Lugar ranking', 'Intento 1', 'Intento 2', 'Correctas 2']];
+      ['Curso', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Tiempo total', 'Mejor vuelta', 'Lugar ranking', 'Intento 1', 'Intento 2', 'Correctas 2', 'Salidas', 'Tiempo fuera', 'Salidas con pregunta abierta']];
     const wsR = XLSX.utils.aoa_to_sheet(head.concat(resumen));
     wsR['!cols'] = [{ wch: 9 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 12 }];
     for (let i = head.length; i < head.length + resumen.length; i++) for (const k of [3, 11, 12]) { const c = wsR[XLSX.utils.encode_cell({ r: i, c: k })]; if (c && c.t === 'n') c.z = '0.00'; }
@@ -438,6 +472,11 @@ async function exportXLSX() {
     console.warn('[excel]', e);
     $('teacherCount').textContent = 'No se pudo generar el Excel (' + e.message + ').';
   } finally { btn.disabled = false; btn.textContent = label; }
+}
+/* Suma de los dos intentos; vacío si la nota es anterior a este registro */
+function salidasExcel(r) {
+  const l = r ? [r.answers && r.answers.salidas, r.intento2 && r.intento2.answers && r.intento2.answers.salidas].filter(Boolean).map(leerSalidas) : [];
+  return l.length ? [l.reduce((n, x) => n + x.n, 0), fmtFuera(l.reduce((n, x) => n + x.ms, 0)), l.reduce((n, x) => n + x.p, 0)] : ['', '', ''];
 }
 function L_parse(full) {
   const s = String(full).trim(), i = s.indexOf(',');
@@ -600,7 +639,8 @@ export function initTeacher() {
   $('btnClearAll').addEventListener('click', clearAll);
   if ($('btnClearEvery')) $('btnClearEvery').addEventListener('click', clearEvery);
   $('btnReloadTeacher').addEventListener('click', load);
-  $('teacherFilter').addEventListener('change', () => { renderTable(); updateClearBtn(); });
+  $('teacherFilter').addEventListener('change', () => { renderTable(); updateClearBtn(); renderFaltan(); });
+  if ($('btnIdukay')) idukay = iniciarIdukay({ boton: $('btnIdukay'), archivo: $('iduFile'), caja: $('iduBox'), cursos: listasCurso, evaluacion: () => examInfo().title, fmt: I.fmtNota, avisar: toastT });
   initAiken();
   initSettings();
   $('modal-teacher').addEventListener('click', function (e) { if (e.target === this) closeTeacher(); });

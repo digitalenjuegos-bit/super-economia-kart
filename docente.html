@@ -83,14 +83,22 @@
       <div class="teacher-controls">
         <div class="select-wrap sm"><select id="teacherFilter" aria-label="Filtrar por curso"><option value="">Todos los cursos</option></select></div>
         <button class="mk-btn mk-green mk-xs" id="btnExportXlsx" title="Excel con una hoja por curso: lista completa en orden alfabético y nota sobre 10, lista para pasar a Idukay">EXPORTAR EXCEL</button>
+        <button class="mk-btn mk-green mk-xs" id="btnIdukay" title="Elige la plantilla que descargaste de Idukay y se llena con las notas de esta evaluación">LLENAR PLANTILLA DE IDUKAY</button>
+        <input type="file" id="iduFile" accept=".xlsx" hidden>
         <button class="mk-btn mk-yellow mk-xs" id="btnExport">EXPORTAR CSV</button>
         <button class="mk-btn mk-blue mk-xs" id="btnReloadTeacher">ACTUALIZAR</button>
         <span id="teacherCount" class="t-count"></span>
         <button class="mk-btn mk-red mk-xs" id="btnClearAll">BORRAR TODAS</button>
         <button class="mk-btn mk-red mk-xs" id="btnClearEvery" title="Borra las notas de TODAS las evaluaciones y cursos. No borra los bancos, ajustes ni nóminas.">BORRAR NOTAS DE TODAS LAS ADAS</button>
       </div>
+      <div id="iduBox" class="idu-box" hidden></div>
       <div class="avg-row" id="teacherAverages"></div>
       <div class="table-wrap" id="teacherTableWrap"></div>
+      <details class="t-items" id="faltanBox">
+        <summary>📋 NO HAN RENDIDO <span id="faltanCount"></span></summary>
+        <p class="t-help">Estudiantes de la nómina sin nota en esta evaluación. «A medias» es quien empezó y no terminó: está en INTENTOS EN CURSO.</p>
+        <div id="faltanWrap"></div>
+      </details>
       <details class="t-items" id="cursoBox">
         <summary>⏳ INTENTOS EN CURSO <span id="cursoCount"></span></summary>
         <p class="t-help">Estudiantes que empezaron y no han terminado. Si se les cerró el juego, continúan solos al volver a entrar con su nombre, en cualquier equipo. «Reiniciar intento» borra ese avance y les da preguntas nuevas: pide al estudiante que recargue la página.</p>

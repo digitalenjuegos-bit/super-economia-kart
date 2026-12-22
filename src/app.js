@@ -10,6 +10,7 @@ import { ROSTER, ROSTER_INFO } from './rosterLive.js';
 import * as L from './ui/logic.js';
 import * as Store from './ui/store.js';
 import * as I from './intentos.js';
+import * as Salidas from './salidas.js';
 import { textosRetro, descargarPDF } from './retro.js';
 import { entrarSala, avisoCerrada } from './sala/sala.js';
 import { vigilar, avisoTiempo } from './candado.js';
@@ -420,7 +421,7 @@ function progressRecord() {
     completed: S.completed, score: correctCount(), total: TOTAL_QUESTIONS,
     grade: L.computeGrade(correctCount(), TOTAL_QUESTIONS),
     timestamp: new Date().toISOString(), act: new Date().toISOString(),
-    intento: S.intento, base: S.base || undefined, rei: S.rei, sync: S.synced || undefined
+    intento: S.intento, base: S.base || undefined, rei: S.rei, sync: S.synced || undefined, salidas: S.salidas
   };
 }
 function saveProgress(urgente) {
@@ -774,7 +775,7 @@ async function launchGame(fullName, course) {
   S.lastname = parsed.lastname; S.name = parsed.name;
   S.heroName = (String(parsed.name).trim().split(/\s+/)[0] || 'PILOTO').toUpperCase();
   S.course = course || selectedCourse();
-  S.worldIndex = 0; S.answered = []; S.clearedWorlds = []; S.gp = []; S.completed = false; S.finished = false; S.raceClock = null; S._clockSaved = 0;
+  S.worldIndex = 0; S.answered = []; S.clearedWorlds = []; S.gp = []; S.salidas = Salidas.vacias(); S.completed = false; S.finished = false; S.raceClock = null; S._clockSaved = 0;
   S.slotMap = L.emptySlotMap(WORLDS.length); S.plan = null; S.coinsSpent = 0; S.carry = { coins: 0 };
   const at = S.pendingAttempt || { intento: 1 }, local = at.rec;
   S.intento = at.intento || 1; S.base = S.intento === 2 ? at.base : null;
@@ -786,6 +787,7 @@ async function launchGame(fullName, course) {
     S.answered = local.answered || [];
     S.clearedWorlds = local.clearedWorlds || [];
     S.gp = local.gp || [];
+    S.salidas = Salidas.volver(Salidas.leer(local.salidas), Date.now(), true);   /* si quedó una salida abierta, había cerrado la página */
     S.worldIndex = Math.min(local.worldIndex || 0, WORLDS.length - 1);
     S.characterId = local.characterId || 'heroe';
     if (local.carry) S.carry = Object.assign(S.carry, local.carry);
@@ -975,8 +977,9 @@ function recordAnswer(ctx, selectedIdx) {
 }
 
 /* Banner compacto mientras conduce */
+let enCamino = 0;   /* pregunta a la vista mientras conduce hacia el portal */
 function showBanner(ctx) {
-  hideResultToast();
+  hideResultToast(); enCamino = ctx.number;
   $('qbTag').innerHTML = 'PORTAL ' + ((ctx.slot | 0) + 1) + '/' + L.drawCount(WORLDS[ctx.wi]) + '<small>· P' + ctx.number + '/' + TOTAL_QUESTIONS + '</small>';
   $('qBanner').classList.remove('has-lane', 'locked');
   $('qbLane').textContent = '¡ELIGE TU CARRIL!';
@@ -985,7 +988,7 @@ function showBanner(ctx) {
   $('qBanner').hidden = false;
   document.body.classList.add('has-banner');
 }
-function hideBanner() { $('qBanner').hidden = true; document.body.classList.remove('has-banner'); }
+function hideBanner() { enCamino = 0; $('qBanner').hidden = true; document.body.classList.remove('has-banner'); }
 /* El motor informa el carril actual frente al portal y si ya quedó bloqueado */
 function onGateLane(lane, locked) {
   if ($('qBanner').hidden) return;
@@ -1270,7 +1273,7 @@ function saveResult(nota) {
     studentName: S.name, studentLastname: S.lastname, course: S.course, examId: EXAM_ID,
     answered: S.answered, total: TOTAL_QUESTIONS, coins: S.carry.coins, scoreGame: gpPoints(),
     worlds: WORLDS, grade: nota,
-    extra: { game: 'kart', periodo: ROSTER_INFO.period || '', exam_title: EXAM.title, exam_code: EXAM.code || '', character: S.characterId, races: S.gp.map(r => ({ track: (track(r.w).code || ''), trackName: track(r.w).name, position: r.position, timeMs: r.timeMs, points: r.points, lapsMs: r.lapsMs || [] })), best_lap_ms: L.bestLapMs({ answers: { races: S.gp } }) }
+    extra: { game: 'kart', salidas: Salidas.volver(Salidas.leer(S.salidas), Date.now(), false), periodo: ROSTER_INFO.period || '', exam_title: EXAM.title, exam_code: EXAM.code || '', character: S.characterId, races: S.gp.map(r => ({ track: (track(r.w).code || ''), trackName: track(r.w).name, position: r.position, timeMs: r.timeMs, points: r.points, lapsMs: r.lapsMs || [] })), best_lap_ms: L.bestLapMs({ answers: { races: S.gp } }) }
   });
   const sbRow = S.intento === 2 && S.base ? I.combinar(S.base, este) : este;   /* una sola fila por estudiante */
   const localDone = () => saveLocalRecord({ full: S.full, course: S.course, completed: true, score: sbRow.score, total: sbRow.total, grade: sbRow.grade, timestamp: sbRow.timestamp,
@@ -1450,6 +1453,10 @@ function bindEvents() {
     setTimeout(() => { b.disabled = false; b.textContent = txt; }, 3000);
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play' && !cardOpen) togglePause(true); });
+  /* Salidas de la página: solo mientras se evalúa. Se registra antes de que el avance salga hacia el servidor */
+  Salidas.vigilar({ activa: () => mode === 'play' && !!S.full && !TEST_MODE && !NO_WRITE && !detenido(),
+    pregunta: () => cardOpen && card && card.kind !== 'feedback' && !card.answered ? card.ctx.number : enCamino,
+    tomar: () => S.salidas || Salidas.vacias(), poner: s => { S.salidas = s; }, avisar: () => { if (!detenido()) saveProgress(true); } });
 }
 
 /* ══════════ MODOS DE CAPTURA ══════════ */
