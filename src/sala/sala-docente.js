@@ -14,9 +14,10 @@ const $ = id => document.getElementById(id), esc = L.escapeHtml, PARAMS = new UR
 const U = (JUEGO.sala && JUEGO.sala.unidad) || '', PLURAL = JUEGO.palabraJugadores || 'jugadores';
 
 const FLECHA_MS = 5000;   /* lo que dura la flecha de subió o bajó */
+/* podio (opcional): ceremonia propia del juego encima del podio sencillo → { preparar(), pintar(jugadores, {ada, curso}), limpiar() } */
 /* calificador (opcional): pone nota a quienes no terminaron → { listar({ada,curso,desde,jugadores}), registrar(ada, item) } */
 /* mapa (opcional): dibujo propio del juego en lugar de la ladera → { montar(caja), pintar(jugadores, sala, tono), limpiar() } */
-export function iniciarSalaDocente({ color, mapa, calificador } = {}) {
+export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   const tono = j => (color && color(j.personaje)) || 'hsl(' + (parseInt(L.hashStr(j.id), 36) % 360 || 200) + ' 75% 55%)';
   let banks = [], activa = '', sala = null, lector = null, miId = '', latidoT = 0, ocupado = false, marcas = new Map(), filas = new Map(), filasSala = '', roster = {}, estado = null, estadoT = 0;
   const detalle = j => JUEGO.sala && JUEGO.sala.detalle ? JUEGO.sala.detalle(j) : j.puntos + U;   /* avance que se proyecta */
@@ -28,6 +29,7 @@ export function iniciarSalaDocente({ color, mapa, calificador } = {}) {
     $('sAbrir').hidden = e !== 'nada'; $('sEspera').hidden = e !== 'espera'; $('sVivo').hidden = e !== 'jugando' && e !== 'fin';
     $('sEmpezar').hidden = e !== 'espera'; $('sTerminar').hidden = e !== 'jugando'; $('sCerrar').hidden = e === 'nada'; if ($('sCerrar').dataset.a !== '1') $('sCerrar').textContent = e === 'espera' ? 'CERRAR SALA' : calificador ? 'TERMINAR Y CALIFICAR' : 'DETENER A TODOS';
     pintarReloj(); pintarFaltan(e, js);
+    if (podio) { if (e === 'fin') podio.pintar(js, { ada: nombreAda(sala.ada), curso: sala.curso || '' }); else { podio.limpiar(); if (e === 'jugando') podio.preparar(); } }
     $('sTitulo').textContent = sala ? nombreAda(sala.ada) + (sala.curso ? ' · ' + sala.curso : '') : 'Sala en línea';
     if (e === 'espera') {
       $('sN').textContent = on.length; $('sNtxt').textContent = on.length === 1 ? (JUEGO.palabraJugador || 'jugador') + ' en la sala' : PLURAL + ' en la sala';
