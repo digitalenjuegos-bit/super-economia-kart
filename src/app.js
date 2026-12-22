@@ -16,6 +16,7 @@ import { entrarSala, avisoCerrada } from './sala/sala.js';
 import { vigilar, avisoTiempo } from './candado.js';
 import { crearCompaneros } from './sala/companeros.js';
 import { dormirOculto } from './kart/pulso.js';
+import { crearPodio } from './sala/podio.js';
 import { tableroSala, tarjetaSala, textoFin, textoCerrada } from './sala/sala-hud.js';
 
 const $ = id => document.getElementById(id);
@@ -825,6 +826,16 @@ let sala = null, tablero = null, amigos = null;
 /* Carrera en línea en marcha: todos con el reloj de la sala, que nadie puede detener. Con el podio ya mostrado, cada uno sigue a su ritmo */
 const enLinea = () => !!sala && !sala.solo && !(tablero && tablero.fin) && !S.finished;
 const tiempoSala = () => sala && !sala.solo ? Math.max(0, sala.hora() - sala.inicio) : 0;
+/* Podio en la pantalla de cada participante, al terminar la carrera o cerrarse la sala. A quien todavía corre se le detiene
+   el juego mientras lo ve y luego sigue respondiendo; si está leyendo una pregunta, se le dan unos segundos para cerrarla. */
+let podioMio = null;
+async function verPodio(js, yo) {
+  for (let k = 0; k < 40 && (cardOpen || !$('screen-transition').hidden); k++) await sleep(250);   /* como mucho 10 s: una ventana sola con la pregunta abierta también lo muestra */
+  const corre = mode === 'play' && !detenido(), n = js.length;
+  podioMio = crearPodio({ alumno: true, alSalir: () => { if (corre && mode === 'play' && !detenido() && !pauseOpen) resumeGame(); } });
+  podioMio.pintar(js, { ada: EXAM.title || '', curso: S.course, salir: corre ? 'SEGUIR RESPONDIENDO' : 'CONTINUAR', yo: yo && n > 1 ? 'Quedaste ' + yo.pos + '.º de ' + n : '' });
+  if (corre) { for (let k = 0; k < 40 && !podioMio.abierto; k++) await sleep(150); if (podioMio.abierto && mode === 'play' && !detenido()) pauseGame(); }
+}
 function marcarLlegada() { if (enLinea() && !S.llegadaSala && S.clearedWorlds.length >= WORLDS.length) S.llegadaSala = Math.max(1, Math.round(tiempoSala() / 1000)); }
 async function unirseASala() {
   if (NO_WRITE || Store.STORE_KIND !== 'firebase') return;
@@ -835,6 +846,7 @@ async function unirseASala() {
   if (!sala.solo) amigos = crearCompaneros(sala, tablero.caja);
   document.body.classList.toggle('en-sala', !sala.solo);
   sala.alCerrarse(() => alCerrarSala());
+  if (!sala.solo) sala.alPodio(verPodio);
   sala.mover(posicionSala, dormirOculto);
   if (!sala.solo) { ensureGame(); call('setEnVivo', true); setInterval(() => { if (enLinea() && mode === 'play') $('hudTime').textContent = fmtTime(tiempoSala()); }, 100); }
 }
@@ -1206,7 +1218,7 @@ function togglePause(force) {
   if (force === undefined && now - lastPauseToggle < 200) return;
   lastPauseToggle = now;
   const open = force !== undefined ? force : !pauseOpen;
-  if (open === pauseOpen) return;
+  if (open === pauseOpen || (open && podioMio && podioMio.abierto)) return;
   if (open && (cardOpen || !$('screen-transition').hidden || mode !== 'play')) return;
   pauseOpen = open;
   $('modal-pause').hidden = !open;
@@ -1378,6 +1390,7 @@ function launchFireworks(duration) {
 let titleMusicOn = false;
 function overlayOpen() { return ['modal-rules', 'modal-howto', 'modal-pause', 'modal-tkey', 'screen-transition'].some(id => !$(id).hidden); }
 document.addEventListener('keydown', e => {
+  if (podioMio && podioMio.abierto) return;   /* las teclas son para el podio, no para la pregunta de abajo */
   const k = e.key;
   /* Atajo del docente en cualquier momento: Alt + Shift + D (pausa la carrera) */
   if (e.altKey && e.shiftKey && (e.code === 'KeyD' || k === 'd' || k === 'D')) { e.preventDefault(); e.stopImmediatePropagation(); openTeacherFromGame(); return; }

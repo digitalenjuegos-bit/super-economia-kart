@@ -204,6 +204,7 @@ body.ev-live { background: #0d1b4a; color: #fff; }
 .sala-lista span { background: #eef3ff; border-radius: 14px; padding: 4px 12px; font-weight: 700; } .sala-lista .yo { background: var(--ev-azul); color: #fff; }
 .sala-aviso { background: #fff3cd; color: #5c4400; border-radius: 10px; padding: 8px 12px; }
 .sala-cuenta { position: fixed; inset: 0; z-index: 85; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.sala-cuenta b.listos { font-size: clamp(44px, 10vw, 100px); }
 .sala-cuenta b { font: 900 clamp(90px, 24vw, 200px) var(--ev-fuente); color: #fff; text-shadow: 0 8px 0 #1a4f9c, 0 14px 30px rgba(0, 0, 0, .5); animation: salaCuenta .85s ease-out; }
 @keyframes salaCuenta { from { transform: scale(1.7); opacity: 0; } 35% { opacity: 1; } to { transform: scale(1); } }
 .sala-pag [hidden] { display: none !important; }
@@ -241,4 +242,5 @@ body.ev-live { background: #0d1b4a; color: #fff; }
 
 /* Reloj de la carrera en la pantalla del docente (juegos con reloj común) */
 .sala-crono { margin: 0 0 4px; text-align: center; font-weight: 800; font-size: clamp(24px, 3vw, 44px); font-variant-numeric: tabular-nums; }
+.sala-tiempo { display: block; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; } .sala-tiempo[hidden] { display: none; }
 .sala-crono[hidden] { display: none; }

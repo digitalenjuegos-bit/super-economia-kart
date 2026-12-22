@@ -4,11 +4,20 @@
 import { JUEGO } from './config.js';
 const el = (tag, cls, t) => { const e = document.createElement(tag); if (cls) e.className = cls; if (t != null) e.textContent = t; return e; };
 /* JUEGO.sala.valor(j): cómo se lee el avance en este juego (si no, puntos + unidad). JUEGO.sala.rotulo: título del recuadro */
-const valor = j => JUEGO.sala && JUEGO.sala.valor ? JUEGO.sala.valor(j) : j.puntos + ((JUEGO.sala && JUEGO.sala.unidad) || '');
+export const valor = j => JUEGO.sala && JUEGO.sala.valor ? JUEGO.sala.valor(j) : j.puntos + ((JUEGO.sala && JUEGO.sala.unidad) || '');
+
+/* Reloj de la competencia, el mismo en todas las pantallas: corre desde la salida y no se detiene aunque alguien pause o
+   cambie de ventana. Solo en juegos con JUEGO.sala.reloj: 'visible'. Devuelve cómo pararlo */
+export function relojSala(sala, e) {
+  e.hidden = true; if (!JUEGO.sala || JUEGO.sala.reloj !== 'visible' || !sala || !sala.hora) return () => {};
+  const ver = () => { const s = Math.max(0, Math.floor((sala.hora() - sala.inicio) / 1000)); e.hidden = false; e.textContent = '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  ver(); const h = setInterval(ver, 250); sala.alCambiar(s => { if (s && s.estado === 'fin') clearInterval(h); });
+  return () => clearInterval(h);
+}
 
 export function tableroSala(sala, { alTerminar } = {}) {
-  const caja = el('div', 'sala-chip'), lugar = el('b'), ol = el('ol'); caja.append(lugar, ol); caja.hidden = true; document.body.append(caja);
-  let fin = null;
+  const caja = el('div', 'sala-chip'), lugar = el('b'), tiempo = el('time', 'sala-tiempo'), ol = el('ol'); caja.append(lugar, tiempo, ol); caja.hidden = true; document.body.append(caja);
+  let fin = null; const parar = relojSala(sala, tiempo);
   sala.alCambiar(s => {
     const js = s ? s.jugadores : [], yo = s && s.yo; caja.hidden = js.length < 2; if (!s) return;
     lugar.textContent = yo ? '👥 ' + ((JUEGO.sala && JUEGO.sala.rotulo) || 'Vas') + ' ' + yo.pos + '.º de ' + js.length : '👥 ' + js.length + ' en la sala';
@@ -16,7 +25,7 @@ export function tableroSala(sala, { alTerminar } = {}) {
     ol.textContent = ''; ver.forEach(j => { const li = el('li', j === yo ? 'yo' : null); li.append(el('span', null, j.pos + '. ' + j.nombre), el('em', null, j.llegada > 0 ? '🏁' : valor(j))); ol.append(li); });
     if (s.estado === 'fin' && !fin) { fin = s; if (alTerminar) alTerminar(s); }
   });
-  return { caja, get fin() { return fin; }, quitar() { caja.remove(); } };
+  return { caja, get fin() { return fin; }, quitar() { parar(); caja.remove(); } };
 }
 export const textoFin = s => (s.yo && s.jugadores.length > 1 ? 'La competencia terminó: quedaste ' + s.yo.pos + '.º de ' + s.jugadores.length + '. ' : 'La competencia terminó. ') + 'Sigue a tu ritmo: tu nota depende de tus respuestas.';
 export const textoCerrada = (hechas, total) => 'Tu docente cerró la sala. Tu avance quedó guardado: respondiste ' + hechas + ' de ' + total + ' preguntas. Todavía no tienes nota; si tu docente te lo indica, vuelve a entrar con tu nombre y continúas donde ibas.';

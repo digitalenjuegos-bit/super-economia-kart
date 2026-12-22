@@ -20,6 +20,7 @@ const FLECHA_MS = 5000;   /* lo que dura la flecha de subió o bajó */
 export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   const tono = j => (color && color(j.personaje)) || 'hsl(' + (parseInt(L.hashStr(j.id), 36) % 360 || 200) + ' 75% 55%)';
   let banks = [], activa = '', sala = null, lector = null, miId = '', latidoT = 0, ocupado = false, marcas = new Map(), filas = new Map(), filasSala = '', roster = {}, estado = null, estadoT = 0;
+  let todosT = 0, ceremonia = false;                    /* podio a la vista después de cerrar la sala */
   const hora = JUEGO.sala && JUEGO.sala.reloj ? relojComun() : null;
   const detalle = j => JUEGO.sala && JUEGO.sala.detalle ? JUEGO.sala.detalle(j) : j.puntos + U;   /* avance que se proyecta */
   const nombreAda = c => { const b = banks.find(x => x.code === c); return b ? b.title : c; };
@@ -30,7 +31,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     $('sAbrir').hidden = e !== 'nada'; $('sEspera').hidden = e !== 'espera'; $('sVivo').hidden = e !== 'jugando' && e !== 'fin';
     $('sEmpezar').hidden = e !== 'espera'; $('sTerminar').hidden = e !== 'jugando'; $('sCerrar').hidden = e === 'nada'; if ($('sCerrar').dataset.a !== '1') $('sCerrar').textContent = e === 'espera' ? 'CERRAR SALA' : calificador ? 'TERMINAR Y CALIFICAR' : 'DETENER A TODOS';
     pintarReloj(); pintarFaltan(e, js);
-    if (podio) { if (e === 'fin') podio.pintar(js, { ada: nombreAda(sala.ada), curso: sala.curso || '' }); else { podio.limpiar(); if (e === 'jugando') podio.preparar(); } }
+    if (podio) { if (e === 'fin') podio.pintar(js, { ada: nombreAda(sala.ada), curso: sala.curso || '' }); else { if (!ceremonia || e !== 'nada') { ceremonia = false; podio.limpiar(); } if (e === 'jugando') podio.preparar(); } }
     $('sTitulo').textContent = sala ? nombreAda(sala.ada) + (sala.curso ? ' · ' + sala.curso : '') : 'Sala en línea';
     if (e === 'espera') {
       $('sN').textContent = on.length; $('sNtxt').textContent = on.length === 1 ? (JUEGO.palabraJugador || 'jugador') + ' en la sala' : PLURAL + ' en la sala';
@@ -121,7 +122,11 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
       try {
         const s = await lector.leer();
         if (s && miId && s.id === miId && Date.now() - latidoT > 5000) { latidoT = Date.now(); Store.saveSalaCampo('latido', latidoT).catch(() => {}); }
-        if (!ocupado) { if (s) { miId = s.id; sala = s; } else { sala = null; miId = ''; } pintar(); }
+        if (!ocupado) { if (s) { miId = s.id; sala = s; } else { sala = null; miId = ''; } 
+          /* Todos llegaron: la carrera terminó y el podio sale solo (juegos con ceremonia). Se espera un poco por si alguien se une */
+          const fin = podio && sala && sala.estado === 'jugando' && sala.jugadores.length > 1 && sala.jugadores.every(j => j.fin || j.llegada > 0);
+          todosT = fin ? todosT || Date.now() : 0; if (todosT && Date.now() - todosT > 4000) { todosT = 0; await Store.saveSalaCampo('estado', 'fin'); sala.estado = 'fin'; }
+          pintar(); }
         $('sRed').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-EC'); $('sRed').classList.remove('off');
       } catch (e) { $('sRed').textContent = 'Sin conexión: reintentando…'; $('sRed').classList.add('off'); }
     }
@@ -176,9 +181,13 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   }
   doble($('sTerminar'), accion(async () => { await Store.saveSalaCampo('estado', 'fin'); sala = await lector.leer(); }), '¿MOSTRAR PODIO? PULSA OTRA VEZ');
   doble($('sCerrar'), accion(async () => {
-    const deja = sala; await Store.cerrarSala();
+    /* Los puestos finales quedan escritos para que cada participante vea el mismo podio; se borran al rato */
+    const deja = (sala && sala.estado !== 'espera' && await lector.leer().catch(() => null)) || sala, corrio = !!deja && deja.estado !== 'espera' && deja.jugadores.length > 0;
+    await Store.cerrarSala(corrio ? { id: deja.id, j: deja.jugadores.map(({ id, nombre, personaje, pos, puntos, llegada, lugar }) => ({ id, nombre, personaje: personaje || '', pos, puntos, llegada, lugar })) } : null);
+    if (corrio) setTimeout(() => Store.borrarSalaCierre().catch(() => {}), 120000);
     if (await Store.getSalaId().catch(() => null)) throw new Error('la sala no se borró');
     sala = null; miId = ''; marcas.forEach(m => m.remove()); marcas.clear(); if (mapa) mapa.limpiar(); avisos(); pintarEnlace();
+    if (podio && corrio && deja.estado === 'jugando') { ceremonia = true; podio.pintar(deja.jugadores, { ada: nombreAda(deja.ada), curso: deja.curso || '', salir: 'CONTINUAR' }); }
     avisoHecho('✔ Sala cerrada: el juego se detuvo para todos. Lo respondido quedó guardado y quien terminó todas las preguntas ya tiene su nota.');
     if (calificador && deja && deja.estado !== 'espera') cierreDe(deja);
   }), '¿SEGURO? PULSA OTRA VEZ', faltan);
