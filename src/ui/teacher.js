@@ -138,6 +138,14 @@ function renderFaltan() {
     c.l.map(x => '<span class="' + (x.estado === 'A medias' ? 'medio' : '') + '">' + escapeHtml(x.nombre) + (x.estado === 'A medias' ? ' · a medias' : '') + '</span>').join('') + '</div>').join('');
 }
 let idukay = null;
+/* Con plantillas de Idukay de hoy: trae las notas nuevas sin que el docente pulse ACTUALIZAR. Solo vuelve a pintar si algo cambió */
+const marcaNotas = l => l.map(r => Store.studentKey(r) + (r.timestamp || '') + I.notaFinal(r) + (r.intento2 ? 2 : 1)).sort().join('|');
+async function revisarNuevas() {
+  if (sampleMode || !authenticated || $('teacherPanel').hidden || $('paneNotas').hidden || document.querySelector('.armed')) return;
+  const ex = examId; let rows; try { rows = (await Store.listResults(ex)).filter(isCompletedRow); } catch (e) { return; }
+  if (ex !== examId || marcaNotas(rows) === marcaNotas(allRows)) return;
+  allRows = rows.sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))); refresh(); loadEnCurso();   /* sin load(): no pisa los ajustes que esté editando */
+}
 function refresh() { renderFilterOptions(); renderAverages(); renderTable(); renderItems(); updateClearBtn(); renderFaltan(); if (idukay) idukay.refrescar(); }
 function renderItems() {
   const a = itemAnalysis(filteredRows());
@@ -640,7 +648,7 @@ export function initTeacher() {
   if ($('btnClearEvery')) $('btnClearEvery').addEventListener('click', clearEvery);
   $('btnReloadTeacher').addEventListener('click', load);
   $('teacherFilter').addEventListener('change', () => { renderTable(); updateClearBtn(); renderFaltan(); });
-  if ($('btnIdukay')) idukay = iniciarIdukay({ boton: $('btnIdukay'), archivo: $('iduFile'), caja: $('iduBox'), cursos: listasCurso, evaluacion: () => examInfo().title, fmt: I.fmtNota, avisar: toastT });
+  if ($('btnIdukay')) idukay = iniciarIdukay({ boton: $('btnIdukay'), archivo: $('iduFile'), caja: $('iduBox'), cursos: listasCurso, evaluacion: () => examInfo().title, evalId: () => examId, fmt: I.fmtNota, avisar: toastT, recargar: revisarNuevas });
   initAiken();
   initSettings();
   $('modal-teacher').addEventListener('click', function (e) { if (e.target === this) closeTeacher(); });
