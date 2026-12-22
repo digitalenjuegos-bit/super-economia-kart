@@ -295,21 +295,29 @@ function drawMinimap(data) {
   lastRacers = racers;
   /* En sala: los compañeros van con sus iniciales; los rivales de la computadora, pequeños y tenues */
   const juntos = amigos && mode === 'play' && game && game.T && game._mm && game.worldIndex === S.worldIndex && !S.clearedWorlds.includes(S.worldIndex) ? amigos.enPista(S.worldIndex) : null;
-  racers.slice().sort((a, b) => (a.isPlayer ? 1 : 0) - (b.isPlayer ? 1 : 0)).forEach(r => {
+  const bola = r => {
     const [x, y] = map([r.x, r.z]);
-    ctx.beginPath(); ctx.arc(x, y, r.isPlayer ? 8 : juntos ? 4 : 5.5, 0, Math.PI * 2); ctx.globalAlpha = juntos && !r.isPlayer ? 0.45 : 1;
+    ctx.globalAlpha = juntos && !r.isPlayer ? 0.45 : 1;
+    ctx.beginPath(); ctx.arc(x, y, r.isPlayer ? 8 : juntos ? 4 : 5.5, 0, Math.PI * 2);
     ctx.fillStyle = r.color || '#ccc'; ctx.fill(); ctx.lineWidth = r.isPlayer ? 3.5 : 2; ctx.strokeStyle = r.isPlayer ? '#fff' : '#0b1236'; ctx.stroke();
     if (r.isPlayer) { ctx.beginPath(); ctx.arc(x, y, 11.5, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = '#0b1236'; ctx.stroke(); }
-  });
-  ctx.globalAlpha = 1; if (!juntos) return;
-  const T = game.T, mm = game._mm;
-  ctx.font = '900 13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  juntos.reverse().forEach(a => {   /* los más cercanos, encima */
-    const i = T.wrap(T.startIndex + Math.floor(a.parte * game.laps % 1 * T.N)), [x, y] = map([(T.px[i] - mm.cx) / mm.s + 0.5, (T.pz[i] - mm.cz) / mm.s + 0.5]);
-    ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.fillStyle = a.color; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#0b1236'; ctx.stroke();
-    ctx.fillStyle = '#0b1236'; ctx.fillText(a.ini, x, y + 1);
-  });
+    ctx.globalAlpha = 1;
+  };
+  racers.forEach(r => { if (!r.isPlayer) bola(r); });
+  if (juntos) {
+    /* Letra de tamaño constante en pantalla: en un mapa chico (celular) caben menos compañeros, pero se leen */
+    if (performance.now() - mmMedido > 2000) { mmMedido = performance.now(); mmAncho = cv.clientWidth || W; }
+    const T = game.T, mm = game._mm, letra = 10.5 * W / mmAncho, radio = letra * 0.86;
+    ctx.font = '900 ' + letra.toFixed(1) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    juntos.slice(0, mmAncho < 140 ? 3 : 6).reverse().forEach(a => {   /* los más cercanos, encima */
+      const i = T.wrap(T.startIndex + Math.floor(a.parte * game.laps % 1 * T.N)), [x, y] = map([(T.px[i] - mm.cx) / mm.s + 0.5, (T.pz[i] - mm.cz) / mm.s + 0.5]);
+      ctx.beginPath(); ctx.arc(x, y, radio, 0, Math.PI * 2); ctx.fillStyle = a.color; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#0b1236'; ctx.stroke();
+      ctx.fillStyle = '#0b1236'; ctx.fillText(a.ini, x, y + 1);
+    });
+  }
+  racers.forEach(r => { if (r.isPlayer) bola(r); });   /* uno mismo, siempre visible */
 }
+let mmMedido = -1e9, mmAncho = 220;
 let lastRacers = null;
 
 /* ══════════ ROSTER Y SELECCIÓN DE ESTUDIANTE ══════════ */

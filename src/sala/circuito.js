@@ -52,9 +52,9 @@ export function crearCircuito() {
     });
   }
   function nueva(j) {
-    const g = svg('g', { class: 'piloto' }); g.append(svg('circle', { r: 11 }), svg('text', { y: 4 }, iniciales(j.nombre)), svg('text', { y: -16, class: 'nombre' }, j.nombre));
+    const g = svg('g', { class: 'piloto' }); g.append(svg('circle', { r: 15 }), svg('text', { y: 5.5 }, iniciales(j.nombre)), svg('text', { y: -20, class: 'nombre' }, j.nombre));
     let h = 0; for (const x of j.id) h = (h * 31 + x.charCodeAt(0)) % 997;
-    return { g, av: j.puntos / 1000, meta: j.puntos / 1000, lado: (h % 5 - 2) * 0.017, pista: -1 };
+    return { g, av: j.puntos / 1000, meta: j.puntos / 1000, lado: (h % 5 - 2) * 0.02, pista: -1 };
   }
   /* Entre lectura y lectura los pilotos avanzan por la pista, no en línea recta */
   function animar(t) {
@@ -85,7 +85,9 @@ export function crearCircuito() {
     /* El primero, encima de los demás */
     js.slice(0, 3).reverse().forEach(j => { const m = marcas.get(j.id); if (m && m.pista && m.pista.g.lastChild !== m.g) m.pista.g.append(m.g); });
     marcas.forEach((m, k) => { if (!vistos.has(k)) { m.g.remove(); marcas.delete(k); } });
-    tarjetas.forEach((T, i) => { T.div.hidden = i >= total; T.div.classList.toggle('vacia', !cuenta[i]); T.cuenta.textContent = cuenta[i] ? cuenta[i] + (cuenta[i] === 1 ? ' piloto' : ' pilotos') : ''; });
+    /* Solo se dibujan grandes las pistas con gente; las vacías quedan como un rótulo, para que se lea desde el fondo del aula */
+    const conGente = cuenta.filter(Boolean).length; caja.dataset.n = conGente;
+    tarjetas.forEach((T, i) => { T.div.hidden = i >= total; T.div.classList.toggle('vacia', conGente > 0 && !cuenta[i]); T.cuenta.textContent = cuenta[i] ? cuenta[i] + (cuenta[i] === 1 ? ' piloto' : ' pilotos') : ''; });
     if (!cuadro) { ultimo = performance.now(); cuadro = requestAnimationFrame(animar); }
   }
   return { montar, pintar, limpiar() { marcas.forEach(m => m.g.remove()); marcas.clear(); } };

@@ -1,10 +1,15 @@
 /* Circuito que proyecta el docente (circuito.js) */
-.sala-monte.circuito { height: auto; min-height: 0; background: none; overflow: visible; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sala-monte.circuito { height: auto; min-height: 0; background: none; overflow: visible; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start; --alto: 30vh; }
+.circuito[data-n="1"] { --alto: 52vh; } .circuito[data-n="1"] .pista:not(.vacia) { grid-column: 1 / -1; } .circuito[data-n="2"] { --alto: 50vh; }
 .circuito .pista { background: rgba(255, 255, 255, .06); border-radius: 14px; padding: 8px 12px; display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
 .circuito .pista:nth-child(1) { --via: #4f9d5c; } .circuito .pista:nth-child(2) { --via: #b07a3a; } .circuito .pista:nth-child(3) { --via: #6a5cc8; } .circuito .pista:nth-child(4) { --via: #b8483e; }
-.circuito h3 { margin: 0; font: 800 clamp(13px, 1.2vw, 17px) var(--ev-fuente); } .circuito .pista > span { color: #ffd54a; font-weight: 800; font-size: 14px; white-space: nowrap; }
-.circuito svg { grid-column: 1 / -1; width: 100%; height: 27vh; overflow: visible; } .circuito .vacia { opacity: .45; }
+.circuito h3 { margin: 0; font: 800 clamp(14px, 1.35vw, 26px) var(--ev-fuente); } .circuito .pista > span { color: #ffd54a; font-weight: 800; font-size: clamp(14px, 1.35vw, 26px); white-space: nowrap; }
+.circuito svg { grid-column: 1 / -1; width: 100%; height: var(--alto); overflow: visible; } .circuito .vacia { opacity: .5; order: 1; } .circuito .vacia svg { display: none; }
 .circuito path { fill: none; stroke-linejoin: round; } .circuito .orilla { stroke: var(--via); stroke-width: 27; } .circuito .via { stroke: #39415f; stroke-width: 20; } .circuito .meta { stroke: #fff; stroke-width: 5; stroke-dasharray: 4 3; }
-.piloto circle { fill: var(--c); stroke: #fff; stroke-width: 2; } .piloto text { text-anchor: middle; font: 900 10px var(--ev-fuente); fill: #0d1b4a; } .piloto.off { opacity: .35; }
-.piloto .nombre { display: none; font-size: 13px; fill: #fff; stroke: #0d1b4a; stroke-width: 4; paint-order: stroke; } .piloto.top .nombre { display: block; } .piloto.primero circle { stroke: #ffd23f; stroke-width: 4; }
+.piloto circle { fill: var(--c); fill: color-mix(in srgb, var(--c) 50%, #fff); stroke: #fff; stroke-width: 2; } .piloto text { text-anchor: middle; font: 900 15px var(--ev-fuente); fill: #0d1b4a; } .piloto.off { opacity: .35; }
+.piloto .nombre { display: none; font-size: 19px; fill: #fff; stroke: #0d1b4a; stroke-width: 4; paint-order: stroke; } .piloto.primero .nombre { display: block; } .piloto.primero circle { stroke: #ffd23f; stroke-width: 4; }
+.sala-vivo:has(.circuito) .sala-tabla { height: auto; max-height: 72vh; } .sala-vivo:has(.circuito) .sala-tabla li b { font-size: clamp(17px, 1.55vw, 32px); } .sala-vivo:has(.circuito) .sala-tabla li em { font-size: clamp(13px, 1.05vw, 21px); }
 @media (max-width: 800px) { .sala-monte.circuito { grid-template-columns: 1fr; } }
+.sala-pag .lv-wrap { width: min(1840px, 96vw); }
+/* Con tres o cuatro pistas a la vez cada una es más chica, pero hay menos gente por pista: círculos más grandes */
+.circuito:is([data-n="3"], [data-n="4"]) .piloto > * { transform: scale(1.4); }
