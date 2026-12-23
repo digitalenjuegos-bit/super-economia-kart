@@ -177,7 +177,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     /* El tema y el curso quedan en juego antes de activar: así los estudiantes entran con el enlace de siempre y ven lo correcto */
     if (ada !== activa) { await Store.saveActive(ada); activa = ada; pintarTemas(ada); }
     await Store.saveActiveCourse(curso);
-    await leerEstado(); if (!Store.estaActivo(estado)) { estado = await Store.activarJuego(true); estadoT = Date.now(); }
+    await leerEstado(); if (!Store.estaActivo(estado)) { estado = await Store.activarJuego(true); estadoT = Date.now(); } else await Store.cambiarSorteo();   /* cada sala, preguntas sorteadas de nuevo */
     await Store.abrirSala(viva); latidoT = Date.now(); miId = viva.id; lector = crearLector(); marcas.forEach(m => m.remove()); marcas.clear(); if (mapa) mapa.limpiar(); sala = await lector.leer(); pintarEnlace();
   }));
   $('sEmpezar').addEventListener('click', accion(async () => { if (hora) await Store.saveSalaCampo('inicio', Math.round((await hora)() + ADELANTO)); await Store.saveSalaCampo('estado', 'jugando'); sala = await lector.leer(); }));

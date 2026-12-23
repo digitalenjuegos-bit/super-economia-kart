@@ -22,9 +22,12 @@ export function ajustarHora() {
   })());
 }
 
-export const leerEstado = v => ({ activo: !!v && v.activo !== false, hasta: v && Number(v.hasta) > 0 ? Number(v.hasta) : null, configurado: !!v });
+export const leerEstado = v => ({ activo: !!v && v.activo !== false, hasta: v && Number(v.hasta) > 0 ? Number(v.hasta) : null, sorteo: String((v && v.sorteo) || ''), configurado: !!v });
 export const estaActivo = (e, t = ahora()) => !!e && !!e.activo && Number(e.hasta) > t;
-export const nuevoEstado = (activo, t = ahora()) => ({ activo: !!activo, hasta: activo ? Math.round(t + MINUTOS * 60000) : null });
+export const nuevoEstado = (activo, t = ahora(), sorteo = nuevoSorteo()) => ({ activo: !!activo, hasta: activo ? Math.round(t + MINUTOS * 60000) : null, sorteo });
+/* Sorteo de preguntas: un valor al azar por clase. Cambia al activar el juego o abrir una sala; renovar los 45 minutos lo conserva.
+   Es común a todos para que los vecinos de lista no compartan preguntas (repartir en intentos.js). */
+export const nuevoSorteo = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 /* Acompaña una partida: avisa a los 5 y al minuto del final, y llama a alCerrar una sola vez.
    leer() devuelve el estado (o lanza error sin red: entonces manda la última hora conocida). */

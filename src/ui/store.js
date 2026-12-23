@@ -12,7 +12,7 @@
 import { BACKEND, FIREBASE_DB_URL, FIREBASE_ROOT } from '../config.js';
 import { SUPABASE_CONFIGURED, supabaseGetWithRetry, supabaseSend } from './supabase.js';
 import { slugify } from './logic.js';
-import { ajustarHora, leerEstado, nuevoEstado, estaActivo } from '../candado.js';
+import { ajustarHora, leerEstado, nuevoEstado, nuevoSorteo, estaActivo } from '../candado.js';
 
 export const STORE_KIND = BACKEND === 'supabase' ? 'supabase' : 'firebase';
 export const STORE_CONFIGURED = STORE_KIND === 'supabase' ? SUPABASE_CONFIGURED : /^https?:\/\/.+/.test(FIREBASE_DB_URL || '');
@@ -202,13 +202,18 @@ export async function deleteSettings(examId) {
    estado_juego = { activo: bool, hasta: ms }. Sin dato o sin hora de cierre: INACTIVO. */
 export async function getEstado() {
   if (STORE_KIND !== 'firebase') return leerEstado(nuevoEstado(true));
-  const [v] = await Promise.all([fbRetry('estado_juego'), ajustarHora()]); return leerEstado(v);
+  const [v] = await Promise.all([fbRetry('estado_juego'), ajustarHora()]); return anotar(leerEstado(v));
 }
 export async function activarJuego(activo) {
   if (STORE_KIND !== 'firebase') throw new Error('solo disponible con Firebase');
-  await ajustarHora(); const e = nuevoEstado(activo); await fb('estado_juego', 'PUT', e); return leerEstado(e);
+  await ajustarHora(); let previo = null; try { previo = leerEstado(await fb('estado_juego')); } catch (err) {}
+  const e = nuevoEstado(activo, undefined, activo && estaActivo(previo) && previo.sorteo ? previo.sorteo : undefined); await fb('estado_juego', 'PUT', e); return leerEstado(e);
 }
 export { estaActivo };
+/* Sorteo de la clase leído la última vez; sin dato (sin red), el día */
+let sorteo = ''; const anotar = e => { sorteo = e.sorteo || ''; return e; };
+export const sorteoActual = () => sorteo || new Date().toDateString();
+export async function cambiarSorteo() { await fb('estado_juego/sorteo', 'PUT', nuevoSorteo()); }
 
 /* ══════════ Tema activo: la ADA que abre el enlace general del juego ══════════ */
 export async function getActive() {

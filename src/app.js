@@ -805,7 +805,7 @@ async function launchGame(fullName, course) {
     resumed = S.answered.length > 0 || S.clearedWorlds.length > 0;
   }
   if (!S.plan) S.plan = L.buildPlan(WORLDS, Math.random, S.base ? I.preguntasVistas(S.base) : null,
-    TEST_MODE || S.rei ? null : { turno: (ROSTER[S.course] || []).indexOf(S.full), semilla: 'kart|' + EXAM_ID + '|' + S.course });   /* prepareAllQuestions */
+    TEST_MODE || S.rei ? null : { turno: (ROSTER[S.course] || []).indexOf(S.full), semilla: ['kart', EXAM_ID, S.course, Store.sorteoActual()].join('|') });   /* prepareAllQuestions */
   initAudio();
   const chosen = await showSelect(S.characterId);
   if (!chosen) return;
