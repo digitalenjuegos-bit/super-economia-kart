@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 
 export const PX = 16;
-export const THEMES = ['overworld', 'forest', 'underground', 'castle'];
+export const THEMES = ['overworld', 'forest', 'underground', 'castle', 'port', 'city'];
 
 // ---------------------------------------------------------------------
 //  Utilidades
@@ -249,6 +249,22 @@ const FONT = "'Arial Black', 'Arial Rounded MT Bold', 'Helvetica Neue', Impact, 
 
 // --- paletas por tema -------------------------------------------------
 const KP = {
+  port: {
+    asphalt: '#596069', grain: 1, road: 'road', curb: ['#1f6fb8', '#f7f4ea'], curbStyle: 'paint',
+    grass: { base: ['#2f8f2a', '#49b234', '#7ad24a'], blades: ['#2a7d22', '#3fa52c', '#5cc23a', '#8ee05a', '#b6f07a'], flowers: ['#ffffff', '#ffe23a', '#ff6f9c', '#ff4040'] },
+    sand: ['#a9a69c', '#bab7ac', '#cbc8bc'], rock: ['#7a7f86', '#959aa0', '#b2b6ba'], dirt: ['#7a6a58', '#94836c', '#b09c80'],
+    crystal: ['#2bc8ff', '#7a5cff', '#c8f4ff'],
+    sky: [[0, '#1f78d8'], [0.55, '#6fc0f0'], [1, '#ffe9c4']], fog: '#cfe6ee', sun: '#fff0c8',
+    crowdShirts: ['#1f6fb8', '#ff8a1a', '#ffffff', '#fbd000', '#e52521', '#1fb8a8', '#2a4a8a'],
+  },
+  city: {
+    asphalt: '#3c4152', grain: 0.9, road: 'road', curb: ['#ff4fb8', '#f4f8ff'], curbStyle: 'paint',
+    grass: { base: ['#1e4a3a', '#2a6448', '#3a7e58'], blades: ['#1a4232', '#26583e', '#347450', '#4a9468', '#66b484'], flowers: ['#ff8ad0', '#8ae0ff', '#ffffff', '#ffe070'] },
+    sand: ['#4a4e62', '#5c6078', '#70758e'], rock: ['#3a3f54', '#4a5068', '#5c637e'], dirt: ['#3a3a4a', '#4c4c5e', '#606074'],
+    crystal: ['#18d8ff', '#ff4fb8', '#e0fbff'],
+    sky: [[0, '#070a26'], [0.55, '#2a2468'], [1, '#d0589a']], fog: '#3a2f6a', sun: '#ffd0e8',
+    crowdShirts: ['#ff4fb8', '#18d8ff', '#ffffff', '#ffe070', '#8a5cff', '#5affb0', '#ff8a1a'],
+  },
   overworld: {
     asphalt: '#4e535e', grain: 1, road: 'road', curb: ['#e52521', '#f4f4f4'], curbStyle: 'paint',
     grass: { base: ['#2f8f2a', '#49b234', '#7ad24a'], blades: ['#2a7d22', '#3fa52c', '#5cc23a', '#8ee05a', '#b6f07a'], flowers: ['#ffffff', '#ffe23a', '#ff6f9c', '#ff4040'] },

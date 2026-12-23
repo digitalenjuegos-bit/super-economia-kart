@@ -12,6 +12,8 @@ export const THEME_LOOK = {
   overworld: { wall: 'tires', wallA: 0xe8322a, wallB: 0xf4f4f4, off: 'grass', ground: 0x5cae3a },
   forest: { wall: 'wood', wallA: 0x8a5a2b, wallB: 0x6e4420, off: 'dirt', ground: 0x4c7a2a },
   underground: { wall: 'crystal', wallA: 0x5a4aa8, wallB: 0x3b8fd8, off: 'rock', ground: 0x2a2440 },
+  port: { wall: 'barrera', wallA: 0xf2b81e, wallB: 0x26303c, off: 'sand', ground: 0x9aa0a4 },
+  city: { wall: 'barrera', wallA: 0x5a6484, wallB: 0x454e6c, off: 'rock', ground: 0x2c3046 },
   castle: { wall: 'stone', wallA: 0x6d6a78, wallB: 0x58556a, off: 'lava', ground: 0x2a1a1a },
 };
 
@@ -125,7 +127,7 @@ export function buildTrack(def, tex, theme, opts = {}) {
   const hw = (i) => T.hw[i];
   res.road = ribbon((i) => -hw(i), hw, asphalt, { cols: 5, vLen: W0 / 2.5, uRep: 2.5 });
   // líneas de borde (0,4 m) y línea central discontinua (3 m de raya cada 6 m)
-  const LC = { overworld: [0xf4f4ee, 0], forest: [0xf6ead0, 0], underground: [0xbfeeff, 0.22], castle: [0xffd8a8, 0.34] }[theme] || [0xf2f2ea, 0];
+  const LC = { overworld: [0xf4f4ee, 0], forest: [0xf6ead0, 0], underground: [0xbfeeff, 0.22], castle: [0xffd8a8, 0.34], port: [0xfff6dc, 0], city: [0xd8f4ff, 0.42] }[theme] || [0xf2f2ea, 0];
   const lineM = mat({ color: LC[0], emissive: LC[0], emissiveIntensity: LC[1], roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   ribbon((i) => -hw(i) + 0.25, (i) => -hw(i) + 0.65, lineM, { dy: 0.012 });
   ribbon((i) => hw(i) - 0.65, (i) => hw(i) - 0.25, lineM, { dy: 0.012 });
@@ -168,6 +170,7 @@ export function buildTrack(def, tex, theme, opts = {}) {
   // bordillos elevados: suben del borde de la calzada a CURB_H en el exterior, con labio vertical
   const curbM = mat({ map: tex.curb || null, color: tex.curb ? 0xffffff : 0xd03030, roughness: 0.5 });
   if (theme === 'castle' && tex.curb) { curbM.emissive.setHex(0xffffff); curbM.emissiveMap = tex.curb; curbM.emissiveIntensity = 0.3; }
+  if (theme === 'city' && tex.curb) { curbM.emissive.setHex(0xffffff); curbM.emissiveMap = tex.curb; curbM.emissiveIntensity = 0.4; }
   const curbY = (i, lat) => { const a = Math.min(1, Math.max(0, (Math.abs(lat) - T.hw[i]) / CURB_W)); return T.surfaceY(i, 0, Math.sign(lat) * Math.min(Math.abs(lat), T.hw[i] + CURB_W)) + CURB_H * Math.min(1, a * 1.6); };
   ribbon((i) => -hw(i) - CURB_W, (i) => -hw(i), curbM, { cols: 4, vLen: 4, yFn: curbY });
   ribbon(hw, (i) => hw(i) + CURB_W, curbM, { cols: 4, vLen: 4, yFn: curbY });
@@ -198,10 +201,11 @@ export function buildTrack(def, tex, theme, opts = {}) {
     const sy = (i, lat) => T.surfaceY(i, 0, lat);
     ribbon((i) => -edge(i) - shoulderW(i) - skirtW(i) + 0.01, (i) => -edge(i) - shoulderW(i) + 0.01, offM, { cols: 4, uWorld: 6, vLen: 6, yFn: (i, lat) => Math.max(minY - 1.5, sy(i, lat)) - 0.02 });
     ribbon((i) => edge(i) + shoulderW(i) - 0.01, (i) => edge(i) + shoulderW(i) + skirtW(i) - 0.01, offM, { cols: 4, uWorld: 6, vLen: 6, yFn: (i, lat) => Math.max(minY - 1.5, sy(i, lat)) - 0.02 });
-    const gT = rep(offTex, 2000 / 6, 2000 / 6);
-    const gM = mat({ map: gT, color: offTex ? 0xd8d8d8 : look.ground, roughness: 1 });
+    const mar = theme === 'port' ? marTex() : null; if (mar) disposables.push(mar);   /* el Puerto está rodeado de agua */
+    const gT = mar ? rep(mar, 2400 / 34, 2400 / 34) : rep(offTex, 2000 / 6, 2000 / 6); if (mar) res.lavaTex = gT;
+    const gM = mar ? mat({ map: gT, color: 0xffffff, roughness: 0.28, metalness: 0.05 }) : mat({ map: gT, color: offTex ? 0xd8d8d8 : look.ground, roughness: 1 });
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), gM);
-    ground.position.set(cx, minY - 1.55, cz); ground.receiveShadow = true;
+    ground.position.set(cx, minY - (mar ? 3.2 : 1.55), cz); ground.receiveShadow = true;
     group.add(ground); disposables.push(ground.geometry);
     buildDeck(T, theme, ribbon, mat, rep, tex, edge, shoulderW, group, disposables, minY - 1.55);
   } else {
@@ -346,7 +350,13 @@ function buildWalls(T, look, theme, group, disposables, tex) {
     add(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), pm, br, (s) => { put(s, 0, 0.06); _p.x -= Math.cos(s.yaw) * s.side * 3.2; _p.z += Math.sin(s.yaw) * s.side * 3.2; _m.compose(_p, _q, _s); }, false);
   } else {
     let geo, m;
-    if (look.wall === 'wood') {
+    if (look.wall === 'barrera') {
+      // barrera de hormigón de perfil inclinado; en la Ciudad lleva un filo de luz
+      const p = new THREE.Shape([[-0.42, 0], [0.42, 0], [0.42, 0.16], [0.2, 0.42], [0.14, 1.0], [-0.14, 1.0], [-0.2, 0.42], [-0.42, 0.16]].map(([x, y]) => new THREE.Vector2(x, y)));
+      geo = new THREE.ExtrudeGeometry(p, { depth: SEG * 1.02, bevelEnabled: false }).translate(0, 0, -SEG * 0.51);
+      m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 });
+      if (theme === 'city') add(new THREE.BoxGeometry(0.16, 0.12, SEG * 1.02).translate(0, 1.05, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }), segs, (s) => put(s, 0, 0), false, (s) => (Math.floor(s.k / 10) % 2 ? c.setRGB(0.25, 1.5, 2.0) : c.setRGB(1.9, 0.45, 1.5)));
+    } else if (look.wall === 'wood') {
       // valla de troncos: tablón + poste redondo en cada tramo
       geo = mergeG([new THREE.BoxGeometry(0.22, 0.95, SEG * 1.02).translate(0, 0.55, 0), new THREE.CylinderGeometry(0.17, 0.2, 1.35, 8).translate(0, 0.675, -SEG / 2)]);
       m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
@@ -428,6 +438,17 @@ function canvasTex(w, h, draw) {
 }
 function mergeG(list) { const g = mergeGeometries(list.map((x) => (x.index ? x.toNonIndexed() : x)), false); list.forEach((x) => x.dispose()); return g; }
 function roundedBox(w, h, d, r) { return new RoundedBoxGeometry(w, h, d, 2, r); }
+function marTex() {
+  return canvasTex(256, 256, (x) => {
+    x.fillStyle = '#1f7fa8'; x.fillRect(0, 0, 256, 256);
+    const R = mulberry(41);
+    for (let k = 0; k < 150; k++) {
+      const X = R() * 256, Y = R() * 256, w = 10 + R() * 34, claro = R() < 0.42;
+      x.strokeStyle = claro ? `rgba(150,220,235,${0.15 + R() * 0.3})` : `rgba(10,70,110,${0.2 + R() * 0.25})`; x.lineWidth = 1.5 + R() * 3; x.lineCap = 'round';
+      for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { x.beginPath(); x.moveTo(X + ox - w / 2, Y + oy); x.quadraticCurveTo(X + ox, Y + oy - 5 - w * 0.1, X + ox + w / 2, Y + oy); x.stroke(); }
+    }
+  });
+}
 function leafTex() {
   return canvasTex(128, 128, (x) => {
     x.fillStyle = '#b8c8a0'; x.fillRect(0, 0, 128, 128);

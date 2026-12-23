@@ -17,7 +17,7 @@ import { ajustarHora, leerEstado, nuevoEstado, estaActivo } from '../candado.js'
 export const STORE_KIND = BACKEND === 'supabase' ? 'supabase' : 'firebase';
 export const STORE_CONFIGURED = STORE_KIND === 'supabase' ? SUPABASE_CONFIGURED : /^https?:\/\/.+/.test(FIREBASE_DB_URL || '');
 /* ranking: 'off' | 'puntos' (visible con tiempos; un 'nota' antiguo se trata como 'puntos') · laps: vueltas por pista (1–5) · questions: preguntas por estudiante (null = todas, máx. 20) */
-export const DEFAULT_SETTINGS = Object.freeze({ ranking: 'puntos', open: true, laps: 3, questions: null, powers: true, segundo: true });
+export const DEFAULT_SETTINGS = Object.freeze({ ranking: 'puntos', open: true, laps: 3, questions: null, powers: true, segundo: true, pistas: null });
 
 /* Claves seguras para Firebase (sin . # $ [ ] /) */
 export function fbKey(s) { return slugify(s) || 'x'; }
@@ -176,11 +176,17 @@ export async function getSettings(examId) {
 export async function saveSettings(examId, settings) {
   const laps = Math.max(1, Math.min(5, Math.round(Number(settings.laps)) || 3));
   const q = Math.round(Number(settings.questions));
-  const s = { ranking: settings.ranking === 'off' ? 'off' : 'puntos', open: settings.open !== false, laps, questions: q >= 1 ? Math.min(20, q) : null, powers: settings.powers !== false, segundo: settings.segundo !== false };
+  const s = { ranking: settings.ranking === 'off' ? 'off' : 'puntos', open: settings.open !== false, laps, questions: q >= 1 ? Math.min(20, q) : null, powers: settings.powers !== false, segundo: settings.segundo !== false, pistas: Array.isArray(settings.pistas) ? settings.pistas.slice(0, 4).map(String) : null };
   if (STORE_KIND === 'firebase') return fb('ajustes/' + fbKey(examId), 'PUT', s);
   const row = { student_name: 'AJUSTES', student_lastname: examId, course: '', exam_id: SB_SET, score: 0, total: 0, grade: 0, timestamp: new Date().toISOString(), attempt: 1, answers: s };
   const r = await supabaseSend('quiz_results?on_conflict=exam_id,student_name,student_lastname', 'POST', row, 'resolution=merge-duplicates,return=minimal');
   if (!r.ok) throw new Error('HTTP ' + r.status);
+}
+/* Circuitos nuevos desbloqueados, para todas las ADAs: ['P-5'] */
+export async function getPistasLibres() { return STORE_KIND === 'firebase' ? await fbRetry('pistas_libres') : null; }
+export async function savePistasLibres(l) {
+  if (STORE_KIND !== 'firebase') throw new Error('solo disponible con Firebase');
+  return l && l.length ? fb('pistas_libres', 'PUT', l) : fb('pistas_libres', 'DELETE');
 }
 export async function deleteSettings(examId) {
   if (STORE_KIND === 'firebase') return fb('ajustes/' + fbKey(examId), 'DELETE');

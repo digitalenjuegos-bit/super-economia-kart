@@ -12,6 +12,9 @@ import { ROSTER as ROSTER_START, ROSTER_INFO } from '../rosterLive.js';
 import { ROSTER as ROSTER_BUILTIN } from '../roster.js';
 let ROSTER = ROSTER_START;   /* se actualiza al cambiar el periodo activo desde la pestaña NÓMINAS */
 import { getSala } from '../sala/store.js';
+import { trazado } from '../sala/circuito.js';
+import { TRACKS } from '../tracks.js';
+import { CIRCUITOS, pistasDe, limpiarLibres, sonDeSiempre, indiceDe, darPase } from '../circuitos.js';
 import { EXAM, RESULT_PREFIX, LEVELS, listBanks, uploadBank, deleteBank, shortLink, longLink, gameBaseUrl } from '../exam.js';
 
 const $ = id => document.getElementById(id);
@@ -869,21 +872,66 @@ function loadSettingsUI() {
   $('setQuestions').max = String(Math.min(20, (bank && bank.total) || 20));
   $('setQuestions').placeholder = 'todas (' + Math.min(20, (bank && bank.total) || 20) + ')';
   $('btnEditBank').textContent = code ? 'EDITAR PREGUNTAS' : 'COPIAR COMO NUEVA ADA';
-  Store.getSettings(examId).then(st => {
+  const pedido = examId; elegidas = null; $('circSel').textContent = '';
+  Promise.all([Store.getSettings(examId), leerLibres()]).then(([st]) => {
+    if (pedido !== examId) return;
+    elegidas = pistasDe(st.pistas, libres);
     $('setRanking').value = st.ranking === 'off' ? 'off' : 'puntos';
     $('setOpen').value = st.open === false ? '0' : '1';
     $('setLaps').value = String(st.laps || 3);
     $('setPowers').value = st.powers === false ? '0' : '1';
     $('setSegundo').value = st.segundo === false ? '0' : '1';
     $('setQuestions').value = st.questions ? String(st.questions) : '';
+    pintarCircuitos();
   }).catch(() => { $('setSaved').textContent = 'No se pudieron leer los ajustes.'; });
 }
 function saveSettingsUI() {
-  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', laps: Number($('setLaps').value), powers: $('setPowers').value === '1', segundo: $('setSegundo').value === '1', questions: Number($('setQuestions').value) || null };
+  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', laps: Number($('setLaps').value), powers: $('setPowers').value === '1', segundo: $('setSegundo').value === '1', questions: Number($('setQuestions').value) || null, pistas: elegidas && !sonDeSiempre(elegidas) ? elegidas : null };
   if (sampleMode) { $('setSaved').textContent = '✔ Guardado'; return; }
   $('setSaved').textContent = 'Guardando…';
   Store.saveSettings(examId, st).then(() => { $('setSaved').textContent = '✔ Guardado'; })
     .catch(e => { $('setSaved').textContent = 'No se pudo guardar (' + e.message + ').'; });
+}
+/* ── Circuitos: cuáles se corren en esta ADA y cuáles de los nuevos están desbloqueados ── */
+let elegidas = null, libres = [];
+async function leerLibres() { try { libres = limpiarLibres(await Store.getPistasLibres()); } catch (e) { libres = libres || []; $('circMsg').textContent = 'No se pudo leer qué circuitos están desbloqueados. Revisa el internet y recarga.'; } }
+/* Una pista por cada 5 preguntas, hasta 4 */
+function pistasQueUsa() {
+  const bank = banks.find(b => b.code === selectedCode()), total = Math.min(20, (bank && bank.total) || 20), q = Number($('setQuestions').value) || total;
+  return Math.max(1, Math.min(4, Math.ceil(Math.min(q, total) / 5)));
+}
+function pintarCircuitos() {
+  const caja = $('circSel'), n = pistasQueUsa(); caja.textContent = ''; if (!elegidas) return;
+  const hay = CIRCUITOS.filter(c => !c.nuevo || libres.includes(c.code));
+  for (let i = 0; i < n; i++) {
+    const l = document.createElement('label'), w = document.createElement('div'), s = document.createElement('select');
+    l.append(n === 1 ? 'Pista única' : 'Pista ' + (i + 1)); w.className = 'select-wrap sm'; s.dataset.puesto = i;
+    hay.forEach(c => { const o = document.createElement('option'); o.value = c.code; o.textContent = c.name; s.append(o); }); s.value = elegidas[i];
+    /* si ya estaba en otro puesto, se intercambian: nunca se repite una pista */
+    s.addEventListener('change', () => { const j = elegidas.indexOf(s.value), antes = elegidas[i]; if (j >= 0) elegidas[j] = antes; elegidas[i] = s.value; pintarCircuitos(); saveSettingsUI(); });
+    w.append(s); l.append(w); caja.append(l);
+  }
+  const nue = $('circNuevos'); nue.textContent = '';
+  CIRCUITOS.filter(c => c.nuevo).forEach(c => {
+    const on = libres.includes(c.code), d = document.createElement('div'); d.className = 't-circ-card' + (on ? ' on' : '');
+    const p = trazado(TRACKS[indiceDe(c.code)], 120).map(v => (8 + v[0] * 84).toFixed(1) + ' ' + (8 + v[1] * 84).toFixed(1)).join('L');
+    d.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M' + p + 'Z"/></svg><div><b></b><span></span><div class="t-circ-b"><button type="button" class="mk-btn mk-xs"></button><a class="mk-btn mk-blue mk-xs" target="_blank" rel="noopener">VER</a></div></div>';
+    d.querySelector('b').textContent = c.name; d.querySelector('span').textContent = on ? 'Desbloqueado' : '🔒 Bloqueado';
+    d.querySelector('a').href = 'index.html?shot=race&w=0&t=0.98&pista=' + c.code; d.querySelector('a').addEventListener('click', () => darPase(c.code)); d.querySelector('a').title = 'Mira el circuito en piloto automático, sin preguntas';
+    const b = d.querySelector('button'); b.textContent = on ? 'BLOQUEAR' : 'DESBLOQUEAR'; b.classList.add(on ? 'mk-yellow' : 'mk-green'); b.addEventListener('click', () => cambiarLibre(c, !on, b)); nue.append(d);
+  });
+}
+async function cambiarLibre(c, abrir, b) {
+  b.disabled = true; const m = $('circMsg');
+  try {
+    /* se relee antes de guardar, por si el panel está abierto en otro equipo */
+    const l = sampleMode ? libres : limpiarLibres(await Store.getPistasLibres()), n = abrir ? [...new Set([...l, c.code])] : l.filter(x => x !== c.code);
+    if (!sampleMode) await Store.savePistasLibres(n); libres = n;
+    const usaba = !abrir && elegidas && elegidas.slice(0, pistasQueUsa()).includes(c.code); elegidas = pistasDe(elegidas, libres);
+    if (usaba) saveSettingsUI();
+    m.textContent = abrir ? '✔ «' + c.name + '» está desbloqueado. Elígelo arriba para que se corra en esta ADA.' : '✔ «' + c.name + '» quedó bloqueado. Donde estaba elegido se correrá una pista de siempre.';
+  } catch (e) { m.textContent = 'No se pudo guardar (' + e.message + '). Inténtalo otra vez.'; }
+  pintarCircuitos();
 }
 function deleteExam() {
   const code = selectedCode(); if (!code) return;
@@ -906,7 +954,7 @@ function initSettings() {
   $('setLaps').addEventListener('change', saveSettingsUI);
   $('setPowers').addEventListener('change', saveSettingsUI);
   $('setSegundo').addEventListener('change', saveSettingsUI);
-  $('setQuestions').addEventListener('change', saveSettingsUI);
+  $('setQuestions').addEventListener('change', () => { saveSettingsUI(); pintarCircuitos(); });
   $('btnEditBank').addEventListener('click', editBank);
   $('btnDeleteExam').addEventListener('click', deleteExam);
 }

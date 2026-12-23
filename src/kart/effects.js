@@ -196,6 +196,8 @@ export class Effects {
 // ---------------------------------------------------------------- ambiente
 // n partículas en una caja (hx,hy,hz) centrada en el foco; vel = deriva media; col HDR; blink = parpadeo.
 const AMBIENT = {
+  port:        { n: 70, hx: 30, hy: 7, hz: 30, y0: 0, vy: [-0.1, 0.1], wob: 1.1, size: [0.05, 0.08], cols: [[1.3, 1.35, 1.4]], a: 0.45, blink: 0.4 },
+  city:        { n: 150, hx: 32, hy: 10, hz: 32, y0: 0, vy: [-0.05, 0.3], wob: 0.5, size: [0.05, 0.1], cols: [[0.5, 1.6, 2.4], [2.4, 0.6, 1.8], [2.2, 1.9, 0.8]], a: 0.7, blink: 2 },
   castle:      { n: 340, hx: 34, hy: 9, hz: 34, y0: -1, vy: [0.5, 1.5], wob: 0.9, size: [0.09, 0.17], cols: [[3.2, 1.0, 0.18], [3.0, 0.55, 0.1], [3.4, 1.6, 0.4]], a: 1, blink: 3 },
   underground: { n: 260, hx: 32, hy: 10, hz: 32, y0: -1, vy: [-0.1, 0.25], wob: 0.5, size: [0.07, 0.14], cols: [[0.6, 1.6, 2.6], [1.8, 0.7, 2.6], [0.8, 2.4, 1.6]], a: 0.9, blink: 2 },
   forest:      { n: 120, hx: 30, hy: 6, hz: 30, y0: 0, vy: [-0.15, 0.2], wob: 0.8, size: [0.08, 0.13], cols: [[2.6, 2.2, 0.6], [2.2, 2.6, 0.7]], a: 0.85, blink: 1.2 },

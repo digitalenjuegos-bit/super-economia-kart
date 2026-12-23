@@ -96,13 +96,14 @@ export class KartGame {
   }
 
   // ================================================================== API pública
+  /* worldIndex = puesto en la evaluación (0 a 3); opts.pista = qué circuito de TRACKS se corre en ese puesto */
   async loadRace(worldIndex, opts = {}) {
     const id = ++this._loadId;
     window.__GAME_READY = false;
     this._teardown();
-    this.worldIndex = Math.max(0, Math.min(TRACKS.length - 1, worldIndex | 0));
-    const def = this.def = TRACKS[this.worldIndex];
-    this.theme = def.theme || ['overworld', 'forest', 'underground', 'castle'][this.worldIndex];
+    this.worldIndex = Math.max(0, worldIndex | 0);
+    const def = this.def = TRACKS[opts.pista != null ? opts.pista : this.worldIndex] || TRACKS[0];
+    this.theme = def.theme || 'overworld';
     this.laps = Math.max(1, Math.min(5, (opts.laps | 0) || def.laps || 3));
     this.answered = new Set((opts.answeredSlots || []).filter((s) => s >= 0 && s < 5));
     let tex = {};
@@ -849,7 +850,7 @@ export class KartGame {
     if (k.starT > 0 && Math.random() < 0.7) this.effects.spark(k.x + (Math.random() - 0.5) * 1.6, k.y + Math.random() * 1.6, k.z + (Math.random() - 0.5) * 1.6, new THREE.Color().setHSL((t * 2) % 1, 1, 0.6).getHex(), 1, 2);
     if (R.isPlayer) {
       if (k.starT > 0) { this.starLight.position.set(k.x, k.y + 1.5, k.z); this.starLight.color.setHSL((t * 2) % 1, 1, 0.6); this.starLight.intensity = 25; }
-      else if (this.theme === 'castle') { this.starLight.position.set(k.x - fx * 1.6, k.y + 2.6, k.z - fz * 1.6); this.starLight.color.setHex(0xffe6c8); this.starLight.intensity = 16; }   /* luz propia: de noche el kart se perdía */
+      else if (this.theme === 'castle' || this.theme === 'city') { this.starLight.position.set(k.x - fx * 1.6, k.y + 2.6, k.z - fz * 1.6); this.starLight.color.setHex(0xffe6c8); this.starLight.intensity = 16; }   /* luz propia: de noche el kart se perdía */
       else this.starLight.intensity = 0;
     }
   }

@@ -1486,6 +1486,8 @@ export const SCENERY_TYPES = ['tree', 'pipe', 'qblock', 'hill', 'castle', 'mushr
 // Tipos extra (k1): variantes de árbol, piezas de castillo y vapor
 export const SCENERY_EXTRA_TYPES = ['pine', 'oak', 'birch', 'castleWall', 'castleTower', 'battlement', 'keep', 'steam'];
 const THEMES = {
+  port: { grass: 0x5bbf4a, grass2: 0x3f9a34, leaf: [0x3fae4a, 0x58c45a, 0x2e8f3e], trunk: 0x9a7448, rock: 0x9aa0a6, rock2: 0x787e86, stone: 0xd8d4c8, stone2: 0xaaa698, pipe: 0x1f6fb8, pipe2: 0x164f86, roof: 0x1f6fb8, wood: 0xb08a5a, accent: 0xff8a1a, crystal: 0x6fe6ff, cap: 0xff8a1a, flowers: [0xff4060, 0xffd21a, 0xffffff, 0xff8a1e] },
+  city: { grass: 0x3a7e58, grass2: 0x2a6448, leaf: [0x3f9a6a, 0x52b47e, 0x2f8058], trunk: 0x6a5648, rock: 0x5c637e, rock2: 0x444a62, stone: 0x8c94b4, stone2: 0x666e90, pipe: 0x18a8d8, pipe2: 0x1078a0, roof: 0xff4fb8, wood: 0x6a5a7a, accent: 0x18d8ff, crystal: 0xff4fb8, cap: 0xff4fb8, flowers: [0xff8ad0, 0x8ae0ff, 0xffffff, 0xffe070] },
   overworld: { grass: 0x5bcf3a, grass2: 0x3fae2c, leaf: [0x3fc23f, 0x5ad64a, 0x2ea83a], trunk: 0x8a5a2e, rock: 0xc2ac8a, rock2: 0x9a8668, stone: 0xe6d8bf, stone2: 0xb8a68a, pipe: 0x22b83a, pipe2: 0x14902a, roof: 0xe8312a, wood: 0x9a6634, accent: 0xffd21a, crystal: 0x6fe6ff, cap: 0xe8202a, flowers: [0xff4060, 0xffd21a, 0xffffff, 0xff8a1e] },
   forest: { grass: 0x58a83a, grass2: 0x3e8a2a, leaf: [0xff8a1e, 0xe8552a, 0x5aa83a, 0xffb12a], trunk: 0x6b4022, rock: 0x9a8f7a, rock2: 0x786e5c, stone: 0xb9ab90, stone2: 0x8e8068, pipe: 0x2a9a3a, pipe2: 0x1e7a2a, roof: 0x9a3fd8, wood: 0x7a4a24, accent: 0xffb12a, crystal: 0x9affb0, cap: 0xff7a1a, flowers: [0xff5a3a, 0xffb12a, 0xb04aff, 0xffffff] },
   underground: { grass: 0x3a4a9a, grass2: 0x2a3577, leaf: [0x3fe0ff, 0x9a6bff, 0x3ab0ff], trunk: 0x5a5a8a, rock: 0x5a5f8f, rock2: 0x40446e, stone: 0x6a70a0, stone2: 0x4a4f7a, pipe: 0x2a6fe8, pipe2: 0x1a4ab0, roof: 0x3fd8ff, wood: 0x5a4a6a, accent: 0x7fe9ff, crystal: 0xb36bff, cap: 0x3fd8ff, flowers: [0x3fe0ff, 0xb36bff, 0xff6fd8, 0x7fffd0] },
@@ -1588,7 +1590,7 @@ function bannerMat(i) {
 // ---------------------------------------------------------------------------
 //  Ayudas de decorado k1: ladrillo, vapor, cristal caliente
 // ---------------------------------------------------------------------------
-const BRICK = { overworld: 0xd9cdb8, forest: 0xb0a088, underground: 0x5a5f8f, castle: 0x5a5262 };
+const BRICK = { port: 0xc8c4b8, city: 0x7a80a0, overworld: 0xd9cdb8, forest: 0xb0a088, underground: 0x5a5f8f, castle: 0x5a5262 };
 function brickTexture() {
   return cached('tex_brick', () => {
     const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N;
@@ -1754,6 +1756,47 @@ function luzVentana(list, x, y, z, s = 1, giro = 0) {
   const b = new THREE.BoxGeometry(0.7, 1.5, 0.05), c = new THREE.CylinderGeometry(0.35, 0.35, 0.05, 10, 1, false, 0, PI); c.rotateX(PI / 2); c.rotateZ(PI / 2); c.translate(0, 0.75, 0);
   for (const g of [b, c]) { g.scale(s, s, 1); g.translate(x, y, z); if (giro) g.rotateY(giro); list.push(g); }
 }
+// Ventanas de la Ciudad: fachada en lienzo; cada unidad de uv es una planta de 4 ventanas
+function ventanasMat(i) {
+  const key = 'ventanas' + i; if (SC_MATS[key]) return SC_MATS[key];
+  const cv = document.createElement('canvas'), ce = document.createElement('canvas'); cv.width = ce.width = 128; cv.height = ce.height = 256;
+  const x = cv.getContext('2d'), e = ce.getContext('2d'), R = rng(31 + i * 17), muro = ['#39406a', '#2d4a66'][i], luz = [['#ffe2a0', '#ffc870', '#fff4d8'], ['#a8e8ff', '#ffe2a0', '#7ac8ff']][i];
+  x.fillStyle = muro; x.fillRect(0, 0, 128, 256); e.fillStyle = '#000'; e.fillRect(0, 0, 128, 256);
+  for (let f = 0; f < 8; f++) for (let k = 0; k < 4; k++) {
+    const on = R() < 0.5, c = on ? luz[Math.floor(R() * 3)] : '#1a2038';
+    x.fillStyle = c; x.fillRect(6 + k * 32, 6 + f * 32, 20, 20); if (on) { e.fillStyle = c; e.fillRect(6 + k * 32, 6 + f * 32, 20, 20); }
+  }
+  const t = [cv, ce].map((c) => { const q = new THREE.CanvasTexture(c); q.wrapS = q.wrapT = THREE.RepeatWrapping; q.colorSpace = THREE.SRGBColorSpace; q.anisotropy = 4; return q; });
+  return (SC_MATS[key] = new THREE.MeshStandardMaterial({ map: t[0], emissive: 0xffffff, emissiveMap: t[1], emissiveIntensity: 0.85, roughness: 0.5 }));
+}
+function cajaVentanas(w, h, d, y0 = 0, x = 0, z = 0) {
+  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, n = g.attributes.normal;
+  for (let i = 0; i < uv.count; i++) {
+    if (Math.abs(n.getY(i)) > 0.5) uv.setXY(i, 0.01, 0.01);
+    else uv.setXY(i, uv.getX(i) * Math.max(1, Math.round((Math.abs(n.getX(i)) > 0.5 ? d : w) / 6)), uv.getY(i) * Math.max(0.25, Math.round(h / 2) / 8));
+  }
+  return g.translate(x, y0 + h / 2, z);
+}
+const LETREROS = [['BOLSA', '▲ 2,4 %', '#5affb0'], ['OFERTA', 'Y DEMANDA', '#18d8ff'], ['ACCIONES', '▲ ▼ ▲', '#ff6ac8'], ['MERCADO', 'ABIERTO', '#ffe070']];
+function letreroMat(i) {
+  const key = 'letrero' + i; if (SC_MATS[key]) return SC_MATS[key];
+  const [a, b, col] = LETREROS[i], cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const x = cv.getContext('2d');
+  x.fillStyle = '#0c1030'; x.fillRect(0, 0, 512, 256); x.strokeStyle = col; x.lineWidth = 10; x.strokeRect(12, 12, 488, 232);
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = col; let s = 96;
+  for (const [t, y] of [[a, 88], [b, 176]]) { s = t === a ? 96 : 62; do { x.font = `900 ${s}px "Arial Black", Arial, sans-serif`; s -= 4; } while (x.measureText(t).width > 440); x.fillText(t, 256, y); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return (SC_MATS[key] = new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 1.1, roughness: 0.5 }));
+}
+let letreroCounter = 0;
+// Contenedor de 6 m con nervaduras y puertas
+function contenedor(m, col, x, y, z, giro = 0) {
+  const g = (dx, dz) => [x + dx * Math.cos(giro) + dz * Math.sin(giro), z - dx * Math.sin(giro) + dz * Math.cos(giro)], osc = new THREE.Color(col).multiplyScalar(0.72).getHex();
+  m.add(G.box(), col, SLOT.SATIN, [x, y + 1.3, z], [0, giro, 0], [6, 2.5, 2.4]);
+  for (let i = 0; i < 9; i++) for (const s of [-1, 1]) { const [a, b] = g(-2.6 + i * 0.65, s * 1.22); m.add(G.box(), osc, SLOT.SATIN, [a, y + 1.3, b], [0, giro, 0], [0.22, 2.2, 0.07]); }
+  for (const s of [-1, 1]) for (const h of [0.08, 2.52]) { const [a, b] = g(0, s * 1.2); m.add(G.box(), osc, SLOT.METAL, [a, y + h, b], [0, giro, 0], [6.06, 0.16, 0.16]); }
+  for (const s of [-0.55, 0.55]) { const [a, b] = g(3.03, s); m.add(G.box(), 0xe8e8e8, SLOT.METAL, [a, y + 1.3, b], [0, giro, 0], [0.06, 2.1, 0.07]); }
+}
+const PUERTO_COL = [0xd9432f, 0x1f6fb8, 0xf2a31e, 0x1f9a78, 0xe9e4d6, 0x7a4fa8];
 function sceneryParts(type, theme, variant = null) {
   const T = THEMES[theme] || THEMES.overworld;
   const m = new Mesher();
@@ -1789,6 +1832,83 @@ function sceneryParts(type, theme, variant = null) {
         blobs.forEach(([x, y, z, r], i) => m.add(G.sphere(20, 14), T.leaf[i % T.leaf.length], SLOT.LEAF, [x, y, z], null, [r, r * 0.92, r]));
         mat = MAT.wind;
       }
+      break;
+    }
+    case 'contenedores': {
+      contenedor(m, PUERTO_COL[0], 0, 0, -1.35); contenedor(m, PUERTO_COL[1], 0.2, 0, 1.35); contenedor(m, PUERTO_COL[2], -0.15, 2.62, -1.3); contenedor(m, PUERTO_COL[3], 0.1, 2.62, 1.3); contenedor(m, PUERTO_COL[4], 0, 5.24, -1.3);
+      break;
+    }
+    case 'cajas': {
+      const caja = (x, y, z, s, c, g) => { m.add(G.box(), c, SLOT.WOOD, [x, y + s / 2, z], [0, g, 0], s); for (const h of [0.08, 0.92]) m.add(G.box(), 0x7a5230, SLOT.WOOD, [x, y + s * h, z], [0, g, 0], [s * 1.05, s * 0.13, s * 1.05]); };
+      caja(-0.7, 0, 0, 1.3, 0xc99a5c, 0.1); caja(0.75, 0, 0.2, 1.1, 0xb8874c, -0.2); caja(-0.2, 1.3, 0.05, 1.0, 0xd6a868, 0.4);
+      for (const [x, z, c] of [[0.3, -1.3, 0x1f6fb8], [1.25, -1.0, 0xe0572a]]) { m.add(G.cyl(1, 1, 16), c, SLOT.PAINT, [x, 0.6, z], null, [0.42, 1.2, 0.42]); for (const h of [0.3, 0.9]) m.add(G.torus(0.06, 5, 16), 0xe8e8e8, SLOT.METAL, [x, h, z], [PI / 2, 0, 0], 0.43); }
+      break;
+    }
+    case 'palma': {
+      let p = [0, 0, 0]; for (let i = 0; i < 6; i++) { const q = [Math.sin(i * 0.3) * 0.75, (i + 1) * 0.95, 0]; m.link(G.cyl(0.85, 1, 9), i % 2 ? 0x8f6a40 : T.trunk, SLOT.WOOD, p, q, 0.27 - i * 0.02); p = q; }
+      const hoja = cached('hojaPalma', () => { const g = new THREE.SphereGeometry(1, 8, 5); g.scale(0.32, 0.07, 1.35); g.translate(0, 0, 1.25); const a = g.attributes.position; for (let i = 0; i < a.count; i++) a.setY(i, a.getY(i) - 0.17 * a.getZ(i) ** 2 + 0.28 * a.getZ(i)); g.computeVertexNormals(); return g; });
+      for (let i = 0; i < 9; i++) m.add(hoja, T.leaf[i % 3], SLOT.LEAF, [p[0], p[1], p[2]], [0, i / 9 * TAU, 0], 1 + (i % 2) * 0.18);
+      for (let i = 0; i < 3; i++) m.add(G.sphere(8, 6), 0x7a5230, SLOT.WOOD, [p[0] + Math.cos(i * 2.1) * 0.25, p[1] - 0.2, Math.sin(i * 2.1) * 0.25], null, 0.18);
+      mat = MAT.wind; break;
+    }
+    case 'grua': {          // grúa pórtico: la pluma sale hacia +Z
+      const c = 0xe8472a, b = 0xf4f1e6, L = (p, q, r = 0.28, col = c) => m.link(G.cyl(1, 1, 6), col, SLOT.PAINT, p, q, r);
+      for (const x of [-5, 5]) { for (const z of [-4, 4]) { L([x, 0, z], [x, 17, z], 0.42); m.add(G.box(), 0x30343c, SLOT.METAL, [x, 0.4, z], null, [1.8, 0.8, 1.2]); } L([x, 6, -4], [x, 6, 4]); L([x, 6, -4], [x, 17, 4], 0.2); L([x, 17, -4], [x, 17, 4], 0.4); }
+      for (const z of [-4, 4]) L([-5, 17, z], [5, 17, z], 0.4);
+      for (const x of [-1.6, 1.6]) { m.add(G.box(), c, SLOT.PAINT, [x, 18, 2], null, [0.7, 1.1, 24]); L([x, 18.5, 13], [0, 26, 0], 0.14, b); L([x, 18.5, -9], [0, 26, 0], 0.14, b); L([x * 1.6, 17, 0], [0, 26, 0], 0.3); }
+      m.add(G.box(), b, SLOT.PAINT, [0, 20, -7], null, [4.6, 3, 4]); m.add(G.box(), 0x3a6a8a, SLOT.GLOSS, [0, 16.6, 8], null, [1.8, 1.7, 1.8]);
+      for (const x of [-0.8, 0.8]) L([x, 17.4, 9.8], [x, 11.6, 9.8], 0.05, 0x22262c);
+      contenedor(m, PUERTO_COL[2], 0, 9, 9.8);
+      break;
+    }
+    case 'faro': {
+      m.add(G.cyl(0.9, 1, 20), T.stone2, SLOT.STONE, [0, 0.8, 0], null, [3.4, 1.6, 3.4]);
+      for (let i = 0; i < 5; i++) m.add(G.cyl((2.2 - (i + 1) * 0.2) / (2.2 - i * 0.2), 1, 22), i % 2 ? 0xd9342a : 0xf6f3ea, SLOT.SATIN, [0, 3 + i * 2.8, 0], null, [2.2 - i * 0.2, 2.8, 2.2 - i * 0.2]);
+      m.add(G.cyl(1, 1, 20), 0x2c3440, SLOT.METAL, [0, 15.75, 0], null, [1.9, 0.3, 1.9]); m.add(G.cone(18), 0xd9342a, SLOT.PAINT, [0, 18.4, 0], null, [1.5, 1.3, 1.5]);
+      extra.push([cached('faroLuz', () => new THREE.CylinderGeometry(0.95, 0.95, 1.9, 14)), scMat('glow' + 0xffe9a0), 'luz', [0, 16.85, 0]]);
+      break;
+    }
+    case 'barco': {
+      const casco = cached('casco', () => { const s = new THREE.Shape(); s.moveTo(-26, -5); s.lineTo(18, -5); s.quadraticCurveTo(27, -4, 31, 0); s.quadraticCurveTo(27, 4, 18, 5); s.lineTo(-26, 5); s.closePath(); const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false, curveSegments: 6 }); g.rotateX(-PI / 2); return g; });
+      m.add(casco, 0xb8321f, SLOT.PAINT, [0, 0, 0], null, [0.97, 1.6, 0.95]); m.add(casco, 0x1d3a5c, SLOT.PAINT, [0, 1.6, 0], null, [1, 4.4, 1]); m.add(casco, 0xe9e4d6, SLOT.PAINT, [0, 5.9, 0], null, [1.005, 0.35, 1.02]);
+      m.add(G.box(), 0xf6f3ea, SLOT.PAINT, [-20, 10, 0], null, [7, 8, 8.4]); m.add(G.box(), 0x27465e, SLOT.GLOSS, [-16.4, 12.6, 0], null, [0.2, 1.3, 7.6]); m.add(G.cyl(1, 1, 14), 0xe8872a, SLOT.PAINT, [-22, 15.4, 0], null, [1.2, 3.4, 1.2]);
+      for (let i = 0; i < 5; i++) for (let k = 0; k < 3; k++) for (let h = 0; h < 1 + ((i * 2 + k) % 3); h++) m.add(G.box(), PUERTO_COL[(i * 3 + k + h * 2) % 6], SLOT.SATIN, [-11 + i * 6.3, 7.6 + h * 2.6, -2.8 + k * 2.8], null, [6, 2.5, 2.5]);
+      break;
+    }
+    case 'farola': {
+      const p = 0x3a4058; m.add(G.cyl(0.7, 1, 10), p, SLOT.METAL, [0, 0.25, 0], null, [0.32, 0.5, 0.32]); m.add(G.cyl(0.7, 1, 8), p, SLOT.METAL, [0, 3, 0], null, [0.12, 6, 0.12]); m.link(G.cyl(1, 1, 6), p, SLOT.METAL, [0, 5.9, 0], [0, 6.4, 1.5], 0.07); m.add(G.box(), p, SLOT.METAL, [0, 6.45, 1.7], null, [0.42, 0.14, 1.0]);
+      extra.push([cached('farolaLuz', () => new THREE.BoxGeometry(0.34, 0.1, 0.86).translate(0, 6.34, 1.7)), theme === 'port' ? MAT.std : scMat('glow' + 0xffe2a8), 'luz']);
+      break;
+    }
+    case 'edificio': case 'edificioB': {
+      const B = type === 'edificioB', c = B ? 0x4a5478 : 0x575e8a, neon = scMat('glow' + (B ? 0x18d8ff : 0xff4fb8));
+      m.add(G.box(), 0x2a2f48, SLOT.STONE, [0, 1.6, 0], null, [B ? 9.4 : 10.4, 3.2, B ? 9.4 : 10.4]); m.add(G.box(), 0x8fd8f0, SLOT.GLOSS, [0, 1.4, B ? 4.72 : 5.22], null, [6, 2.2, 0.1]);
+      if (B) {
+        extra.push([cached('edB', () => mergePlain([cajaVentanas(8.6, 16, 8.6, 3.2), cajaVentanas(6.4, 10, 6.4, 19.2), cajaVentanas(4, 6, 4, 29.2)])), ventanasMat(1), 'fachada']);
+        for (const [y, w] of [[19.2, 9], [29.2, 6.8], [35.2, 4.4]]) m.add(G.box(), c, SLOT.STONE, [0, y + 0.15, 0], null, [w, 0.45, w]);
+        m.add(G.cone(8), 0xc8d0e8, SLOT.METAL, [0, 38.2, 0], null, [0.4, 5.6, 0.4]); extra.push([cached('edBn', () => mergePlain([[19.2, 9.1], [29.2, 6.9]].map(([y, w]) => new THREE.BoxGeometry(w, 0.16, w).translate(0, y + 0.45, 0)))), neon, 'neon']);
+      } else {
+        extra.push([cached('edA', () => cajaVentanas(9.6, 20, 9.6, 3.2)), ventanasMat(0), 'fachada']);
+        m.add(G.box(), c, SLOT.STONE, [0, 23.5, 0], null, [10.2, 0.7, 10.2]); m.add(G.box(), 0x3a4060, SLOT.STONE, [-1.6, 24.9, -1], null, [3, 2.2, 3]); m.add(G.cyl(1, 1, 12), 0x8a90a8, SLOT.METAL, [2.4, 24.8, 1.6], null, [1, 2, 1]);
+        extra.push([cached('edAn', () => mergePlain([new THREE.BoxGeometry(10.3, 0.16, 10.3).translate(0, 23.95, 0), new THREE.BoxGeometry(10.5, 0.14, 10.5).translate(0, 3.3, 0)])), neon, 'neon']);
+      }
+      break;
+    }
+    case 'letrero': {
+      for (const x of [-2.2, 2.2]) m.add(G.cyl(1, 1, 8), 0x3a4058, SLOT.METAL, [x, 1.6, 0], null, [0.14, 3.2, 0.14]);
+      m.add(G.box(), 0x20263e, SLOT.PLASTIC, [0, 4.3, -0.08], null, [6.2, 3.2, 0.3]);
+      extra.push([cached('letreroPlano', () => new THREE.PlaneGeometry(5.9, 2.95)), letreroMat(variant | 0), 'cartel', [0, 4.3, 0.1]]);
+      break;
+    }
+    case 'bolsa': {          // edificio de la Bolsa: columnas y gráfico de barras que sube
+      const st = 0xd8dcf0, s2 = 0xa8aed0;
+      for (let i = 0; i < 4; i++) m.add(G.box(), i % 2 ? st : s2, SLOT.STONE, [0, 0.25 + i * 0.5, 0], null, [26 - i * 1.2, 0.5, 16 - i * 1.2]);
+      m.add(G.box(), 0x4a5078, SLOT.STONE, [0, 7, -1.6], null, [20, 10, 9]);
+      for (let i = 0; i < 8; i++) { const x = -9.4 + i * 2.686; m.add(G.cyl(0.88, 1, 14), st, SLOT.STONE, [x, 6.7, 4.6], null, [0.62, 9.2, 0.62]); for (const y of [2.2, 11.4]) m.add(G.box(), s2, SLOT.STONE, [x, y, 4.6], null, [1.6, 0.45, 1.6]); }
+      m.add(G.box(), st, SLOT.STONE, [0, 12.3, 0.6], null, [22.4, 1.4, 11]);
+      m.add(cached('fronton', () => { const s = new THREE.Shape(); s.moveTo(-11.6, 0); s.lineTo(11.6, 0); s.lineTo(0, 4.4); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 11.4, bevelEnabled: false }).translate(0, 0, -5.7); }), st, SLOT.STONE, [0, 13, 0.6]);
+      extra.push([cached('barrasBolsa', () => mergePlain([1, 1.5, 1.25, 2.1, 2.8].map((h, i) => new THREE.BoxGeometry(1, h, 0.25).translate(-3 + i * 1.5, 13.3 + h / 2, 6.45)))), scMat('glow' + 0x5affb0), 'barras']);
+      extra.push([cached('puertaBolsa', () => new THREE.BoxGeometry(15, 6.5, 0.1).translate(0, 5.3, 2.95)), scMat('glow' + 0xffc870), 'luz']);
       break;
     }
     case 'pipe': {          // silo de granos (producción agrícola)
@@ -2160,6 +2280,7 @@ export function buildScenery(type, theme = 'overworld', opts = {}) {
   if (type === 'pine' || type === 'oak' || type === 'birch') { variant = type; type = 'tree'; }
   if (type === 'crowdB') { type = 'crowd'; variant = 'B'; }   // segunda grada, con la gente en otro orden
   if (type === 'tree' && !variant && TREE_CYCLE[theme]) { const c = TREE_CYCLE[theme]; treeCounter[theme] = (treeCounter[theme] || 0) + 1; variant = c[treeCounter[theme] % c.length]; }
+  if (type === 'letrero') variant = String(letreroCounter++ % LETREROS.length);
   let key = type + '|' + theme + (variant ? '|' + variant : '');
   if (type === 'banner') key += '|' + (bannerCounter % BANNER_TEXTS.length);
   let P = SCACHE.get(key);

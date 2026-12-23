@@ -509,6 +509,46 @@ const KART_SONGS = {
     },
   },
 
+  // ------------------------------------------------------------ RACE PORT (original: aire de puerto, re mayor mixolidio)
+  racePort: {
+    name: 'racePort', bpm: 152, swing: 0.1, bass: 'drive', harm: 'third', counter: 'comp:x--x--x---x-x---',
+    drums: 'k--sk-h-k-hsk-hh', fill: 'k--sk-h-kTsTtTss', crash: true,
+    echo: { beats: 0.75, fb: 0.24, mix: 0.15 },
+    inst: inst({ ...I.lead50, vol: 0.13, vib: 16, pan: 0.06 }, { ...I.harm25, vol: 0.065, pan: -0.3 }, { ...I.bass, gate: 0.65 }, 0.8, { counter: { duty: 'p25', vol: 0.045, gate: 0.45, pan: 0.35 } }),
+    form: ['A', 'B', 'A', 'C'],
+    sections: {
+      A: { chords: 'A G D A A G E7 A',
+        lead: 'E5:3 A5:3 C#6:2 B5:3 A5:3 E5:2 | D5:3 G5:3 B5:2 D6:4 B5:4 | F#5:3 A5:3 D6:2 C#6:3 A5:3 F#5:2 | E5:6 C#5:2 E5:4 A5:4 | ' +
+              'C#6:3 E6:3 C#6:2 B5:3 C#6:3 A5:2 | B5:3 D6:3 G6:2 F#6:4 D6:4 | E6:2 D6:2 B5:2 G#5:2 E5:2 G#5:2 B5:4 | A5:6 E5:2 A5:4 r:4' },
+      B: { chords: 'F#m D A E F#m D Bm E7',
+        lead: 'F#5:2 A5:2 C#6:4 A5:2 C#6:2 F#6:4 | E6:3 D6:3 A5:2 F#5:4 A5:4 | C#6:2 E6:2 A6:4 G#6:2 E6:2 C#6:4 | B5:6 G#5:2 B5:4 E6:4 | ' +
+              'F#6:3 E6:3 C#6:2 A5:4 C#6:4 | D6:3 F#6:3 A6:2 F#6:4 D6:4 | B5:2 D6:2 F#6:2 B6:2 A6:2 F#6:2 D6:4 | G#6:3 E6:3 D6:2 B5:4 G#5:4' },
+      C: { chords: 'G D A A G D E E7', counter: 'arp:up:1:64',
+        lead: 'G5:2 B5:2 D6:2 G6:2 F#6:4 D6:4 | F#6:3 D6:3 A5:2 F#5:2 A5:2 D6:4 | E6:3 C#6:3 A5:2 C#6:2 E6:2 A6:4 | A6:2 G6:2 E6:2 C#6:2 A5:8 | ' +
+              'B5:2 D6:2 G6:4 A6:2 G6:2 D6:4 | A5:2 D6:2 F#6:4 G6:2 F#6:2 D6:4 | E6:2 r:2 E6:2 G#6:2 B6:4 G#6:4 | D6:2 E6:2 G#6:2 B6:2 E6:4 r:4' },
+    },
+  },
+
+  // ------------------------------------------------------------ RACE CITY (original: ciudad de noche, do menor)
+  raceCity: {
+    name: 'raceCity', bpm: 148, swing: 0, bass: 'gallop', harm: 'echo:3', counter: 'arp:updown:1:66',
+    drums: 'k-h-s-h-k-hks-hh', fill: 'k-h-s-hkTsTsTtss', crash: true,
+    echo: { beats: 0.75, fb: 0.36, mix: 0.24, lp: 3600 },
+    inst: inst({ ...I.lead25, vol: 0.135, vib: 18, pan: -0.05 }, { ...I.harm12, vol: 0.055, pan: 0.35 }, { ...I.bass, gate: 0.6 }, 0.8, { counter: { duty: 'p12', vol: 0.042, gate: 0.45, pan: -0.35 } }),
+    form: ['A', 'B', 'A', 'C', 'B'],
+    sections: {
+      A: { chords: 'Cm Ab Eb Bb Cm Ab Fm G7',
+        lead: 'G5:3 C6:3 Eb6:2 D6:2 C6:2 G5:4 | Ab5:3 C6:3 Eb6:2 F6:4 Eb6:4 | G6:3 F6:3 Eb6:2 Bb5:4 Eb6:4 | D6:3 F6:3 D6:2 Bb5:8 | ' +
+              'Eb6:3 D6:3 C6:2 G6:4 Eb6:4 | C6:3 Eb6:3 Ab6:2 G6:4 Eb6:4 | F6:2 Eb6:2 C6:2 Ab5:2 F5:2 Ab5:2 C6:4 | B5:3 D6:3 F6:2 G6:4 r:4' },
+      B: { chords: 'Fm Bb Eb Ab Fm Bb G G7',
+        lead: 'C6:2 r:1 C6:1 Ab5:2 F5:2 C6:2 F6:2 Ab6:4 | F6:2 r:1 F6:1 D6:2 Bb5:2 D6:2 F6:2 Bb6:4 | G6:4 Eb6:2 Bb5:2 G5:4 Bb5:4 | C6:3 Eb6:3 Ab6:2 G6:2 F6:2 Eb6:4 | ' +
+              'Ab6:3 F6:3 C6:2 Ab5:4 C6:4 | Bb6:3 F6:3 D6:2 Bb5:4 D6:4 | B5:2 D6:2 G6:4 F6:2 D6:2 B5:4 | G5:2 B5:2 D6:2 F6:2 G6:8' },
+      C: { chords: 'Ab Bb Cm Cm Ab Bb C C', counter: 'arp:up:1:70',
+        lead: 'Eb6:4 C6:4 Ab5:4 C6:4 | F6:4 D6:4 Bb5:4 D6:4 | G6:6 Eb6:2 C6:4 G5:4 | C6:2 D6:2 Eb6:2 G6:2 C7:8 | ' +
+              'Ab6:4 Eb6:4 C6:4 Eb6:4 | Bb6:4 F6:4 D6:4 F6:4 | G6:3 E6:3 C6:2 E6:2 G6:2 C7:4 | C7:4 G6:4 E6:4 C6:4' },
+    },
+  },
+
   // ------------------------------------------------------------ RACE CAVE
   raceCave: {
     name: 'raceCave', bpm: 140, swing: 0, bass: 'stacc', harm: 'echo:3', counter: 'arp:updown:1:72',

@@ -10,6 +10,7 @@
      servidor; sirve de respaldo si la subida falla).
    Las notas de cada ADA se guardan con exam_id "kart-<código>".
    ══════════════════════════════════════════════════════════════════════════ */
+import { pistasDe, limpiarLibres } from './circuitos.js';
 import { EXAM_ID, LS_KEY } from './config.js';
 import { QUESTION_BANK } from './bank.js';
 import * as L from './ui/logic.js';
@@ -89,7 +90,9 @@ export function examFromPayload(p, settings) {
 async function loadSettings(examId) {
   if (!Store.STORE_CONFIGURED) return Object.assign({}, Store.DEFAULT_SETTINGS);
   const timeout = new Promise(res => setTimeout(() => res(null), 6000));
-  try { return (await Promise.race([Store.getSettings(examId), timeout])) || Object.assign({}, Store.DEFAULT_SETTINGS, { offline: true }); }
+  /* un circuito que el docente volvió a bloquear no aparece aunque la ADA lo tenga elegido */
+  const leer = async () => { const [s, libres] = await Promise.all([Store.getSettings(examId), Store.getPistasLibres().then(limpiarLibres, () => null)]); if (s && s.pistas) s.pistas = pistasDe(s.pistas, libres); return s; };
+  try { return (await Promise.race([leer(), timeout])) || Object.assign({}, Store.DEFAULT_SETTINGS, { offline: true }); }
   catch (e) { return Object.assign({}, Store.DEFAULT_SETTINGS, { offline: true }); }
 }
 

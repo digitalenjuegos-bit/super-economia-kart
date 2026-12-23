@@ -1,7 +1,8 @@
 /* Circuito de la sala: las pistas del kart en plano, con cada piloto donde va. Lo usa la pantalla que proyecta el docente.
    No carga three.js: repite la misma curva (Catmull-Rom centrípeta cerrada) con los puntos de ../tracks.js. */
 import { TRACKS } from '../tracks.js';
-import { getSettings } from './store.js';
+import { getSettings, getPistasLibres } from './store.js';
+import { DE_SIEMPRE, pistasDe, limpiarLibres, indiceDe } from '../circuitos.js';
 
 const NS = 'http://www.w3.org/2000/svg', LADO = 300, BORDE = 26;
 const svg = (t, a = {}, x) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (x != null) e.textContent = x; return e; };
@@ -38,11 +39,12 @@ export const dondeVa = j => { const av = j.puntos / 1000; return { pista: j.luga
 const iniciales = n => { const p = String(n).split(/\s+/); return ((p[0] || '')[0] || '') + ((p[1] || '')[0] || ''); };
 
 export function crearCircuito() {
-  let caja = null, tarjetas = [], marcas = new Map(), vueltas = 3, ada = '', cuadro = 0, ultimo = 0;
+  let caja = null, tarjetas = [], marcas = new Map(), vueltas = 3, pistas = DE_SIEMPRE.slice(), ada = '', cuadro = 0, ultimo = 0;
   const px = v => BORDE + v * (LADO - 2 * BORDE);
   function montar(c) {
     caja = c; c.classList.add('circuito'); c.textContent = '';
-    tarjetas = TRACKS.map((def, i) => {
+    tarjetas = pistas.map((code, i) => {
+      const def = TRACKS[indiceDe(code)];
       const tr = trazado(def), div = document.createElement('div'), s = svg('svg', { viewBox: `0 0 ${LADO} ${LADO}` }), d = 'M' + tr.map(p => px(p[0]).toFixed(1) + ' ' + px(p[1]).toFixed(1)).join('L') + 'Z';
       div.className = 'pista'; div.innerHTML = '<h3></h3><span></span>'; div.querySelector('h3').textContent = (i + 1) + ' · ' + def.name;
       s.append(svg('path', { d, class: 'orilla' }), svg('path', { d, class: 'via' }));
@@ -50,6 +52,15 @@ export function crearCircuito() {
       const g = svg('g'); s.append(g); div.append(s); c.append(div);
       return { div, tr, g, cuenta: div.querySelector('span') };
     });
+  }
+  /* Vueltas y circuitos que el docente eligió para esta ADA. Si cambian los circuitos, se vuelven a dibujar */
+  async function leerAjustes(esta) {
+    try {
+      const s = await getSettings('ada-' + esta); let libres = null; if (s && s.pistas) try { libres = limpiarLibres(await getPistasLibres()); } catch (e) { /* se respeta lo elegido */ }
+      if (esta !== ada || !s) return;
+      vueltas = Math.max(1, Math.min(5, s.laps | 0 || 3)); const l = pistasDe(s.pistas, libres);
+      if (l.join() !== pistas.join()) { pistas = l; if (caja) { marcas.clear(); montar(caja); } }
+    } catch (e) { /* sin conexión: quedan las de siempre */ }
   }
   function nueva(j) {
     const g = svg('g', { class: 'piloto' }); g.append(svg('circle', { r: 15 }), svg('text', { y: 5.5 }, iniciales(j.nombre)), svg('text', { y: -20, class: 'nombre' }, j.nombre));
@@ -71,7 +82,7 @@ export function crearCircuito() {
     const [x, y] = enTrazado(T.tr, (av - m.lugar) * vueltas, m.lado); m.g.setAttribute('transform', `translate(${px(x).toFixed(1)} ${px(y).toFixed(1)})`);
   }
   function pintar(js, sala, tono) {
-    if (sala.ada !== ada) { ada = sala.ada; vueltas = 3; getSettings('ada-' + ada).then(s => { if (s) vueltas = Math.max(1, Math.min(5, s.laps | 0 || 3)); }).catch(() => {}); }
+    if (sala.ada !== ada) { const esta = ada = sala.ada; vueltas = 3; leerAjustes(esta); }
     /* Una ADA corta usa menos pistas: se deduce de quien más ha avanzado */
     const guia = js.reduce((a, j) => j.prog > (a ? a.prog : 0.05) ? j : a, null), total = guia ? Math.max(1, Math.min(tarjetas.length, Math.round(guia.puntos / 1000 / guia.prog))) : tarjetas.length;
     const vistos = new Set(), cuenta = tarjetas.map(() => 0);

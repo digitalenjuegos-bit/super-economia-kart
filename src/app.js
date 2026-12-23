@@ -10,6 +10,7 @@ import { ROSTER, ROSTER_INFO } from './rosterLive.js';
 import * as L from './ui/logic.js';
 import * as Store from './ui/store.js';
 import * as I from './intentos.js';
+import * as Circuitos from './circuitos.js';
 import * as Salidas from './salidas.js';
 import { textosRetro, descargarPDF } from './retro.js';
 import { entrarSala, avisoCerrada } from './sala/sala.js';
@@ -88,7 +89,9 @@ function initAudio() {
   Sound.setMuted(localMuted);
 }
 const tracks = () => (mods.TRACKS && mods.TRACKS.length ? mods.TRACKS : FALLBACK_TRACKS);
-function track(i) { return Object.assign({}, FALLBACK_TRACKS[i] || {}, tracks()[i] || {}); }
+/* i = puesto en la evaluación (0 a 3); el circuito que toca ahí lo eligió el docente (src/circuitos.js) */
+const indicePista = i => { const k = S.pistas && S.pistas[i] ? Circuitos.indiceDe(S.pistas[i]) : i; return k >= 0 ? k : i; };
+function track(i) { const k = indicePista(i); return Object.assign({}, FALLBACK_TRACKS[k] || {}, tracks()[k] || {}); }
 const chars = () => (mods.models && Array.isArray(mods.models.CHARACTERS) && mods.models.CHARACTERS.length ? mods.models.CHARACTERS : FALLBACK_CHARS);
 function charById(id) { return chars().find(c => c.id === id) || chars()[0]; }
 function charColors(c) {
@@ -422,7 +425,7 @@ function progressRecord() {
   return {
     full: S.full, course: S.course, characterId: S.characterId,
     worldIndex: S.worldIndex, questionIndex: S.answered.length,
-    plan: S.plan, slotMap: S.slotMap,
+    plan: S.plan, slotMap: S.slotMap, pistas: S.pistas,
     correct: correctCount(), answered: S.answered, clearedWorlds: S.clearedWorlds, gp: S.gp,
     carry: S.carry, gameScore: gpPoints(), coins: currentCoins(), raceClock: S.raceClock || null,
     completed: S.completed, score: correctCount(), total: TOTAL_QUESTIONS,
@@ -488,7 +491,7 @@ function onStudentChange() {
   if (local && !local.completed && ((local.answered && local.answered.length) || (local.clearedWorlds && local.clearedWorlds.length))) {
     box.hidden = false;
     const w = Math.min(local.worldIndex || 0, WORLDS.length - 1);
-    box.innerHTML = '<b>¡Carrera guardada!</b> Tienes un Gran Premio a medias en este dispositivo: continúas en la pista <b>' + L.escapeHtml(track(w).code) +
+    box.innerHTML = '<b>¡Carrera guardada!</b> Tienes un Gran Premio a medias en este dispositivo: continúas en la pista <b>' + 'P-' + (w + 1) +
       '</b> con ' + (local.answered || []).length + ' de ' + TOTAL_QUESTIONS + ' portales respondidos.';
   } else box.hidden = true;
   $('btnStart').disabled = !v || $('btnStart').dataset.closed === '1';
@@ -643,7 +646,7 @@ function resumeGame() { if (game && (!game.isPaused || game.isPaused())) call('r
 /* loadRace resuelve tras el primer frame; si el navegador frena requestAnimationFrame no bloqueamos más de 5 s */
 async function loadRaceSafe(i, opts) {
   if (!ensureGame()) return false;
-  try { await Promise.race([game.loadRace(i, opts), sleep(5000)]); return true; }
+  try { await Promise.race([game.loadRace(i, Object.assign({ pista: indicePista(i) }, opts)), sleep(5000)]); return true; }
   catch (e) { showEngineError(e); return false; }
 }
 function isTouch() { return ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').matches; }
@@ -783,13 +786,13 @@ async function launchGame(fullName, course) {
   S.heroName = (String(parsed.name).trim().split(/\s+/)[0] || 'PILOTO').toUpperCase();
   S.course = course || selectedCourse();
   S.worldIndex = 0; S.answered = []; S.clearedWorlds = []; S.gp = []; S.salidas = Salidas.vacias(); S.completed = false; S.finished = false; S.llegadaSala = 0; S.raceClock = null; S._clockSaved = 0;
-  S.slotMap = L.emptySlotMap(WORLDS.length); S.plan = null; S.coinsSpent = 0; S.carry = { coins: 0 };
+  S.slotMap = L.emptySlotMap(WORLDS.length); S.plan = null; S.pistas = Circuitos.pistasDe(S.settings.pistas, null); S.coinsSpent = 0; S.carry = { coins: 0 };
   const at = S.pendingAttempt || { intento: 1 }, local = at.rec;
   S.intento = at.intento || 1; S.base = S.intento === 2 ? at.base : null;
   S.synced = !!(local && local.sync); S.rei = at.reinicio != null ? at.reinicio : (local && local.rei);
   let resumed = false;
   if (local && !local.completed && validRec(local)) {
-    S.plan = local.plan;
+    S.plan = local.plan; S.pistas = Circuitos.pistasDe(local.pistas || null, null);   /* quien ya empezó termina en las pistas con las que empezó */
     S.slotMap = Array.isArray(local.slotMap) && local.slotMap.length === WORLDS.length ? local.slotMap : L.emptySlotMap(WORLDS.length);
     S.answered = local.answered || [];
     S.clearedWorlds = local.clearedWorlds || [];
@@ -902,7 +905,8 @@ async function startRace(i) {
   mode = 'play'; setBodyMode('play');
   showScreen(null); showHud(false); hideBanner();
   const tr = track(i), c = charById(S.characterId);
-  $('trCode').textContent = 'PISTA ' + (tr.code || 'P-' + (i + 1));
+  $('trCode').textContent = 'PISTA P-' + (i + 1);   /* el orden en que se corre, no el código del circuito */
+  if ($('trLaps')) $('trLaps').textContent = LAPS + (LAPS === 1 ? ' VUELTA' : ' VUELTAS');
   $('trName').textContent = tr.name;
   $('trIntro').textContent = (EXAM.custom ? WORLDS[i].subtopic : tr.intro) || WORLDS[i].subtopic || '';
   const left = L.drawCount(WORLDS[i]) - answeredInWorld(i);
@@ -1043,7 +1047,7 @@ function openCard(kind, ctx, selectedIdx) {
     card = { kind, ctx, resolve, answered: kind === 'feedback', focus: 0 };
     cardOpen = true;
     const { view } = ctx, w = WORLDS[ctx.wi], tr = track(ctx.wi);
-    $('qMeta').textContent = 'Pregunta ' + ctx.number + ' de ' + TOTAL_QUESTIONS + ' · Pista ' + (tr.code || 'P-' + (ctx.wi + 1)) + ' · ' + tr.name;
+    $('qMeta').textContent = 'Pregunta ' + ctx.number + ' de ' + TOTAL_QUESTIONS + ' · Pista P-' + (ctx.wi + 1) + ' · ' + tr.name;
     $('qTopic').textContent = view.subtopic || w.subtopic || 'Economía';
     $('qText').textContent = view.q;
     const wrap = $('qOptions');
@@ -1179,7 +1183,7 @@ function showResults(w, res) {
     mode = 'results'; setBodyMode('results');
     showHud(false);
     const tr = track(w);
-    $('resTrack').textContent = (tr.code || 'P-' + (w + 1)) + ' · ' + String(tr.name).toUpperCase();
+    $('resTrack').textContent = 'P-' + (w + 1) + ' · ' + String(tr.name).toUpperCase();
     let rows = Array.isArray(res.results) && res.results.length ? res.results.slice() : [{ characterId: S.characterId, name: charById(S.characterId).name, timeMs: res.timeMs, position: res.position || 1 }];
     rows.sort((a, b) => (a.position || 99) - (b.position || 99));
     $('resTable').innerHTML = rows.map((r, i) => {
@@ -1300,7 +1304,7 @@ function buildReview(answered) {
   if (!answered.length) { box.innerHTML = '<p class="t-msg">No hay respuestas registradas.</p>'; return; }
   box.innerHTML = answered.map((a, i) =>
     '<div class="review-item ' + (a.ok ? 'ok' : 'bad') + '">' +
-    '<div class="rq"><span class="rq-n">' + (a.ok ? '✔' : '✖') + ' ' + (i + 1) + ' · ' + L.escapeHtml(track(a.wi).code || '') + '</span>' + L.escapeHtml(a.q) + '</div>' +
+    '<div class="rq"><span class="rq-n">' + (a.ok ? '✔' : '✖') + ' ' + (i + 1) + ' · ' + 'P-' + (a.wi + 1) + '</span>' + L.escapeHtml(a.q) + '</div>' +
     '<div class="ra"><span class="tag yours">Tu respuesta (' + LETTERS[a.selectedIdx] + '): </span>' + L.escapeHtml(a.options[a.selectedIdx]) + '</div>' +
     (S.ocultar ? '' : '<div class="ra"><span class="tag right">Respuesta correcta (' + LETTERS[a.correctIdx] + '): </span>' + L.escapeHtml(a.options[a.correctIdx]) + '</div>') +
     (a.subtopic ? '<div class="ra" style="color:#4a5a86">Tema: ' + L.escapeHtml(a.subtopic) + '</div>' : '') +
@@ -1549,7 +1553,7 @@ async function runShot() {
   /* carrera / portal / tarjeta */
   showScreen(null);
   S.heroName = 'ESTUDIANTE'; S.characterId = 'heroe';
-  S.worldIndex = shot === 'question' ? 0 : w;
+  S.worldIndex = shot === 'question' ? 0 : w; if (Circuitos.tienePase(PARAMS.get('pista'))) { S.pistas = Circuitos.DE_SIEMPRE.slice(); S.pistas[S.worldIndex] = PARAMS.get('pista'); }
   S.plan = L.buildPlan(WORLDS, mulberry(3));
   mode = 'shot'; setBodyMode('shot');
   Object.assign(S.hud, { lap: 2, laps: 3, position: 3, coins: 7, item: 'mushroom', itemRolling: false, speedKmh: 92, answered: shot === 'gate' ? 0 : 2, totalQ: 5, raceTimeMs: 84213, finalLap: false, lapTimeMs: 21540, bestLapMs: 62673, lapRecordMs: 60110 });

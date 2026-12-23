@@ -15,6 +15,8 @@ export const SKY = {
   overworld: { stops: ['#2f7fe8', '#6fb4ff', '#cfe9ff'], fog: '#bfe0ff', sun: '#fff4d6', sunDir: [0.45, 0.62, 0.35], fogNear: 120, fogFar: 950, hemiSky: 0xcfe6ff, hemiGround: 0x6a8a40, hemi: 1.2, sunI: 3.4, exposure: 1.0 },
   forest: { stops: ['#3a2a7a', '#c4588a', '#ffb27a'], fog: '#f0a888', sun: '#ffc078', sunDir: [-0.55, 0.22, 0.5], fogNear: 90, fogFar: 760, hemiSky: 0xffc8a8, hemiGround: 0x4a3a40, hemi: 1.0, sunI: 3.2, exposure: 1.05 },
   underground: { stops: ['#05040e', '#140f32', '#2a1d5a'], fog: '#1c1440', sun: '#a8b8ff', sunDir: [0.2, 0.9, 0.3], fogNear: 60, fogFar: 420, hemiSky: 0x8a90ff, hemiGround: 0x2a1a3a, hemi: 1.1, sunI: 1.6, exposure: 1.15 },
+  port: { stops: ['#1f78d8', '#6fc0f0', '#ffe9c4'], fog: '#cfe6ee', sun: '#fff0c8', sunDir: [-0.5, 0.5, -0.45], fogNear: 130, fogFar: 900, hemiSky: 0xd4ecff, hemiGround: 0x7a8a94, hemi: 1.15, sunI: 3.3, exposure: 1.0 },
+  city: { stops: ['#070a26', '#2a2468', '#d0589a'], fog: '#3a2f6a', sun: '#ffd0e8', sunDir: [0.4, 0.7, 0.45], fogNear: 90, fogFar: 720, hemiSky: 0xb4b8ff, hemiGround: 0x5a3a6a, hemi: 1.75, sunI: 1.9, exposure: 1.2 },
   castle: { stops: ['#03030c', '#140a2a', '#4a1416'], fog: '#2a0e14', sun: '#c8d0ff', sunDir: [0.35, 0.75, -0.4], fogNear: 70, fogFar: 600, hemiSky: 0x9aa2ec, hemiGround: 0x7a2c18, hemi: 1.7, sunI: 2.4, exposure: 1.25 },
 };
 
@@ -71,7 +73,7 @@ export class Backdrop {
     this.sunDir = sunDir;
     this.skyMat = new THREE.ShaderMaterial({
       vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { c0: { value: new THREE.Color(S.stops[0]) }, c1: { value: new THREE.Color(S.stops[1]) }, c2: { value: new THREE.Color(S.stops[2]) }, sunC: { value: new THREE.Color(S.sun) }, sunD: { value: sunDir }, stars: { value: theme === 'castle' ? 1 : theme === 'forest' ? 0.25 : 0 }, t: { value: 0 }, sunSize: { value: theme === 'castle' ? 2.5 : 1 } },
+      uniforms: { c0: { value: new THREE.Color(S.stops[0]) }, c1: { value: new THREE.Color(S.stops[1]) }, c2: { value: new THREE.Color(S.stops[2]) }, sunC: { value: new THREE.Color(S.sun) }, sunD: { value: sunDir }, stars: { value: theme === 'castle' ? 1 : theme === 'city' ? 0.6 : theme === 'forest' ? 0.25 : 0 }, t: { value: 0 }, sunSize: { value: theme === 'castle' ? 2.5 : 1 } },
     });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 48, 24), this.skyMat);
     this.sky.renderOrder = -10; this.sky.frustumCulled = false;
@@ -80,8 +82,8 @@ export class Backdrop {
     // ---------- nubes
     if (theme !== 'underground') {
       const ct = cloudTexture(); this.disposables.push(ct);
-      const cols = { overworld: 0xffffff, forest: 0xffc0b0, castle: 0x3a3050 };
-      const cm = new THREE.SpriteMaterial({ map: ct, color: cols[theme] || 0xffffff, fog: false, depthWrite: false, transparent: true, opacity: theme === 'castle' ? 0.6 : 0.95 });
+      const cols = { overworld: 0xffffff, forest: 0xffc0b0, castle: 0x3a3050, city: 0x5a4a8a };
+      const cm = new THREE.SpriteMaterial({ map: ct, color: cols[theme] || 0xffffff, fog: false, depthWrite: false, transparent: true, opacity: theme === 'castle' || theme === 'city' ? 0.5 : 0.95 });
       this.disposables.push(cm);
       this.clouds = [];
       const n = theme === 'castle' ? 14 : 28;
@@ -101,11 +103,11 @@ export class Backdrop {
     }
 
     // ---------- montañas lejanas (anillo low-poly)
-    const mcol = { overworld: 0x6f8fb8, forest: 0x6a4a7a, underground: 0x231a40, castle: 0x1e1424 }[theme];
+    const mcol = { overworld: 0x6f8fb8, forest: 0x6a4a7a, underground: 0x231a40, castle: 0x1e1424, port: 0x7f9fb4, city: 0x2a2450 }[theme];
     const mg = new THREE.ConeGeometry(1, 1, 7, 1).translate(0, 0.5, 0);
     const mm = new THREE.MeshStandardMaterial({ color: mcol, roughness: 1, flatShading: true });
     this.disposables.push(mg, mm);
-    const nm = theme === 'underground' ? 0 : 46;
+    const nm = theme === 'underground' || theme === 'city' ? 0 : theme === 'port' ? 26 : 46;
     if (nm) {
       const im = new THREE.InstancedMesh(mg, mm, nm);
       for (let k = 0; k < nm; k++) {
@@ -139,6 +141,8 @@ export class Backdrop {
     // ---------- cueva: techo con estalactitas y cristales brillantes
     if (theme === 'underground') this._cave(trackRes, Rr);
     if (theme === 'castle') this._castle(trackRes, Rr, models);
+    if (theme === 'port') this._puerto(trackRes, Rr, models);
+    if (theme === 'city') this._ciudad(trackRes, Rr, models);
 
     // ---------- decorado de la pista + decorado denso
     this._scenery(def, trackRes, models, Rr);
@@ -218,6 +222,35 @@ export class Backdrop {
     }
   }
 
+  /* Puerto: barcos fondeados alrededor, lejos de la calzada */
+  _puerto(tr, Rr, models) {
+    const proto = this._protoFor('barco', 'port', models); if (!proto) return;
+    const T = this.T, sitios = [];
+    for (let k = 0; k < 60 && sitios.length < 9; k++) {
+      const a = Rr() * 6.283, r = tr.radius * (0.25 + Rr() * 1.15), x = this.center.x + Math.cos(a) * r, z = this.center.z + Math.sin(a) * r, p = T.project(x, z, -1);
+      if (Math.abs(p.lat) < 100 || sitios.some((s) => Math.hypot(s[0] - x, s[1] - z) < 90)) continue;
+      sitios.push([x, z, Rr() * 6.283, 0.9 + Rr() * 0.5]);
+    }
+    if (!sitios.length) return;
+    const inst = new Instanced(proto, sitios.length, this.group);
+    sitios.forEach(([x, z, g, s], j) => { _p.set(x, tr.minY - 3.4, z); _q.setFromEuler(_e.set(0, g, 0)); _s.set(s, s, s); _m.compose(_p, _q, _s); inst.set(j, _m); });
+    inst.commit(); this.inst.push(inst);
+  }
+
+  /* Ciudad: anillo de edificios altos con ventanas encendidas */
+  _ciudad(tr, Rr, models) {
+    for (const [tipo, n, r0, r1, alto] of [['edificio', 44, 70, 230, 2.0], ['edificioB', 44, 90, 330, 2.6]]) {
+      const proto = this._protoFor(tipo, 'city', models); if (!proto) continue;
+      const inst = new Instanced(proto, n, this.group);
+      for (let k = 0; k < n; k++) {
+        const a = (k + Rr() * 0.8) / n * 6.283, r = tr.radius + r0 + Rr() * (r1 - r0), s = 1.7 + Rr() * 1.3;
+        _p.set(this.center.x + Math.cos(a) * r, tr.minY - 2, this.center.z + Math.sin(a) * r); _q.setFromEuler(_e.set(0, -a + (Rr() - 0.5) * 0.4, 0)); _s.set(s, s * (0.7 + Rr() * alto), s);
+        _m.compose(_p, _q, _s); inst.set(k, _m);
+      }
+      inst.commit(); this.inst.push(inst);
+    }
+  }
+
   _protoFor(type, theme, models) {
     try { return models.buildScenery(type, theme); } catch (e) { console.warn('[kart] buildScenery', type, e); return null; }
   }
@@ -252,8 +285,8 @@ export class Backdrop {
       place.push({ type: s.type, x: _o.x, y: Math.max(_o.y, T.py[i] - 0.5), z: _o.z, yaw, s: sc });
     }
     // decorado denso procedural
-    const fill = { overworld: ['tree', 'tree', 'tree', 'flowerBed', 'rock', 'tree'], forest: ['tree', 'tree', 'tree', 'tree', 'rock', 'flowerBed'], underground: ['crystal', 'rock', 'crystal', 'rock'], castle: ['rock', 'torch', 'rock', 'lavaFall'] }[theme] || ['tree'];
-    const step = theme === 'forest' ? 5 : 7;
+    const fill = { overworld: ['tree', 'tree', 'tree', 'flowerBed', 'rock', 'tree'], forest: ['tree', 'tree', 'tree', 'tree', 'rock', 'flowerBed'], underground: ['crystal', 'rock', 'crystal', 'rock'], castle: ['rock', 'torch', 'rock', 'lavaFall'], port: ['contenedores', 'cajas', 'palma', 'cajas', 'contenedores', 'palma'], city: ['edificio', 'tree', 'edificioB', 'tree', 'farola'] }[theme] || ['tree'];
+    const step = theme === 'forest' ? 5 : theme === 'port' || theme === 'city' ? 10 : 7;
     for (let d = 0; d < T.length; d += step) {
       for (const side of [-1, 1]) {
         if (Rr() < 0.35) continue;
@@ -265,7 +298,7 @@ export class Backdrop {
         const sc2 = 0.75 + Rr() * 0.6;
         if (!clear(_o.x, _o.z, radOf(type) * sc2 * 0.8)) continue;
         if (theme === 'castle') { const p = T.project(_o.x, _o.z, -1); if (Math.abs(p.lat) > T.hw[p.i] + 14) continue; }
-        place.push({ type, x: _o.x, y: theme === 'castle' ? tr.lavaY + 0.5 : Math.max(tr.minY - 1.5, _o.y - 0.1), z: _o.z, yaw: Rr() * 6.28, s: sc2, fill: true });
+        place.push({ type, x: _o.x, y: theme === 'castle' ? tr.lavaY + 0.5 : Math.max(tr.minY - 1.5, _o.y - 0.1), z: _o.z, yaw: theme === 'port' || theme === 'city' ? Math.atan2(_o.tx, _o.tz) + Math.round(Rr() * 4) * 1.5708 : Rr() * 6.28, s: sc2, fill: true });
       }
     }
     // público en tribunas junto a la meta

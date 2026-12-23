@@ -2,7 +2,7 @@
 import { FIREBASE_DB_URL, FIREBASE_ROOT, EXAM_ID } from '../config.js';
 import * as K from '../ui/store.js';
 import { JUEGO } from './config.js';
-export const { studentKey, getEstado, activarJuego, estaActivo, getActiveCourse, saveActiveCourse, getTeacherHash } = K;
+export const { studentKey, getEstado, activarJuego, estaActivo, getActiveCourse, saveActiveCourse, getTeacherHash, getPistasLibres } = K;
 
 const S = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/juegos/' + JUEGO.id + '/sala';
 async function fb(ruta, method = 'GET', v) {

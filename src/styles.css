@@ -715,6 +715,15 @@ body.is-playing .teacher-trigger, body.is-select .teacher-trigger{ display:none;
 .rk-empty{ text-align:center; font-weight:700; color:#3a4878; padding:18px 6px; }
 .title-row{ flex-wrap:wrap; }
 .t-settings{ display:flex; align-items:flex-end; gap:10px; flex-wrap:wrap; margin:0 0 12px; padding:10px; border:2px dashed #a7b6d6; border-radius:10px; }
+.t-circ{ flex:1 1 100%; border-top:2px dashed #a7b6d6; padding-top:10px; }
+.t-circ-t{ display:block; font-size:12px; font-weight:900; margin:0 0 6px; }
+.t-circ-sel, .t-circ-new{ display:flex; flex-wrap:wrap; gap:10px; margin:0 0 12px; }
+.t-circ-sel select{ max-width:280px; }
+.t-circ-card{ display:flex; gap:10px; align-items:center; padding:8px 12px; border:2px solid #a7b6d6; border-radius:10px; background:#f3f6fd; }
+.t-circ-card.on{ border-color:#2f9a4a; background:#effaf0; }
+.t-circ-card svg{ width:72px; height:72px; flex:none; } .t-circ-card path{ fill:none; stroke:#2a3560; stroke-width:6; stroke-linejoin:round; }
+.t-circ-card b, .t-circ-card span{ display:block; font-size:13px; } .t-circ-card span{ font-size:12px; margin:2px 0 6px; }
+.t-circ-b{ display:flex; gap:6px; } .t-circ-b a{ text-decoration:none; }
 .t-settings label{ display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:900; }
 .t-saved{ font-size:12px; font-weight:800; color:var(--green-d); flex:1 1 120px; }
 #btnDeleteExam{ margin-left:auto; }
