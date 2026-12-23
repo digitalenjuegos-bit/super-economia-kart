@@ -1,4 +1,4 @@
-/* Banco de preguntas: 4 mundos x 15 preguntas; cada carrera usa 5 por mundo (draw) (copiado de la version 1BGU) */
+/* Banco de preguntas: 4 mundos x 30 preguntas; cada carrera usa 5 por mundo (draw) (copiado de la version 1BGU) */
 export const QUESTION_BANK = {
  "exam_id": "mario-bros-3d-economia-1bgu",
  "title": "Super Economía Kart",
@@ -223,6 +223,216 @@ export const QUESTION_BANK = {
      "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
      "difficulty": 2,
      "explanation": "El dinero pagado es un gasto; el costo de oportunidad es lo mejor que el piloto habría podido obtener con ese dinero. No se suman las opciones descartadas, y la ganancia de competir es un beneficio de lo elegido."
+    },
+    {
+     "id": "1-16",
+     "q": "Un taller de karts cuenta con dinero en el banco, una soldadora eléctrica, un mecánico y el agua de una vertiente. ¿Cuál de ellos es su factor capital?",
+     "options": [
+      "La soldadora, un bien hecho para producir otros",
+      "El mecánico, una persona que sabe reparar motores",
+      "El dinero, un fondo que permite comprar insumos",
+      "La vertiente, un recurso que abastece al taller"
+     ],
+     "answer": 0,
+     "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
+     "difficulty": 2,
+     "explanation": "En economía, el capital es un bien producido que sirve para producir otros bienes, como la soldadora. El dinero solo permite comprar factores, el mecánico aporta trabajo y la vertiente es un recurso natural: tierra."
+    },
+    {
+     "id": "1-17",
+     "q": "Un lago, un soldador, una grúa y una emprendedora son factores de producción distintos. ¿Qué rasgo comparten y obliga a la sociedad a elegir?",
+     "options": [
+      "Reciben un salario como pago por lo que aportan",
+      "Existen en cantidad limitada y tienen varios usos",
+      "Pertenecen al Estado, que decide cómo se emplean",
+      "Fueron fabricados antes para producir otros bienes"
+     ],
+     "answer": 1,
+     "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
+     "difficulty": 2,
+     "explanation": "Los factores son limitados y admiten usos alternativos; por eso hay que elegir. Solo el capital es fabricado, solo el trabajo recibe salario y la propiedad puede ser privada o estatal."
+    },
+    {
+     "id": "1-18",
+     "q": "Un hogar ya cubre su alimentación, su vivienda y su salud. Según la economía, ¿qué ocurre con su problema de elección?",
+     "options": [
+      "Continúa, porque aún podría perder parte de su ingreso",
+      "Termina, porque lo que falta son deseos y no necesidades",
+      "Continúa, porque surgen otros deseos por atender",
+      "Termina, porque su ingreso ya supera lo indispensable"
+     ],
+     "answer": 2,
+     "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
+     "difficulty": 2,
+     "explanation": "Las necesidades y los deseos se consideran ilimitados: al cubrir unos aparecen otros, y los recursos del hogar siguen siendo limitados. El problema abarca también los deseos y no depende del riesgo de perder ingreso."
+    },
+    {
+     "id": "1-19",
+     "q": "Lucía entrena los sábados. Su mejor alternativa es trabajar; después, pintar. Ahora pintar le gusta más, pero menos que trabajar. ¿Qué pasa con su costo de oportunidad?",
+     "options": [
+      "Sube, porque una de las opciones que deja vale más",
+      "No cambia, porque entrenar le exige el mismo esfuerzo",
+      "Sube, porque ahora hay dos opciones que le atraen",
+      "No cambia, porque la mejor opción que deja es igual"
+     ],
+     "answer": 3,
+     "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
+     "difficulty": 2,
+     "explanation": "Solo cuenta la mejor alternativa sacrificada, que sigue siendo trabajar. Que la segunda valga más no altera el costo mientras no supere a la primera, y el esfuerzo de entrenar no es lo que lo determina."
+    },
+    {
+     "id": "1-20",
+     "q": "Diego compite en karts en lugar de atender la tienda familiar, su mejor alternativa. Suben el premio de la carrera. ¿Qué pasa con el costo de oportunidad de competir?",
+     "options": [
+      "No cambia, porque la tienda rinde igual",
+      "No cambia, porque aún no sabe si va a ganar",
+      "Baja, porque el premio compensa lo que deja",
+      "Sube, porque ahora está en juego más dinero"
+     ],
+     "answer": 0,
+     "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
+     "difficulty": 2,
+     "explanation": "El premio es parte del beneficio de la opción elegida. El costo de oportunidad es lo que daría la tienda, que no ha variado. La duda sobre el resultado tampoco modifica lo que se deja."
+    },
+    {
+     "id": "1-21",
+     "q": "Camila puede tomar robótica, fútbol o natación, a la misma hora y sin pagar. Compara las opciones y elige robótica. Según el modelo económico, ¿qué revela su elección?",
+     "options": [
+      "Que la robótica tiene un costo en dinero menor que las otras",
+      "Que valora la robótica más que su costo de oportunidad",
+      "Que valora la robótica más que las otras dos sumadas",
+      "Que la robótica tiene para ella costo de oportunidad cero"
+     ],
+     "answer": 1,
+     "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
+     "difficulty": 2,
+     "explanation": "Quien elige con criterio económico prefiere la opción que vale más que la mejor alternativa sacrificada. Hay costo de oportunidad aunque no se pague, no hace falta superar la suma de las demás y el costo en dinero es igual."
+    },
+    {
+     "id": "1-22",
+     "q": "Con el mismo presupuesto, un municipio puede construir una cancha o una guardería, y construye la cancha. ¿Qué grupo soporta sobre todo el costo de oportunidad de esa decisión?",
+     "options": [
+      "Los jóvenes que harán fila para usar la cancha",
+      "Los contribuyentes que financiaron la cancha",
+      "Los hogares que habrían usado la guardería",
+      "Los obreros que trabajaron en la construcción"
+     ],
+     "answer": 2,
+     "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
+     "difficulty": 2,
+     "explanation": "El costo de oportunidad es la guardería a la que se renunció, y lo sienten quienes la habrían usado. Los contribuyentes pagan lo mismo con cualquiera de las dos obras, y los jóvenes y los obreros reciben un beneficio de la elegida."
+    },
+    {
+     "id": "1-23",
+     "q": "¿Qué comparación permite saber si un bien es gratuito en sentido económico?",
+     "options": [
+      "El precio que se cobra y el ingreso de quien lo pide",
+      "La cantidad que se vende y la que se logró producir",
+      "El precio que se cobra y lo que costó llevarlo allí",
+      "La cantidad que hay y la que se desea a precio cero"
+     ],
+     "answer": 3,
+     "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
+     "difficulty": 2,
+     "explanation": "Un bien es gratuito si hay más de lo que se desea incluso sin pagar, de modo que usarlo no exige renunciar a nada. Un precio bajo o cero no basta, porque el bien puede haberse producido con recursos escasos."
+    },
+    {
+     "id": "1-24",
+     "q": "Una comunidad tala su bosque más rápido de lo que se regenera y vende la madera a buen precio. Según la idea de sostenibilidad, ¿quiénes asumen el costo principal de agotarlo?",
+     "options": [
+      "Las generaciones futuras, con menos recursos que usar",
+      "Los compradores actuales, con una madera más costosa",
+      "Las empresas madereras actuales, con más competencia",
+      "Las familias que talan hoy, con un ingreso más reducido"
+     ],
+     "answer": 0,
+     "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
+     "difficulty": 2,
+     "explanation": "Un uso no sostenible satisface deseos de hoy a costa de la capacidad de las generaciones futuras de satisfacer los suyos. Quienes talan y venden hoy reciben el ingreso; la escasez se agrava después."
+    },
+    {
+     "id": "1-25",
+     "q": "Un alumno dice: «El bosque se regenera; por eso su madera no es escasa en sentido económico». ¿Qué cabe responder?",
+     "options": [
+      "Se equivoca: un bosque es un recurso no renovable",
+      "Se equivoca: usarla en muebles deja menos para papel",
+      "Acierta: la escasez afecta a recursos como el petróleo",
+      "Acierta: un recurso que se repone es un bien gratuito"
+     ],
+     "answer": 1,
+     "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
+     "difficulty": 2,
+     "explanation": "Renovable no significa gratuito. En cada momento la madera es limitada y sus usos compiten, de modo que tiene costo de oportunidad. El bosque sí es renovable, pero la escasez alcanza también a esos recursos."
+    },
+    {
+     "id": "1-26",
+     "q": "Un náufrago vive solo en una isla, sin dinero ni comercio. Cada mañana decide entre pescar y reparar su techo. ¿Enfrenta un costo de oportunidad?",
+     "options": [
+      "Sí, porque sus herramientas costaron dinero antes",
+      "No, porque en la isla las cosas no tienen un precio",
+      "Sí, porque su tiempo tiene más de un uso posible",
+      "No, porque no compite con otros por los recursos"
+     ],
+     "answer": 2,
+     "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
+     "difficulty": 2,
+     "explanation": "El costo de oportunidad nace de la escasez y de la elección, no del dinero ni de la competencia con otros. Las horas dedicadas al techo son horas sin pescar. Lo gastado antes en herramientas no es lo que hoy sacrifica."
+    },
+    {
+     "id": "1-27",
+     "q": "Un gobierno imprime billetes y reparte una suma igual a cada hogar. Los recursos y la tecnología no cambian. ¿Resuelve así el problema económico de la escasez?",
+     "options": [
+      "Sí, porque el dinero es un factor de producción",
+      "No, porque algunos hogares guardarán ese dinero",
+      "Sí, porque los hogares pueden demandar más bienes",
+      "No, porque la capacidad de producir es la misma"
+     ],
+     "answer": 3,
+     "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
+     "difficulty": 2,
+     "explanation": "La escasez es la relación entre deseos ilimitados y recursos limitados. Más billetes no son más tierra, trabajo ni capital. El dinero no es un factor de producción, y el problema seguiría aunque los hogares lo gastaran."
+    },
+    {
+     "id": "1-28",
+     "q": "Para evitar una discusión entre vecinos, un alcalde deja vacío un terreno donde cabría una feria o un parque. ¿Qué ocurre con el costo de oportunidad?",
+     "options": [
+      "Existe: es el mejor uso al que se renuncia",
+      "No existe, porque no se gasta en una obra",
+      "Existe: es la suma de los usos descartados",
+      "No existe, porque aún no se elige una opción"
+     ],
+     "answer": 0,
+     "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
+     "difficulty": 2,
+     "explanation": "Dejar el terreno vacío también es una elección y sacrifica el mejor uso posible. No hace falta gastar dinero para que haya costo de oportunidad, y no se suman los usos, porque en el terreno solo cabía uno."
+    },
+    {
+     "id": "1-29",
+     "q": "¿Qué condición tendría que cumplirse para que una sociedad dejara de enfrentar la escasez?",
+     "options": [
+      "Que sus bienes se repartieran en partes iguales",
+      "Que sus recursos cubrieran por completo los deseos",
+      "Que sus fábricas trabajaran a plena capacidad diaria",
+      "Que sus mercados quedaran sin exceso de demanda"
+     ],
+     "answer": 1,
+     "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
+     "difficulty": 2,
+     "explanation": "Hay escasez mientras los deseos superen lo que permiten los recursos. Repartir por igual cambia para quién se produce, el pleno uso mejora la eficiencia y un mercado sin faltantes está en equilibrio, pero en los tres casos aún hay que elegir."
+    },
+    {
+     "id": "1-30",
+     "q": "En una hora, Inés hornea 2 tortas u 8 panes; Omar, 2 tortas o 4 panes. ¿Para quién tiene mayor costo de oportunidad dedicar una hora a las tortas?",
+     "options": [
+      "Para cada uno es igual, porque hacen 2 tortas",
+      "Para Omar, porque hornea menos panes que Inés",
+      "Para Inés, porque deja de hacer más panes",
+      "Para Inés, porque hornea más tortas que Omar"
+     ],
+     "answer": 2,
+     "subtopic": "Escasez, necesidades y deseos, recursos limitados, costo de oportunidad y bienes gratuitos",
+     "difficulty": 2,
+     "explanation": "El costo de dedicar la hora a las tortas son los panes que no se hornean: 8 para Inés y 4 para Omar. Las tortas obtenidas son iguales, pero son lo que se gana y no lo que se sacrifica."
     }
    ],
    "draw": 5
@@ -444,6 +654,216 @@ export const QUESTION_BANK = {
      "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
      "difficulty": 2,
      "explanation": "Las tres preguntas nacen de la escasez, que existe en cualquier economía, rica o pobre. Los precios y la decisión del gobierno son maneras de responderlas, propias de cada sistema, no la razón por la que existen."
+    },
+    {
+     "id": "2-16",
+     "q": "En un libre mercado, una helada arruina gran parte de la lechuga y su precio sube mucho. ¿Qué efecto tiene esa alza sobre los consumidores?",
+     "options": [
+      "Los lleva a demandar más, porque indica mejor calidad",
+      "Los lleva a dejarla solo para usos que valoran más",
+      "Los lleva a esperar el reparto que decida el gobierno",
+      "Los lleva a formar filas, porque el precio ya no asigna"
+     ],
+     "answer": 1,
+     "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
+     "difficulty": 2,
+     "explanation": "El precio más alto señala que el bien es más escaso y raciona: cada consumidor compra menos y deja los usos que valora poco. Las filas aparecen cuando el precio no puede subir, y en un libre mercado el gobierno no reparte."
+    },
+    {
+     "id": "2-17",
+     "q": "¿Qué medida del gobierno influye en el mercado de las bicicletas sin reemplazar al precio como forma de asignarlas?",
+     "options": [
+      "Un sorteo entre los hogares interesados",
+      "Un cupo igual por persona, sin reventa",
+      "Un subsidio por cada unidad comprada",
+      "Una cuota estatal fija para cada fábrica"
+     ],
+     "answer": 2,
+     "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
+     "difficulty": 2,
+     "explanation": "Con el subsidio, compradores y vendedores siguen decidiendo según el precio, que el gobierno solo modifica. La cuota estatal, el sorteo y el cupo sustituyen al precio al decidir cuánto se produce o quién recibe el bien."
+    },
+    {
+     "id": "2-18",
+     "q": "Un ministro anuncia: «Este año haremos 500 buses eléctricos con robots en lugar de obreros». ¿Qué pregunta económica básica falta responder?",
+     "options": [
+      "Qué o cuánto producir: no indica cuál es su precio",
+      "Cómo producir: no indica cuánto costará cada unidad",
+      "Cómo producir: no indica qué factores se utilizarán",
+      "Para quién producir: no indica quiénes los reciben"
+     ],
+     "answer": 3,
+     "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
+     "difficulty": 2,
+     "explanation": "El anuncio dice qué y cuánto (500 buses eléctricos) y cómo (con robots). Falta el criterio de reparto: quiénes los recibirán. Ni el precio ni el costo de cada bus son una pregunta básica."
+    },
+    {
+     "id": "2-19",
+     "q": "En dos países de libre mercado se cosecha el mismo arroz: en uno, con máquinas; en el otro, con muchos jornaleros. Los dos lo hacen al menor costo. ¿Qué explica la diferencia?",
+     "options": [
+      "Los factores tienen precios relativos distintos",
+      "Los gobiernos tienen metas distintas de cosecha",
+      "Los hogares tienen gustos distintos por el grano",
+      "Los mercados tienen precios distintos del grano"
+     ],
+     "answer": 0,
+     "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
+     "difficulty": 2,
+     "explanation": "En un libre mercado, cómo producir depende del precio de los factores: donde el trabajo es barato frente al capital conviene usar más jornaleros. Los gustos y el precio del grano influyen en cuánto producir, y las metas son propias de un plan."
+    },
+    {
+     "id": "2-20",
+     "q": "Las entradas a la final de karts se vendían a precio de mercado. Ahora se sortean entre los inscritos y no pueden revenderse. ¿Quiénes pierden la ventaja que tenían?",
+     "options": [
+      "Los que llegaban más temprano a la boletería",
+      "Los que estaban dispuestos a pagar más por asistir",
+      "Los que tenían menos ingreso que los demás inscritos",
+      "Los que demostraban una necesidad mayor de ir"
+     ],
+     "answer": 1,
+     "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
+     "difficulty": 2,
+     "explanation": "El precio asignaba las entradas a quienes querían y podían pagar más; el sorteo da igual probabilidad a cada inscrito. Llegar temprano ayuda cuando se asigna por fila, y los de menor ingreso ganan opciones con el sorteo."
+    },
+    {
+     "id": "2-21",
+     "q": "El precio del pan está fijado por ley en un nivel muy bajo y el pan no alcanza. Cada tienda atiende por orden de llegada. ¿Qué criterio asigna el pan disponible?",
+     "options": [
+      "La necesidad: lo obtiene quien tiene más hijos que criar",
+      "El precio: lo obtiene quien tiene más dinero para gastar",
+      "La espera: lo obtiene quien puede dedicarle más tiempo",
+      "La igualdad: lo obtiene cada hogar en la misma cantidad"
+     ],
+     "answer": 2,
+     "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
+     "difficulty": 2,
+     "explanation": "Si el precio no puede subir para eliminar el exceso de demanda, otro criterio raciona el bien. Aquí es la fila: el tiempo de espera ocupa el lugar del precio. No hay cupos iguales ni se evalúa la necesidad."
+    },
+    {
+     "id": "2-22",
+     "q": "En una sequía, el gobierno da un cupo de agua igual a cada finca y permite venderlo. Algunas fincas venden el suyo. ¿Qué decide el reparto final del agua entre las fincas?",
+     "options": [
+      "El turno, según el orden en que cada una lo pidió",
+      "El tamaño, según las hectáreas que cada una riega",
+      "El gobierno, según el cupo que asignó a cada una",
+      "El mercado de cupos, según lo que cada una pague"
+     ],
+     "answer": 3,
+     "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
+     "difficulty": 2,
+     "explanation": "El gobierno fija el reparto inicial, pero como los cupos se venden, el agua termina en las fincas dispuestas a pagar más por ella. Es una combinación de intervención y mercado. El tamaño y el turno no son criterios del caso."
+    },
+    {
+     "id": "2-23",
+     "q": "Un gobierno paga a los agricultores un subsidio por cada saco de quinua. Ellos siguen usando las mismas técnicas. ¿En qué pregunta económica básica influye de forma directa?",
+     "options": [
+      "En cuánto producir, porque alienta a sembrarla más",
+      "En cómo producir, porque el dinero paga más insumos",
+      "En cómo producir, porque baja el costo por unidad",
+      "En para quién producir, porque el agricultor lo cobra"
+     ],
+     "answer": 0,
+     "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
+     "difficulty": 2,
+     "explanation": "El subsidio por saco hace más rentable la quinua y lleva recursos hacia ella: influye en qué o cuánto producir. Las técnicas no cambian, y que el agricultor reciba el dinero no define quién consume la quinua."
+    },
+    {
+     "id": "2-24",
+     "q": "En un libre mercado, una fábrica de discos compactos cierra porque casi no se venden. ¿Qué función cumplen las pérdidas que tuvo en la asignación de recursos?",
+     "options": [
+      "Reducen la cantidad de factores que tiene el país",
+      "Liberan factores para bienes que la gente valora más",
+      "Prueban que el mercado no asignó un bien necesario",
+      "Muestran que sus bienes debieron venderse a mayor precio"
+     ],
+     "answer": 1,
+     "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
+     "difficulty": 2,
+     "explanation": "Las pérdidas indican que los consumidores valoran más otros usos de esos recursos; al cerrar, los trabajadores y las máquinas pueden pasar a ellos. Los factores no desaparecen, y un precio mayor reduciría aún más la cantidad demandada."
+    },
+    {
+     "id": "2-25",
+     "q": "Una ley obliga a las curtiembres a tratar el agua con filtros. Fabrican el mismo cuero y lo venden a los mismos clientes. ¿Qué pregunta básica cambia y por qué medio?",
+     "options": [
+      "Para quién producir, por intervención estatal",
+      "Cómo producir, por decisión del mercado libre",
+      "Cómo producir, por intervención del gobierno",
+      "Para quién producir, por decisión del mercado"
+     ],
+     "answer": 2,
+     "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
+     "difficulty": 2,
+     "explanation": "Cambia el método y los factores usados, es decir, cómo producir, y el cambio lo impone una ley: es intervención. Los clientes son los mismos, así que no cambia para quién se produce."
+    },
+    {
+     "id": "2-26",
+     "q": "En un feriado, un hotel de Baños sube su tarifa y las habitaciones quedan para quienes aceptan pagarla. El servicio es el mismo. ¿Qué pregunta básica se responde y por qué medio?",
+     "options": [
+      "Cuánto producir, por medio del mercado",
+      "Cuánto producir, por intervención del Estado",
+      "Para quién producir, por medio del Estado",
+      "Para quién producir, por medio del mercado"
+     ],
+     "answer": 3,
+     "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
+     "difficulty": 2,
+     "explanation": "Las mismas habitaciones se asignan según quién quiere y puede pagar la tarifa: responde para quién producir mediante el precio. No cambia la cantidad de habitaciones ni interviene el Estado."
+    },
+    {
+     "id": "2-27",
+     "q": "Un alumno dice: «Si un medicamento escaso se vende al mejor postor, lo recibe quien más lo necesita». ¿Qué cabe responder?",
+     "options": [
+      "Se equivoca: el precio mide la disposición a pagar",
+      "Se equivoca: en una subasta decide el orden de llegada",
+      "Acierta: el precio asigna según criterios de equidad",
+      "Acierta: quien ofrece más dinero tiene más necesidad"
+     ],
+     "answer": 0,
+     "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
+     "difficulty": 2,
+     "explanation": "El mercado asigna según la disposición y la capacidad de pago. Una persona grave con poco ingreso puede quedarse sin el medicamento, y por eso algunos defienden intervenir por equidad. En una subasta decide la oferta de dinero, no el turno."
+    },
+    {
+     "id": "2-28",
+     "q": "Una empresa pública vende café y compite con empresas privadas al precio de mercado, sin subsidio. ¿Qué criterio decide quién obtiene su café?",
+     "options": [
+      "La decisión del Estado, que es dueño de la empresa",
+      "La capacidad y la voluntad de pagar el precio",
+      "La cuota igual por persona que fija el gobierno",
+      "La necesidad de cada hogar, por ser del Estado"
+     ],
+     "answer": 1,
+     "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
+     "difficulty": 2,
+     "explanation": "La propiedad estatal no define el modo de asignar. Si el café se vende al precio de mercado, lo obtiene quien quiere y puede pagarlo. No hay cuotas ni un reparto según la necesidad."
+    },
+    {
+     "id": "2-29",
+     "q": "El Estado da a cada hogar pobre un vale para pagar la escuela que prefiera, pública o privada. ¿Qué parte de la asignación queda en manos del mercado?",
+     "options": [
+      "Qué familias reciben la ayuda, según el ingreso que tienen",
+      "Qué cantidad de dinero se entrega, según los impuestos",
+      "Qué escuelas crecen, según las que elijan las familias",
+      "Qué escuelas reciben alumnos, según un cupo del Estado"
+     ],
+     "answer": 2,
+     "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
+     "difficulty": 2,
+     "explanation": "El Estado decide a quién ayuda y con cuánto dinero: es intervención. Las familias eligen la escuela, y las más elegidas reciben más recursos: es el mercado. No hay un cupo oficial, porque cada familia escoge."
+    },
+    {
+     "id": "2-30",
+     "q": "Un municipio ofrece buses sin cobrar pasaje. Un alumno dice: «Aun así, ese servicio le cuesta algo a la sociedad». ¿Qué cabe responder?",
+     "options": [
+      "Se equivoca: el costo ya está cubierto con impuestos",
+      "Se equivoca: al no tener precio, es un bien gratuito",
+      "Acierta: el pasajero lo compensa con otras compras",
+      "Acierta: sus recursos tienen otros usos posibles"
+     ],
+     "answer": 3,
+     "subtopic": "Las tres preguntas económicas básicas y los medios de resolverlas: el mercado frente a la intervención gubernamental",
+     "difficulty": 2,
+     "explanation": "Buses, combustible y choferes tienen usos alternativos, así que el servicio tiene costo de oportunidad aunque el pasaje sea cero. Pagar con impuestos indica quién lo financia, pero no elimina la renuncia a otros usos."
     }
    ],
    "draw": 5
@@ -665,6 +1085,216 @@ export const QUESTION_BANK = {
      "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
      "difficulty": 2,
      "explanation": "Una empresa pública no basta para que el sistema sea planificado: en una economía mixta conviven empresas públicas y mercados privados. En la planificación central las empresas son del Estado, y en el libre mercado puro no hay empresas estatales."
+    },
+    {
+     "id": "3-16",
+     "q": "Un Estado vende sus fábricas a particulares, pero sigue fijando la cantidad y el precio de cada bien. ¿Qué cambia en su sistema económico?",
+     "options": [
+      "Cambia la asignación, pero la propiedad es estatal",
+      "Cambia la propiedad y la asignación pasa al mercado",
+      "Cambia la propiedad, pero el Estado aún asigna",
+      "Cambia la asignación, porque cada dueño fija su precio"
+     ],
+     "answer": 2,
+     "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
+     "difficulty": 2,
+     "explanation": "Las fábricas ahora son privadas, pero el Estado conserva las decisiones de cuánto producir y a qué precio. Para que asigne el mercado, los precios y las cantidades tendrían que depender de compradores y vendedores."
+    },
+    {
+     "id": "3-17",
+     "q": "En un país de economía mixta, ¿qué medida lo acercaría más a una economía planificada?",
+     "options": [
+      "Cobrar un impuesto mayor a las bebidas azucaradas",
+      "Exigir normas de higiene a los restaurantes privados",
+      "Dar bonos en dinero a los hogares de menos ingreso",
+      "Fijar por ley cuánto debe producir cada empresa"
+     ],
+     "answer": 3,
+     "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
+     "difficulty": 2,
+     "explanation": "En una economía planificada, el Estado decide las cantidades en lugar del mercado. Un impuesto, una norma o un bono son intervenciones habituales en una economía mixta: influyen en las decisiones, pero las empresas y los hogares siguen eligiendo."
+    },
+    {
+     "id": "3-18",
+     "q": "Una economía planificada paga salarios casi iguales, sin importar el rendimiento de cada persona. ¿Qué ventaja y qué desventaja suelen señalarse?",
+     "options": [
+      "Menos desigualdad, pero menos incentivo a rendir",
+      "Menos desigualdad, pero más poder de las empresas",
+      "Más eficiencia, pero más desigualdad en el ingreso",
+      "Más eficiencia, pero menos incentivo a cooperar"
+     ],
+     "answer": 0,
+     "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
+     "difficulty": 2,
+     "explanation": "Salarios parecidos reducen la desigualdad de ingresos. Como rendir más no se traduce en ganar más, se debilita el incentivo al esfuerzo y se resiente la eficiencia. Las empresas privadas con poder son un problema propio del mercado."
+    },
+    {
+     "id": "3-19",
+     "q": "En una economía planificada, una fábrica recibe la orden de emplear a más personas de las que necesita para su cuota. ¿Qué efecto tiene esa orden?",
+     "options": [
+      "Sube el desempleo, pero mejora la calidad del producto",
+      "Baja el desempleo, pero cae la producción por obrero",
+      "Sube el desempleo y cae la producción de la fábrica",
+      "Baja el desempleo y sube la producción por obrero"
+     ],
+     "answer": 1,
+     "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
+     "difficulty": 2,
+     "explanation": "El plan consigue más empleo, un objetivo social. Pero con la misma cuota y más trabajadores, cada uno produce menos: los recursos se usan con menos eficiencia y ese trabajo adicional falta en otros usos."
+    },
+    {
+     "id": "3-20",
+     "q": "Un país libera el precio del pan, que antes fijaba muy por debajo del equilibrio. Había filas y faltantes. ¿Qué cambia para los hogares, según el modelo?",
+     "options": [
+      "Hay más pan en venta y además a un precio menor",
+      "Hay menos pan en venta y además a un precio mayor",
+      "Hay más pan en venta, pero a un precio mayor",
+      "Hay menos pan en venta, pero a un precio menor"
+     ],
+     "answer": 2,
+     "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
+     "difficulty": 2,
+     "explanation": "Al subir hacia el equilibrio, el precio da incentivo a producir más y elimina el faltante. Los hogares hallan pan sin filas, pero pagan un precio mayor, lo que perjudica sobre todo a los de menor ingreso."
+    },
+    {
+     "id": "3-21",
+     "q": "En el modelo de libre mercado puro, sin transferencias del Estado, ¿de qué depende el ingreso de cada hogar?",
+     "options": [
+      "De los bienes que compra y del precio que paga",
+      "De la parte de la producción que le toca por igual",
+      "De la cantidad de personas que tiene a su cargo",
+      "De los factores que ofrece y del precio de estos"
+     ],
+     "answer": 3,
+     "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
+     "difficulty": 2,
+     "explanation": "En ese modelo los hogares ganan ingresos al vender sus factores: salarios, renta, interés y beneficio. Quien posee pocos factores o factores de bajo precio recibe menos, y de ahí surge la desigualdad. Las compras son gasto, no ingreso."
+    },
+    {
+     "id": "3-22",
+     "q": "Una mala cosecha reduce el trigo en un país planificado con precio fijo y en otro de libre mercado. ¿Cómo se manifiesta el problema en cada uno?",
+     "options": [
+      "Filas en el planificado y alza de precio en el otro",
+      "Alza de precio en el planificado y cupos en el otro",
+      "Alza de precio en el planificado y filas en el otro",
+      "Filas en el planificado y exceso de oferta en el otro"
+     ],
+     "answer": 0,
+     "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
+     "difficulty": 2,
+     "explanation": "Con el precio fijo, la menor cantidad provoca un faltante que se ve en filas. En el libre mercado, el precio sube hasta que la cantidad demandada coincide con la disponible. La escasez existe en los dos sistemas."
+    },
+    {
+     "id": "3-23",
+     "q": "En una economía planificada, el organismo central destina el acero a tractores. ¿Qué ocurre con el costo de oportunidad de ese acero?",
+     "options": [
+      "No existe, porque el Estado es dueño del metal",
+      "Existe: son los otros bienes que podrían hacerse",
+      "No existe, porque no hay mercado que lo calcule",
+      "Existe: es el precio que fija el plan por tonelada"
+     ],
+     "answer": 1,
+     "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
+     "difficulty": 2,
+     "explanation": "El costo de oportunidad nace de la escasez y está presente en cualquier sistema: el acero de los tractores no se usa en puentes ni en buses. No depende de quién sea el dueño ni de que haya un precio de mercado."
+    },
+    {
+     "id": "3-24",
+     "q": "En un país hay elecciones libres con varios partidos. El gobierno elegido es dueño de las fábricas y fija las cuotas y los precios. ¿Cómo se clasifica su economía?",
+     "options": [
+      "Mixta, porque los ciudadanos eligen a su gobierno",
+      "Planificada, porque el Estado cobra los impuestos",
+      "Planificada, porque el Estado asigna los recursos",
+      "Mixta, porque los partidos compiten por los votos"
+     ],
+     "answer": 2,
+     "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
+     "difficulty": 2,
+     "explanation": "El sistema económico se define por quién posee los factores y cómo se asignan, no por el sistema político. Votar o competir por votos no introduce un mercado de bienes. Cobrar impuestos tampoco basta, porque ocurre también en economías mixtas."
+    },
+    {
+     "id": "3-25",
+     "q": "En un país de libre mercado se venden muchos modelos de zapatos; en uno planificado, solo dos. Según el modelo, ¿qué explica la variedad del primero?",
+     "options": [
+      "Las empresas reparten su producción según la necesidad",
+      "Las empresas tienen más recursos que las fábricas estatales",
+      "Las empresas reciben una cuota estatal distinta por diseño",
+      "Las empresas buscan beneficio al atender gustos distintos"
+     ],
+     "answer": 3,
+     "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
+     "difficulty": 2,
+     "explanation": "En el libre mercado, atender un gusto que otros no atienden puede dejar beneficio, y eso lleva a ofrecer variedad. Las cuotas son propias del plan, el mercado asigna por capacidad de pago y no por necesidad, y el sistema no determina cuántos recursos hay."
+    },
+    {
+     "id": "3-26",
+     "q": "En una economía planificada, los hogares reciben un salario y compran en tiendas del Estado. Según el modelo, ¿qué pueden decidir?",
+     "options": [
+      "Qué comprar de lo que hay, pero no qué se produce",
+      "Qué se produce, porque su gasto hace subir los precios",
+      "Qué se produce, porque las tiendas son del Estado",
+      "Qué comprar, y con ello la cuota de cada fábrica"
+     ],
+     "answer": 0,
+     "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
+     "difficulty": 2,
+     "explanation": "Los hogares gastan su salario como prefieren, entre los bienes que el plan ofrece. La cantidad de cada bien la fija el organismo central y los precios son oficiales, así que sus compras no cambian la producción como en un libre mercado."
+    },
+    {
+     "id": "3-27",
+     "q": "En un modelo de libre mercado puro, ¿qué hecho convertiría a ese país en una economía mixta?",
+     "options": [
+      "Una fundación privada da becas a hogares pobres",
+      "El gobierno cobra impuestos para dar salud pública",
+      "Unos trabajadores forman una cooperativa agrícola",
+      "Una empresa grande compra a sus principales rivales"
+     ],
+     "answer": 1,
+     "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
+     "difficulty": 2,
+     "explanation": "Una economía es mixta cuando el Estado asigna una parte de los recursos junto con el mercado. La fundación, la cooperativa y la compra de rivales son decisiones de particulares: cambian el mercado, pero no son intervención del gobierno."
+    },
+    {
+     "id": "3-28",
+     "q": "En una economía planificada, la cuota indica a cada fábrica qué bien debe producir en mayor cantidad. ¿Qué cumple esa función en un libre mercado?",
+     "options": [
+      "El número de hogares que tienen necesidad del bien",
+      "El impuesto que recauda el Estado por cada bien",
+      "El beneficio que se espera obtener con cada bien",
+      "El salario que se paga por fabricar cada bien"
+     ],
+     "answer": 2,
+     "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
+     "difficulty": 2,
+     "explanation": "En un libre mercado, las empresas llevan recursos a los bienes con mayor beneficio esperado, que depende de los precios y los costos. La necesidad sin capacidad de pago no genera demanda, y el salario es solo una parte de los costos."
+    },
+    {
+     "id": "3-29",
+     "q": "En una economía mixta se debate vender la empresa pública de agua potable a una compañía privada. ¿Qué argumento usaría quien defiende que siga siendo pública?",
+     "options": [
+      "Que el precio surja de la oferta y de la demanda",
+      "Que la competencia obligue a bajar los costos",
+      "Que el servicio tenga incentivo a obtener beneficio",
+      "Que el servicio llegue a barrios poco rentables"
+     ],
+     "answer": 3,
+     "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
+     "difficulty": 2,
+     "explanation": "Una empresa pública puede atender zonas que no dejan beneficio, por equidad. El incentivo del beneficio, el precio de mercado y la competencia son argumentos de quienes defienden la gestión privada."
+    },
+    {
+     "id": "3-30",
+     "q": "En una economía planificada, un organismo asigna a cada graduado su empleo. ¿Qué orienta esa asignación del trabajo en un libre mercado?",
+     "options": [
+      "Los salarios, que suben donde falta personal",
+      "Los títulos, que obligan a ejercer lo estudiado",
+      "Las cuotas, que indican cuántos se necesitan",
+      "Los impuestos, que gravan los empleos sobrantes"
+     ],
+     "answer": 0,
+     "subtopic": "Sistemas económicos: libre mercado, planificada y mixta, quién decide y qué problema resuelve cada uno",
+     "difficulty": 2,
+     "explanation": "El trabajo es un factor y su precio es el salario. Donde faltan trabajadores el salario tiende a subir y los atrae, sin que un organismo los ubique. Las cuotas son propias del plan, y un título no obliga a trabajar en un sector."
     }
    ],
    "draw": 5
@@ -886,6 +1516,216 @@ export const QUESTION_BANK = {
      "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
      "difficulty": 2,
      "explanation": "Primero se trasladan los más aptos para pescar; después pasan quienes rinden menos en la pesca y más en el arroz, por lo que el costo de oportunidad crece. Sobre la curva no hay desempleo, el modelo supone tecnología fija y la CPP no incluye precios."
+    },
+    {
+     "id": "4-16",
+     "q": "Al comparar dos puntos de la misma CPP, un alumno explica el cambio con «una máquina recién inventada». ¿Qué supuesto del modelo no respeta?",
+     "options": [
+      "Que la economía produce solo dos bienes",
+      "Que los recursos se emplean por completo",
+      "Que los recursos sirven para varios usos",
+      "Que la tecnología se mantiene constante"
+     ],
+     "answer": 3,
+     "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
+     "difficulty": 2,
+     "explanation": "Una CPP se dibuja para una tecnología dada. Un invento desplaza la curva; no explica un paso entre dos puntos de la misma curva, que se debe a una reasignación de recursos. Los otros supuestos no están en juego."
+    },
+    {
+     "id": "4-17",
+     "q": "En un diagrama de la CPP, P está sobre la curva, Q dentro, R fuera y S donde la curva corta un eje. ¿Qué puntos puede producir hoy el país?",
+     "options": [
+      "P, Q y S, porque R exige más de lo que tiene",
+      "P, R y S, porque Q supone tener menos recursos",
+      "P y S, porque Q supone desperdiciar recursos",
+      "P y Q, porque S deja sin producir uno de los bienes"
+     ],
+     "answer": 0,
+     "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
+     "difficulty": 2,
+     "explanation": "Son alcanzables los puntos sobre la curva, incluidos los de los ejes, y los interiores. Q es ineficiente, pero se puede producir. Solo R está fuera del alcance con los recursos y la tecnología actuales."
+    },
+    {
+     "id": "4-18",
+     "q": "En la CPP de una isla, el punto de producción actual está por debajo de la curva. ¿Cómo se describe ese punto?",
+     "options": [
+      "Inalcanzable e ineficiente en el uso de recursos",
+      "Alcanzable, pero ineficiente en el uso de recursos",
+      "Alcanzable y eficiente en el uso de los recursos",
+      "Inalcanzable, aunque eficiente en el uso de recursos"
+     ],
+     "answer": 1,
+     "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
+     "difficulty": 2,
+     "explanation": "Un punto interior se puede producir, porque de hecho es el actual, pero deja recursos ociosos o mal empleados. Los puntos eficientes están sobre la curva y los inalcanzables, fuera de ella."
+    },
+    {
+     "id": "4-19",
+     "q": "En un diagrama, la CPP se desplaza hacia afuera y el punto de producción pasa de la curva antigua a la nueva, con más de los dos bienes. ¿Qué título le corresponde?",
+     "options": [
+      "Más posibilidades de producción, sin crecimiento real",
+      "Iguales posibilidades de producción, con crecimiento real",
+      "Más posibilidades de producción, con crecimiento real",
+      "Iguales posibilidades de producción, con reasignación"
+     ],
+     "answer": 2,
+     "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
+     "difficulty": 2,
+     "explanation": "El desplazamiento de la curva muestra un aumento de las posibilidades; el avance del punto muestra que la producción creció de verdad. Si la curva avanzara y el punto quedara quieto, no habría crecimiento real."
+    },
+    {
+     "id": "4-20",
+     "q": "Las CPP de karts y pan son una recta en el país R y una curva hacia afuera en el país S. Los dos pasan, sobre su CPP, a producir cada vez más karts. ¿Qué los diferencia?",
+     "options": [
+      "En R sube el costo de cada kart; en S es constante",
+      "En S baja el costo de cada kart; en R es constante",
+      "En R sobran recursos sin uso; en S se usan por completo",
+      "En S sube el costo de cada kart; en R es constante"
+     ],
+     "answer": 3,
+     "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
+     "difficulty": 2,
+     "explanation": "La recta indica un costo de oportunidad constante y la curva hacia afuera, uno creciente, porque los recursos no sirven igual para los dos bienes. Sobre la CPP, los dos países usan por completo sus recursos."
+    },
+    {
+     "id": "4-21",
+     "q": "Sobre su CPP, un país pasa de J (con más karts) a K (con más cascos). Luego regresa de K a J. ¿Cuál es el costo de oportunidad de ese regreso?",
+     "options": [
+      "Los cascos que deja de producir al volver",
+      "Los karts que había dejado de producir en K",
+      "Cero, porque recupera la producción que tenía",
+      "Los karts que obtiene al pasar otra vez a J"
+     ],
+     "answer": 0,
+     "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
+     "difficulty": 2,
+     "explanation": "Al volver a J, el país gana karts y sacrifica cascos. Cada movimiento sobre la curva tiene su propio costo, aunque el país ya haya estado en ese punto. Los karts recuperados son lo que gana."
+    },
+    {
+     "id": "4-22",
+     "q": "Un alumno dibuja una CPP y rotula sus ejes «Precio» y «Cantidad». ¿Cómo se corrige el diagrama?",
+     "options": [
+      "Un eje lleva los recursos y el otro, la producción",
+      "Cada eje lleva la cantidad de un bien distinto",
+      "Cada eje lleva el ingreso de una empresa distinta",
+      "Un eje lleva el precio de cada uno de los bienes"
+     ],
+     "answer": 1,
+     "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
+     "difficulty": 2,
+     "explanation": "La CPP muestra combinaciones de cantidades de dos bienes. Precio y cantidad son los ejes del diagrama de la oferta y la demanda. Los recursos no se rotulan: se suponen dados."
+    },
+    {
+     "id": "4-23",
+     "q": "Un alumno dibuja por error una CPP que sube de izquierda a derecha. Si la curva fuera así, ¿qué estaría afirmando?",
+     "options": [
+      "Que los recursos sirven igual para un bien que para otro",
+      "Que la economía tiene más tecnología que antes",
+      "Que producir más de un bien no exige ceder del otro",
+      "Que el costo de oportunidad crece con cada unidad"
+     ],
+     "answer": 2,
+     "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
+     "difficulty": 2,
+     "explanation": "Una pendiente positiva diría que los dos bienes aumentan juntos sobre la curva, sin renuncia. La CPP baja porque, con los recursos en pleno uso, hay costo de oportunidad. Que este crezca o sea constante depende de la forma, no de que suba."
+    },
+    {
+     "id": "4-24",
+     "q": "Un país produce sobre su CPP de karts y cascos. Los hogares pasan a desear más cascos y menos karts. ¿Cómo se muestra ese cambio en el diagrama?",
+     "options": [
+      "La curva gira hacia afuera en el eje de los cascos",
+      "El punto pasa al interior, más cerca de los cascos",
+      "La curva gira hacia adentro en el eje de los karts",
+      "El punto avanza sobre la curva hacia los cascos"
+     ],
+     "answer": 3,
+     "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
+     "difficulty": 2,
+     "explanation": "Las preferencias cambian la combinación elegida, no lo que el país puede producir. Los recursos pasan de los karts a los cascos y el punto se mueve por la misma curva. Al interior iría si quedaran recursos ociosos."
+    },
+    {
+     "id": "4-25",
+     "q": "Una CPP tiene karts en un eje y pan en el otro. ¿Qué cambio aumenta a la vez el máximo posible de cada uno de los dos bienes?",
+     "options": [
+      "Una red eléctrica mejor para ambos sectores",
+      "Un motor más sencillo de armar en los talleres",
+      "Un alza de los pedidos de karts y de pan",
+      "Un horno más rápido para las panaderías"
+     ],
+     "answer": 0,
+     "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
+     "difficulty": 2,
+     "explanation": "Una mejora que sirve a los dos sectores eleva los dos máximos y desplaza la curva entera. El horno solo eleva el máximo de pan y el motor, el de karts: la curva gira. Los pedidos no cambian los recursos ni la tecnología."
+    },
+    {
+     "id": "4-26",
+     "q": "Un país está sobre su CPP. En el mismo año adopta una tecnología mejor, pero caen las ventas, cierran fábricas y produce menos que antes. ¿Qué muestra el modelo?",
+     "options": [
+      "La curva retrocede y el punto queda sobre la nueva curva",
+      "La curva avanza hacia afuera y el punto queda dentro",
+      "La curva no se mueve y el punto queda dentro de ella",
+      "La curva avanza hacia afuera y el punto queda sobre ella"
+     ],
+     "answer": 1,
+     "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
+     "difficulty": 2,
+     "explanation": "La tecnología aumenta las posibilidades y desplaza la curva. La caída de las ventas deja recursos ociosos, y el punto pasa al interior. La capacidad de producir y la producción real pueden moverse en sentidos opuestos."
+    },
+    {
+     "id": "4-27",
+     "q": "Un terremoto destruye fábricas de un país que producía sobre su CPP. El país usa por completo y sin desperdicio los recursos que le quedan. ¿Dónde produce ahora?",
+     "options": [
+      "Dentro de la misma CPP, con recursos ociosos",
+      "Sobre la misma CPP, con otra combinación de bienes",
+      "Sobre una CPP más cercana al origen, con eficiencia",
+      "Dentro de una CPP más cercana al origen, sin eficiencia"
+     ],
+     "answer": 2,
+     "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
+     "difficulty": 2,
+     "explanation": "Perder capital desplaza la curva hacia adentro. Como el país aprovecha por completo lo que le queda, su punto está sobre la nueva curva: produce menos, pero es eficiente. No hay recursos ociosos."
+    },
+    {
+     "id": "4-28",
+     "q": "Dos aldeas tienen los mismos trabajadores, tierras y máquinas. La CPP de la aldea Norte está más afuera que la de la aldea Sur. ¿Qué explica la diferencia según el modelo?",
+     "options": [
+      "Que Norte tiene menos trabajadores parados",
+      "Que Norte prefiere consumir más que ahorrar",
+      "Que Norte vende sus bienes a mayor precio",
+      "Que Norte dispone de una tecnología mejor"
+     ],
+     "answer": 3,
+     "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
+     "difficulty": 2,
+     "explanation": "La posición de la CPP depende de la cantidad y calidad de los recursos y de la tecnología. Con recursos iguales, la diferencia es tecnológica. El desempleo mueve el punto y no la curva, y los precios y las preferencias tampoco la desplazan."
+    },
+    {
+     "id": "4-29",
+     "q": "La CPP de un país se desplaza hacia afuera y ahora produce sobre la nueva curva. Un alumno dice: «Ya no hay costo de oportunidad». ¿Qué cabe responder?",
+     "options": [
+      "Se equivoca: sobre esa curva aún hay que ceder",
+      "Acierta: el costo solo aparece dentro de la nueva curva",
+      "Acierta: con más de los dos bienes no hubo una renuncia",
+      "Se equivoca: el costo se mide frente a la curva antigua"
+     ],
+     "answer": 0,
+     "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
+     "difficulty": 2,
+     "explanation": "El desplazamiento permitió tener más de los dos bienes, pero sobre la nueva curva los recursos están otra vez en pleno uso: producir más de uno exige ceder del otro. En el interior es donde se puede aumentar uno sin ceder."
+    },
+    {
+     "id": "4-30",
+     "q": "Al ver la CPP de su país para este año, un alumno dice: «En diez años la curva puede ser distinta». ¿Qué cabe responder?",
+     "options": [
+      "Acierta: los hogares pueden preferir otra combinación",
+      "Acierta: los recursos y la tecnología pueden cambiar",
+      "Se equivoca: el modelo supone que los recursos son fijos",
+      "Se equivoca: con los años solo cambia el punto elegido"
+     ],
+     "answer": 1,
+     "subtopic": "Curva de posibilidades de producción: supuestos, características, costo de oportunidad y crecimiento real",
+     "difficulty": 2,
+     "explanation": "El supuesto de recursos y tecnología fijos vale para el periodo en que se dibuja la curva. Con el tiempo cambian y la CPP se desplaza. Las preferencias solo cambian el punto elegido sobre la curva."
     }
    ],
    "draw": 5
