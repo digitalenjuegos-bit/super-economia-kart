@@ -5,8 +5,9 @@ import * as Store from './store.js';
 import * as I from '../intentos.js';
 import { resumen as salidasDe, fmtFuera, leer as leerSalidas } from '../salidas.js';
 import { calificarIntento } from '../cierre.js';
+import { botonCerrarIntentos } from '../cerrar-intentos.js';
 import { iniciarIdukay } from './idukay-panel.js';
-import { buildResultRow, escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions, parseRosterText, courseName, periodKey, rankRows, raceTimeMs, bestLapMs, fmtMs, itemAnalysis } from './logic.js';
+import { buildResultRow, computeGrade, escapeHtml, isCompletedRow, courseAverages, toCSV, parseAiken, splitIntoWorlds, slugify, toAiken, totalQuestions, parseRosterText, courseName, periodKey, rankRows, raceTimeMs, bestLapMs, fmtMs, itemAnalysis } from './logic.js';
 import { QUESTION_BANK } from '../bank.js';
 import { ROSTER as ROSTER_START, ROSTER_INFO } from '../rosterLive.js';
 import { ROSTER as ROSTER_BUILTIN } from '../roster.js';
@@ -180,6 +181,7 @@ function load() {
    aunque la ADA esté cerrada, el juego inactivo o la sala cerrada), CALIFICAR COMO ESTÁ (nota con lo respondido;
    lo que falta cuenta como no respondido) y REINICIAR INTENTO. */
 const DIAS_PERMISO = 7;
+let avisoCierre = '';
 async function loadEnCurso() {
   const ex = examId, box = $('cursoWrap'); let av, perm = {};
   try { [av, perm] = await Promise.all([Store.listAvances(ex), Store.listPermisos(ex).catch(() => ({}))]); } catch (e) { box.innerHTML = '<p class="t-msg">No se pudieron leer los intentos en curso.</p>'; return; }
@@ -199,6 +201,9 @@ async function loadEnCurso() {
         '<button class="mk-btn mk-red mk-xs" data-rei="' + escapeHtml(a.id) + '">REINICIAR INTENTO</button></td></tr>';
     }).join('') + '</tbody></table>';
   const porId = id => list.find(a => a.id === id);
+  botonCerrarIntentos({ caja: box, lista: list, curso: $('teacherFilter').value, clases: { abrir: 'mk-btn mk-red', ok: 'mk-btn mk-red', no: 'mk-btn mk-blue' }, esc: escapeHtml, nota: computeGrade, releer: () => Store.listAvances(ex), permiso: a => Store.permisoVigente(perm[a.id]),
+    calificar: (a, sobre) => calificarComoEsta(ex, a, sobre), borrar: a => Store.reiniciarIntento(ex, a.id).then(() => Store.deletePermiso(ex, a.id).catch(() => {})), alTerminar: t => { avisoCierre = t; load(); } });
+  if (avisoCierre) { const p = document.createElement('p'); p.id = 'ciHecho'; p.className = 't-help'; p.setAttribute('role', 'status'); p.textContent = avisoCierre; box.prepend(p); avisoCierre = ''; }
   box.querySelectorAll('[data-rei]').forEach(b => b.addEventListener('click', () => armButton(b, () => {
     Store.reiniciarIntento(ex, b.dataset.rei).then(() => Store.deletePermiso(ex, b.dataset.rei).catch(() => {})).then(() => toastT('✔ Intento reiniciado: el estudiante debe recargar la página.'), e => toastT('No se pudo (' + e.message + ')')).then(loadEnCurso);
   }, 'REINICIAR INTENTO')));

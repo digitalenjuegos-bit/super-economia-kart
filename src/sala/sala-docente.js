@@ -182,7 +182,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   }));
   $('sEmpezar').addEventListener('click', accion(async () => { if (hora) await Store.saveSalaCampo('inicio', Math.round((await hora)() + ADELANTO)); await Store.saveSalaCampo('estado', 'jugando'); sala = await lector.leer(); }));
   /* Doble pulsación: la primera solo pide confirmar (5 s) */
-  const doble = (b, f, pide, alArmar) => { let t = ''; b.addEventListener('click', () => { clearTimeout(b._h); if (b.dataset.a !== '1') t = b.textContent; if (b.dataset.a === '1') { b.dataset.a = ''; b.textContent = t; f(); } else { b.dataset.a = '1'; b.textContent = pide; if (alArmar) alArmar(); b._h = setTimeout(() => { b.dataset.a = ''; b.textContent = t; if (alArmar) avisoHecho(''); }, 8000); } }); };
+  const doble = (b, f, pide, alArmar) => { let t = ''; b.addEventListener('click', () => { clearTimeout(b._h); if (b.dataset.a !== '1') t = b.textContent; if (b.dataset.a === '1') { b.dataset.a = ''; b.textContent = t; f(); } else { b.dataset.a = '1'; b.textContent = pide; if (alArmar) alArmar(); b._h = setTimeout(() => { b.dataset.a = ''; b.textContent = t; if (alArmar && !['sTerminar', 'sCerrar'].some(k => $(k).dataset.a === '1')) avisoHecho(''); }, 8000); } }); };
   /* Antes de cerrar: quién no ha terminado (y quién está sin señal), para decidir si esperar */
   function faltan() {
     const js = (sala ? sala.jugadores : []).filter(j => !j.fin && !(j.llegada > 0));
@@ -190,7 +190,13 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     const n = js.map(j => j.nombre + (j.activo ? '' : ' (sin señal)'));
     avisoHecho('⚠ ' + (js.length === 1 ? '1 estudiante no ha terminado: ' : js.length + ' estudiantes no han terminado: ') + n.join(', ').replace(/\.$/, '') + '. Si cierras, lo respondido queda guardado pero todavía no tienen nota' + (calificador ? '; enseguida podrás ponérsela sobre lo que respondieron' : (JUEGO.sala && JUEGO.sala.ayudaCierre) || '') + '. Pulsa otra vez el botón rojo para detenerlos.', true);
   }
-  doble($('sTerminar'), accion(async () => { await Store.saveSalaCampo('estado', 'fin'); sala = await lector.leer(); }), '¿MOSTRAR PODIO? PULSA OTRA VEZ');
+  /* Antes del podio: cuántos siguen en carrera, porque su puesto queda congelado (sin nombres: esta página se proyecta) */
+  function siguen() {
+    const js = (sala ? sala.jugadores : []).filter(j => !j.fin && !(j.llegada > 0)), n = js.length, sin = js.filter(j => !j.activo).length;
+    if (!n) { avisoHecho(''); return; }
+    avisoHecho('⚠ ' + (n === 1 ? 'Todavía compite 1 estudiante' : 'Todavía compiten ' + n + ' estudiantes') + (sin ? ' (' + (sin === n ? 'sin señal' : sin + ' sin señal') + ')' : '') + '. Si muestras el podio ahora, ' + (n === 1 ? 'su puesto queda como está' : 'sus puestos quedan como están') + '; ' + (n === 1 ? 'puede' : 'pueden') + ' seguir respondiendo para su nota. Si esperas, el podio sale solo cuando todos terminen.', true);
+  }
+  doble($('sTerminar'), accion(async () => { avisoHecho(''); await Store.saveSalaCampo('estado', 'fin'); sala = await lector.leer(); }), '¿MOSTRAR PODIO? PULSA OTRA VEZ', siguen);
   doble($('sCerrar'), accion(async () => {
     /* Los puestos finales quedan escritos para que cada participante vea el mismo podio; se borran al rato */
     const deja = (sala && sala.estado !== 'espera' && await lector.leer().catch(() => null)) || sala, corrio = !!deja && deja.estado !== 'espera' && deja.jugadores.length > 0;
