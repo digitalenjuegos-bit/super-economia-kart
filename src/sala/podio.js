@@ -9,8 +9,12 @@ const cargas = new Map(), cargar = n => { if (!cargas.has(n)) cargas.set(n, new 
 const quien = j => PILOTOS.includes(j.personaje) ? j.personaje : 'heroe';
 const dato = j => j.llegada > 0 ? '🏁 ' + Math.floor(j.llegada / 60) + ':' + String(j.llegada % 60).padStart(2, '0') : 'Pista ' + (j.lugar + 1);
 
+/* Con menos de tres participantes, los puestos libres los ocupan otros personajes, siempre los mismos en todas las pantallas y a la vista de que no son estudiantes */
+const ACOMPANA = 'Rival de la computadora';
+const completar = js => { const t = js.slice(0, 3); for (const p of PILOTOS) if (t.length < 3 && !t.some(j => quien(j) === p)) t.push({ id: 'npc-' + p, npc: true, personaje: p, nombre: NOMBRE[p], pos: t.length + 1 }); return t; };
+
 export function crearPodio({ alumno = false, alSalir } = {}) {
-  let capa = null, boton = null, firma = '', relojes = [], confeti = null, voz = null, callado = alumno, pidiendo = false;
+  let capa = null, boton = null, firma = '', relojes = [], confeti = null, voz = null, callado = alumno, pidiendo = false, mio = null, saliendo = false;
   const luego = (f, ms) => relojes.push(setTimeout(f, ms));
   function limpiar() { relojes.forEach(clearTimeout); relojes = []; if (confeti) confeti(); confeti = null; if (voz) voz.parar(); if (capa) capa.remove(); if (boton) boton.remove(); capa = boton = null; firma = ''; }
   function armar(js, info) {
@@ -23,25 +27,34 @@ export function crearPodio({ alumno = false, alSalir } = {}) {
     capa.querySelector('.pd-titulo span').textContent = info.ada + (info.curso ? ' · ' + info.curso : '');
     const b = x => capa.querySelector('[data-p=' + x + ']'), rot = () => { b('voz').textContent = callado ? '🔇 SIN SONIDO' : '🔊 SONIDO'; }; rot();
     b('voz').addEventListener('click', () => { callado = !callado; if (callado && voz) voz.parar(); rot(); }); b('otra').addEventListener('click', () => funcion());
-    b('ver').addEventListener('click', () => { relojes.forEach(clearTimeout); relojes = []; if (confeti) confeti(); confeti = null; if (voz) voz.parar(); capa.hidden = true; if (alSalir) alSalir(); });
+    /* Del 4.º en adelante: su personaje con un mensaje de ánimo, solo en su pantalla. Sale tras el ganador, o al continuar si no lo vio */
+    if (mio) {
+      const a = document.createElement('div'); a.className = 'pd-animo'; a.hidden = true; a.setAttribute('role', 'dialog'); a.setAttribute('aria-label', 'Mensaje para ti');
+      a.innerHTML = '<div><div class="pd-salta"><div class="pd-kart"></div></div><b>¡Hiciste un buen trabajo, no te rindas!</b><p></p><button type="button"></button></div>';
+      a.querySelector('.pd-kart').style.backgroundImage = 'url("' + DIR + quien(mio) + '.webp")'; a.querySelector('p').textContent = info.yo;
+      a.querySelector('button').addEventListener('click', () => { a.hidden = true; if (saliendo) salir(); else b('ver').focus(); }); capa.append(a);
+    }
+    const salir = () => { relojes.forEach(clearTimeout); relojes = []; if (confeti) confeti(); confeti = null; if (voz) voz.parar(); capa.hidden = true; if (alSalir) alSalir(); };
+    b('ver').addEventListener('click', () => { if (mio) { saliendo = true; animar(); } else salir(); });
     if (alumno) { capa.classList.add('pd-alumno'); document.body.append(capa); b('ver').focus(); return; }
     boton = document.createElement('button'); boton.type = 'button'; boton.className = 'ev-btn amarillo'; boton.textContent = '🏆 VER PODIO'; boton.addEventListener('click', () => { capa.hidden = false; funcion(); });
     document.querySelector('.lv-tools').prepend(boton); document.body.append(capa);
   }
+  function animar() { if (!mio || !capa || capa.hidden) return; mio = null; const a = capa.querySelector('.pd-animo'); a.querySelector('button').textContent = saliendo ? capa.querySelector('[data-p=ver]').textContent : 'VER EL PODIO'; a.hidden = false; a.querySelector('button').focus(); }
   function llenar(js) {
     const tres = js.slice(0, 3);
     [1, 2, 3].forEach(n => {
       const j = tres[n - 1], L = capa.querySelector('.pd-' + n), P = capa.querySelector('.pd-placa' + n), F = capa.querySelector('.pd-fila' + n); F.dataset.hay = L.dataset.hay = P.dataset.hay = j ? '1' : ''; if (!j) return;
       L.style.left = P.style.left = LUGAR[n][0] + '%'; L.style.top = LUGAR[n][1] + '%'; L.querySelector('.pd-kart').style.backgroundImage = 'url("' + DIR + quien(j) + '.webp")';
-      F.querySelector('b').textContent = j.nombre; F.querySelector('em').textContent = dato(j);
-      P.querySelector('b').textContent = j.nombre; P.querySelector('span').textContent = NOMBRE[quien(j)]; P.querySelector('em').textContent = dato(j) + (j.pos !== n ? ' · empate' : '');
+      F.querySelector('b').textContent = j.nombre; F.querySelector('em').textContent = j.npc ? ACOMPANA : dato(j);
+      P.querySelector('b').textContent = j.nombre; P.querySelector('span').textContent = j.npc ? ACOMPANA : NOMBRE[quien(j)]; P.querySelector('em').textContent = j.npc ? '' : dato(j) + (j.pos !== n ? ' · empate' : '');
     });
   }
   const sale = n => [capa.querySelector('.pd-' + n), capa.querySelector('.pd-placa' + n), capa.querySelector('.pd-fila' + n)].forEach(x => { x.hidden = !x.dataset.hay; });
   function funcion() {
     relojes.forEach(clearTimeout); relojes = []; if (confeti) confeti(); confeti = null; if (voz) voz.parar();
     capa.classList.remove('pd-gana', 'pd-espera'); capa.querySelectorAll('.pd-lugar,.pd-placa,.pd-lista li').forEach(x => { x.hidden = true; });
-    const hay = n => capa.querySelector('.pd-' + n).dataset.hay, final = () => { capa.classList.remove('pd-espera'); sale(1); capa.classList.add('pd-gana'); if (!quieto()) confeti = lanzarConfeti(capa.querySelector('canvas')); };
+    const hay = n => capa.querySelector('.pd-' + n).dataset.hay, final = () => { capa.classList.remove('pd-espera'); sale(1); capa.classList.add('pd-gana'); if (!quieto()) confeti = lanzarConfeti(capa.querySelector('canvas')); luego(animar, 4200); };
     if (quieto()) { sale(3); sale(2); final(); return; }
     voz = callado ? null : sonido(); let quita = 0;                      /* con menos de tres pilotos no se espera a los que faltan */
     if (hay(3)) luego(() => { sale(3); voz && voz.golpe(0); }, TIEMPOS[3]); else quita = 2000;
@@ -49,13 +62,14 @@ export function crearPodio({ alumno = false, alSalir } = {}) {
     luego(() => { capa.classList.add('pd-espera'); voz && voz.redoble(1.75); }, TIEMPOS.redoble - quita); luego(() => { final(); voz && voz.fanfarria(); }, TIEMPOS[1] - quita);
   }
   /* Al estudiante no le cargaron las imágenes: el podio en texto, que siempre se puede mostrar */
-  function sencillo(js, info) { firma = 'texto'; armar(js, info); capa.classList.add('pd-texto'); llenar(js); [1, 2, 3].forEach(sale); }
+  function sencillo(js, info) { firma = 'texto'; armar(js, info); capa.classList.add('pd-texto'); llenar(js); [1, 2, 3].forEach(sale); luego(animar, 2500); }
   return {
     get abierto() { return !!capa && !capa.hidden; },
     preparar() { cargar('escena').catch(() => {}); cargar('copa').catch(() => {}); },
     pintar(js, info) {
       if (!js.length || !(js[0].puntos > 0 || js[0].llegada > 0)) return;                  /* nadie corrió: no hay ceremonia */
-      const f = js.slice(0, 3).map(j => [j.id, j.nombre, j.pos, quien(j), dato(j)].join()).join(';'); if (f === firma || pidiendo) return; pidiendo = true;
+      const yo = alumno && info.mio && js.findIndex(j => j.id === info.mio.id) > 2 ? info.mio : null; js = completar(js);
+      const f = js.slice(0, 3).map(j => [j.id, j.nombre, j.pos, quien(j), j.npc ? '' : dato(j)].join()).join(';'); if (f === firma || pidiendo) return; pidiendo = true; if (!capa) { mio = yo; saliendo = false; }
       Promise.all(['escena', 'copa', ...js.slice(0, 3).map(quien)].map(cargar)).then(() => {
         if (!pidiendo) return; firma = f; if (capa) { llenar(js); return; } armar(js, info); llenar(js); funcion();
       }, () => { if (alumno) sencillo(js, info); }).then(() => { pidiendo = false; });                                      /* sin imágenes queda el podio sencillo */

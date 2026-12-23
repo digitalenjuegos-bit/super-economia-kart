@@ -3,7 +3,8 @@
    Este archivo es idéntico en la base y en el kart (src/intentos.js).
 
    Reglas (decididas por el docente, dic 2026):
-   · Con menos de 7 en el primer intento hay un segundo (si la ADA lo permite).
+   · Hay un solo intento. La carrera extra (segundo intento) la habilita el docente en el panel, estudiante por
+     estudiante; el juego no se la menciona a nadie más. Trae preguntas que no salieron en la primera.
    · Si el segundo supera al primero, la nota final es el promedio; si no, queda la primera.
    · El ranking y el análisis por pregunta usan solo el primer intento.
 
@@ -21,10 +22,9 @@ export const notaFinal = fila => promediar(nota1(fila), nota2(fila));
 /* 7 → «7.0» · 6.25 → «6.25» */
 export function fmtNota(n) { const v = r2(Number(n || 0)); return Math.abs(v * 10 - Math.round(v * 10)) < 1e-6 ? v.toFixed(1) : v.toFixed(2); }
 
-export function puedeRepetir(fila, ajustes) {
-  const a = ajustes || {};
-  return !!fila && a.segundo !== false && !a.offline && !fila.intento2 && nota1(fila) < NOTA_MINIMA;
-}
+/* extra/<examen>/<estudiante> = { de, dado }. Vale solo para la nota con la que se dio (de = su fecha): si el docente borra esa nota, deja de valer */
+export const nuevaExtra = fila => ({ de: String(fila.timestamp || ''), dado: new Date().toISOString() });
+export const puedeRepetir = (fila, extra) => !!fila && !fila.intento2 && !!extra && !!extra.de && extra.de === String(fila.timestamp || '');
 /* Primera fila + fila del segundo intento → una sola fila */
 export function combinar(primera, segunda) {
   const f = Object.assign({}, primera); delete f.id;
@@ -38,6 +38,22 @@ export function primeroNuevas(indices, textoDe, vistas, barajar) {
   if (!vistas || !vistas.size) return barajar(indices);
   const nuevas = indices.filter(i => !vistas.has(String(textoDe(i) || '').trim())), ya = indices.filter(i => vistas.has(String(textoDe(i) || '').trim()));
   return barajar(nuevas).concat(barajar(ya));
+}
+
+/* ─── Preguntas distintas para cada estudiante ───
+   El banco se reparte como una baraja, por turno (lugar en la nómina): en cada ronda, los siguientes k estudiantes
+   reciben preguntas sin ninguna en común, con k = banco ÷ preguntas de la carrera. Al agotarse, se baraja otra vez.
+   null si no alcanza para dos estudiantes o no se sabe el turno: entonces se sortea al azar. */
+function azarDe(texto) {
+  let h = 2166136261; for (const c of String(texto)) h = Math.imul(h ^ c.codePointAt(0), 16777619);
+  return () => { h = (h + 0x6D2B79F5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+export function repartir(total, cuantas, reparto) {
+  const k = cuantas > 0 ? Math.floor(total / cuantas) : 0;
+  if (!reparto || !(reparto.turno >= 0) || k < 2) return null;
+  const rnd = azarDe(reparto.semilla + '|' + Math.floor(reparto.turno / k)), l = Array.from({ length: total }, (_, i) => i);
+  for (let i = total - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
+  const de = (reparto.turno % k) * cuantas; return l.slice(de, de + cuantas);
 }
 
 /* ─── Guardar una nota sin pisar nunca un intento ya registrado ───

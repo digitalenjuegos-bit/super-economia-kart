@@ -73,6 +73,8 @@ function renderFilterOptions() {
   if (courses.includes(cur)) sel.value = cur;
 }
 
+let extras = {};
+async function cargarExtras() { const ex = examId, x = await Store.listExtras(ex).catch(() => ({})); if (ex === examId) extras = x; }
 function renderTable() {
   const rows = filteredRows();
   $('teacherCount').textContent = rows.length ? rows.length + ' registro(s)' : '';
@@ -82,23 +84,27 @@ function renderTable() {
     return;
   }
   const place = new Map(rankRows(rows).map(x => [x.row, x.pos]));
-  let html = '<table><thead><tr><th>Nombre</th><th>Apellido</th><th>Nota final /10</th><th>Intento 1</th><th>Intento 2</th><th>Curso</th><th>Correctas</th><th>Total</th>' +
+  let html = '<table><thead><tr><th>Nombre</th><th>Apellido</th><th>Nota final /10</th><th>Primera nota</th><th>Carrera extra</th><th>Curso</th><th>Correctas</th><th>Total</th>' +
     '<th>Lugar</th><th>Tiempo total</th><th>Mejor vuelta</th><th title="Veces que salió de la página mientras corría y tiempo fuera">Salidas</th><th>Fecha</th><th></th></tr></thead><tbody>';
   rows.forEach(r => {
     const date = r.timestamp || r.created_at || '';
     const g = I.notaFinal(r), s2 = r.intento2;
     const cls = g >= 7 ? 'g-ok' : (g >= 5 ? 'g-mid' : 'g-low');
     html += '<tr><td class="c-name">' + escapeHtml(r.student_name || '') + '</td><td class="c-last">' + escapeHtml(r.student_lastname || '') + '</td>' +
-      '<td class="c-grade"><strong class="grade-pill ' + cls + '">' + I.fmtNota(g) + '</strong></td><td class="c-extra">' + I.fmtNota(I.nota1(r)) + '</td><td class="c-extra">' + (s2 ? I.fmtNota(I.nota2(r)) : '—') + '</td>' +
+      '<td class="c-grade"><strong class="grade-pill ' + cls + '">' + I.fmtNota(g) + '</strong></td><td class="c-extra">' + I.fmtNota(I.nota1(r)) + '</td><td class="c-extra">' + (s2 ? I.fmtNota(I.nota2(r)) : I.puedeRepetir(r, extras[Store.studentKey(r)]) ? '<span class="t-good">✔ Habilitada</span> <button class="mk-btn mk-ghost mk-xs" data-extra-no="' + escapeHtml(String(r.id)) + '">QUITAR</button>' : '<button class="mk-btn mk-blue mk-xs" data-extra-si="' + escapeHtml(String(r.id)) + '" title="Este estudiante podrá jugar una vez más, con otras preguntas del mismo tema">HABILITAR</button>') + '</td>' +
       '<td class="c-extra">' + escapeHtml(r.course || '1BGU') + '</td><td class="c-extra c-hide-m">' + (r.score || 0) + (s2 ? ' · ' + (s2.score || 0) : '') + '</td><td class="c-extra c-hide-m">' + (r.total || 0) + (r.answers && r.answers.incompleto ? '<br><small title="Calificada por el docente con lo respondido">incompleta · ' + (r.answers.respondidas || 0) + ' resp.</small>' : '') + '</td>' +
       '<td class="c-extra">' + (place.get(r) || '—') + '</td>' +
       '<td class="c-extra nowrap">' + fmtMs(raceTimeMs(r)) + '</td><td class="c-extra c-hide-m nowrap">' + fmtMs(bestLapMs(r)) + '</td>' +
-      '<td class="c-extra sal">' + celdaSalidas(r.answers && r.answers.salidas) + (s2 ? '<small>Intento 2:</small>' + celdaSalidas(s2.answers && s2.answers.salidas) : '') + '</td>' +
+      '<td class="c-extra sal">' + celdaSalidas(r.answers && r.answers.salidas) + (s2 ? '<small>Extra:</small>' + celdaSalidas(s2.answers && s2.answers.salidas) : '') + '</td>' +
       '<td class="c-extra c-hide-m">' + (date ? new Date(date).toLocaleString('es-EC') : '-') + '</td>' +
       '<td class="c-del nowrap"><button class="del-btn" data-del="' + escapeHtml(String(r.id)) + '" title="Eliminar (doble clic para confirmar)" aria-label="Eliminar nota de ' + escapeHtml(r.student_name || '') + '">🗑</button></td></tr>';
   });
   html += '</tbody></table>';
   $('teacherTableWrap').innerHTML = html;
+  /* Carrera extra: solo para quien el docente elija */
+  const conExtra = (b, f, msg) => { b.disabled = true; f().then(() => toastT(msg), e => toastT('No se pudo (' + e.message + ')')).then(() => cargarExtras().then(renderTable)); };
+  $('teacherTableWrap').querySelectorAll('[data-extra-si]').forEach(b => b.addEventListener('click', () => { const r = allRows.find(x => String(x.id) === b.dataset.extraSi); if (r) conExtra(b, () => Store.saveExtra(examId, Store.studentKey(r), I.nuevaExtra(r)), '✔ ' + (r.student_name || '') + ' ya puede entrar con su nombre a su carrera extra.'); }));
+  $('teacherTableWrap').querySelectorAll('[data-extra-no]').forEach(b => b.addEventListener('click', () => { const r = allRows.find(x => String(x.id) === b.dataset.extraNo); if (r) conExtra(b, () => Store.deleteExtra(examId, Store.studentKey(r)), 'Carrera extra quitada.'); }));
   $('teacherTableWrap').querySelectorAll('[data-del]').forEach(btn => {
     btn.addEventListener('click', function () {
       const id = this.getAttribute('data-del');
@@ -170,8 +176,9 @@ function load() {
   if (!Store.STORE_CONFIGURED) { allRows = []; setMsg('El servidor no está configurado (config.js).', 'err'); return; }
   setMsg('Cargando notas…'); aMedias = [];
   loadSettingsUI();
-  Store.listResults(examId)
-    .then(rows => { allRows = (rows || []).filter(isCompletedRow).sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
+  extras = {};
+  Promise.all([Store.listResults(examId), cargarExtras()])
+    .then(([rows]) => { allRows = (rows || []).filter(isCompletedRow).sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
       if (conNotas) { const k = Store.fbKey(examId), c = conNotas.includes(k); if (c !== !!(rows || []).length) { conNotas = c ? conNotas.filter(x => x !== k) : conNotas.concat(k); renderExamOptions(); } }
       refresh(); loadEnCurso(); })
     .catch(() => { allRows = []; refresh(); setMsg('Error de conexión con el servidor. Verifica que el proyecto esté activo.', 'err'); });
@@ -885,13 +892,12 @@ function loadSettingsUI() {
     $('setOpen').value = st.open === false ? '0' : '1';
     $('setLaps').value = String(st.laps || 3);
     $('setPowers').value = st.powers === false ? '0' : '1';
-    $('setSegundo').value = st.segundo === false ? '0' : '1';
     $('setQuestions').value = st.questions ? String(st.questions) : '';
     pintarCircuitos();
   }).catch(() => { $('setSaved').textContent = 'No se pudieron leer los ajustes.'; });
 }
 function saveSettingsUI() {
-  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', laps: Number($('setLaps').value), powers: $('setPowers').value === '1', segundo: $('setSegundo').value === '1', questions: Number($('setQuestions').value) || null, pistas: elegidas && !sonDeSiempre(elegidas) ? elegidas : null };
+  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', laps: Number($('setLaps').value), powers: $('setPowers').value === '1', questions: Number($('setQuestions').value) || null, pistas: elegidas && !sonDeSiempre(elegidas) ? elegidas : null };
   if (sampleMode) { $('setSaved').textContent = '✔ Guardado'; return; }
   $('setSaved').textContent = 'Guardando…';
   Store.saveSettings(examId, st).then(() => { $('setSaved').textContent = '✔ Guardado'; })
@@ -958,7 +964,6 @@ function initSettings() {
   $('setOpen').addEventListener('change', saveSettingsUI);
   $('setLaps').addEventListener('change', saveSettingsUI);
   $('setPowers').addEventListener('change', saveSettingsUI);
-  $('setSegundo').addEventListener('change', saveSettingsUI);
   $('setQuestions').addEventListener('change', () => { saveSettingsUI(); pintarCircuitos(); });
   $('btnEditBank').addEventListener('click', editBank);
   $('btnDeleteExam').addEventListener('click', deleteExam);

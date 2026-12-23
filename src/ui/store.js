@@ -76,7 +76,7 @@ export async function deleteResults(examId, ids) {
   }
 }
 export async function deleteAllResults(examId) {
-  if (STORE_KIND === 'firebase') { for (const n of ['notas/', 'avances/', 'reinicios/']) await fb(n + fbKey(examId), 'DELETE'); return; }
+  if (STORE_KIND === 'firebase') { for (const n of ['notas/', 'avances/', 'reinicios/', 'extra/']) await fb(n + fbKey(examId), 'DELETE'); return; }
   const r = await supabaseSend('quiz_results?exam_id=eq.' + encodeURIComponent(examId), 'DELETE');
   if (!r.ok) throw new Error('HTTP ' + r.status);
 }
@@ -89,7 +89,7 @@ export async function countEveryResult() {
 }
 export async function deleteEveryResult() {
   if (STORE_KIND !== 'firebase') throw new Error('solo disponible con Firebase');
-  for (const n of ['notas', 'avances', 'reinicios']) await fb(n, 'DELETE');
+  for (const n of ['notas', 'avances', 'reinicios', 'extra']) await fb(n, 'DELETE');
 }
 
 /* ══════════ Avance de los intentos en curso (solo Firebase) ══════════
@@ -108,6 +108,11 @@ export async function listAvances(examId) {
   const o = FB ? await fbRetry('avances/' + fbKey(examId)) : null;
   return Object.entries(o || {}).map(([k, v]) => Object.assign({}, v, { id: k }));
 }
+/* Carrera extra que el docente habilita a un estudiante: ver puedeRepetir() en intentos.js */
+export const getExtra = async (examId, key) => FB ? fbRetry('extra/' + fbKey(examId) + '/' + key) : null;
+export const listExtras = async examId => (FB ? await fbRetry('extra/' + fbKey(examId)) : null) || {};
+export const saveExtra = (examId, key, v) => fb('extra/' + fbKey(examId) + '/' + key, 'PUT', v);
+export const deleteExtra = (examId, key) => fb('extra/' + fbKey(examId) + '/' + key, 'DELETE');
 export async function getReinicio(examId, key) {
   const v = FB ? await fbRetry('reinicios/' + fbKey(examId) + '/' + key) : null;
   return typeof v === 'string' && v ? v : null;

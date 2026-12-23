@@ -1,7 +1,7 @@
 /* Lógica pura de evaluación (sin DOM): réplica de la versión de referencia.
    Se puede probar con Node (qa/ui/logic-test.mjs). */
 
-import { notaFinal, nota1, nota2, fmtNota, primeroNuevas } from '../intentos.js';
+import { notaFinal, nota1, nota2, fmtNota, primeroNuevas, repartir } from '../intentos.js';
 
 export const LETTERS = ['A', 'B', 'C', 'D'];
 export const HINT_COST = 2;          /* monedas por pista (igual que la referencia) */
@@ -93,8 +93,9 @@ export function correctIndexOf(q) {
   return (q.answer != null) ? Number(q.answer) : Number(q.correct);
 }
 /* vistas (Set de enunciados): en el segundo intento se eligen primero las preguntas que no salieron */
-export function buildPlan(worlds, rnd = Math.random, vistas = null) {
-  return worlds.map(w => shuffle(primeroNuevas((w.questions || []).map((_, i) => i), i => w.questions[i].q, vistas, a => shuffle(a, rnd)).slice(0, drawCount(w)), rnd).map(qi => {
+/* reparto ({turno, semilla}): sin preguntas vistas ni reinicio, a cada estudiante le toca su parte del banco (repartir en intentos.js) */
+export function buildPlan(worlds, rnd = Math.random, vistas = null, reparto = null) {
+  return worlds.map((w, wi) => shuffle((!vistas && repartir((w.questions || []).length, drawCount(w), reparto && { turno: reparto.turno, semilla: reparto.semilla + '|' + wi })) || primeroNuevas((w.questions || []).map((_, i) => i), i => w.questions[i].q, vistas, a => shuffle(a, rnd)).slice(0, drawCount(w)), rnd).map(qi => {
     const q = w.questions[qi];
     if (q.noShuffle) { const order = (q.options || []).map((_, i) => i); return { qi, order, answerIdx: correctIndexOf(q) }; }
     const sh = shuffleWithOptions(q.options || [], correctIndexOf(q), rnd);

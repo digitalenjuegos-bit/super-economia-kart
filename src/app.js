@@ -462,18 +462,18 @@ function checkExistingAttempt(fullName, course) {
   const local = getLocalRecord(fullName);
   if (!Store.STORE_CONFIGURED) return Promise.resolve(local && local.completed ? { blocked: true, reason: 'local', record: local } : { blocked: false, reason: 'sin-backend', intento: 1, rec: local && validRec(local) ? local : null });
   /* El servidor manda: si el docente borró la nota, el estudiante puede volver a jugar */
-  return Promise.all([Store.listResults(EXAM_ID), Store.getAvance(EXAM_ID, key), Store.getReinicio(EXAM_ID, key)])
-    .then(([rows, remoto, reinicio]) => {
+  return Promise.all([Store.listResults(EXAM_ID), Store.getAvance(EXAM_ID, key), Store.getReinicio(EXAM_ID, key), Store.getExtra(EXAM_ID, key)])
+    .then(([rows, remoto, reinicio, extra]) => {
       S.rows = rows || [];
       const found = S.rows.filter(L.isCompletedRow).filter(r => L.recordMatches(r, norm, course))[0];
-      if (found && !I.puedeRepetir(found, S.settings)) return { blocked: true, reason: 'servidor', record: found };
+      if (found && !I.puedeRepetir(found, extra)) return { blocked: true, reason: 'servidor', record: found };
       const intento = found ? 2 : 1;
       const rec = I.elegirAvance({ local, remoto, reinicio, intento, lsKey: LS_KEY, valido: validRec });
       if (local && local !== rec) forgetLocalRecord(fullName);
       return { blocked: false, reason: 'ok', intento, base: found || null, reinicio: reinicio || '', rec };
     })
     .catch(err => {
-      if (local && local.completed) return { blocked: true, reason: 'local', record: local };
+      if (local && local.completed) return { blocked: true, reason: 'local', record: local, sinRed: true };
       console.warn('No se pudo verificar intento en Supabase:', err);
       const sigue = local && validRec(local) ? local : null;
       return { blocked: false, reason: 'sin-conexion-permitido', error: err, intento: (sigue && sigue.intento) || 1, base: (sigue && sigue.base) || null, rec: sigue };
@@ -567,9 +567,9 @@ function onStartClick() {
       const ts = rec.timestamp || res.timestamp;
       const fecha = ts ? new Date(ts).toLocaleString('es-EC') : 'fecha desconocida';
       showNameError('Ya completaste esta evaluación. Tu nota ' + (rec.intento2 ? 'final ' : '') + 'es <strong>' + nota + '</strong> sobre 10' + (rec.intento2
-        ? ' (primer intento ' + I.fmtNota(I.nota1(rec)) + ', segundo intento ' + I.fmtNota(I.nota2(rec)) + '). Ya usaste tus dos intentos.'
-        : ' (' + aciertos + ' de ' + total + ' aciertos), registrada el ' + fecha + '.' +
-          (res.enCola || I.puedeRepetir(rec, Object.assign({}, S.settings, { offline: false })) ? ' Tienes un segundo intento, pero hace falta internet para empezarlo: revisa tu conexión y vuelve a intentarlo.' : ' No hay más intentos.')));
+        ? ' (primer intento ' + I.fmtNota(I.nota1(rec)) + ', carrera extra ' + I.fmtNota(I.nota2(rec)) + ').'
+        : ' (' + aciertos + ' de ' + total + ' aciertos), registrada el ' + fecha + '.') +
+        (res.enCola || res.sinRed ? ' No hay conexión con el servidor: revisa tu internet.' : ''));
       Sound.sfx('wrong');
       return;
     }
@@ -589,11 +589,11 @@ function openRulesModal(fullName, course) {
     $('rulesPts').textContent = (Math.round(L.pointsPerQuestion(TOTAL_QUESTIONS) * 100) / 100).toString().replace('.', ',');
     $('rulesHint').hidden = !WORLDS.some(w => w.questions.some(q => q.explanation)); }
   { const a = S.pendingAttempt || {}, hechas = a.rec ? (a.rec.answered || []).length : 0;
-    $('rulesTitle').textContent = a.intento === 2 ? 'SEGUNDO INTENTO' : 'REGLAS DE LA EVALUACIÓN';
-    $('rulesIntentoN').textContent = a.intento === 2 || S.settings.segundo !== false ? '2' : '1';
+    $('rulesTitle').textContent = a.intento === 2 ? 'CARRERA EXTRA' : 'REGLAS DE LA EVALUACIÓN';
+    $('rulesIntentoN').textContent = '1';
     $('rulesIntento').innerHTML = (a.intento === 2
-      ? 'En tu primer intento sacaste <strong>' + I.fmtNota(I.nota1(a.base)) + '</strong>. Si ahora sacas más, tu nota final será el <strong>promedio</strong> de los dos; si no, se queda la primera. El ranking cuenta solo el primero.'
-      : S.settings.segundo !== false ? 'Si sacas menos de <strong>' + I.NOTA_MINIMA + '</strong>, podrás hacer <strong>un segundo intento</strong>, que se promedia con el primero si lo mejoras.' : '<strong>Solo hay un intento.</strong>') +
+      ? 'Tu docente te habilitó esta carrera, con otras preguntas del mismo tema. En la primera sacaste <strong>' + I.fmtNota(I.nota1(a.base)) + '</strong>. Si ahora sacas más, tu nota final será el <strong>promedio</strong> de los dos; si no, se queda la primera. El ranking cuenta solo el primero.'
+      : '<strong>Solo hay un intento.</strong>') +
       ' Si se cierra la página, vuelve a entrar con tu nombre y continúas donde ibas, también desde otro equipo.' +
       (hechas ? ' <strong>Ahora continúas con ' + hechas + ' de ' + TOTAL_QUESTIONS + ' portales respondidos.</strong>' : ''); }
   $('rulesCheck').checked = false;
@@ -804,7 +804,8 @@ async function launchGame(fullName, course) {
     S.raceClock = local.raceClock || null;
     resumed = S.answered.length > 0 || S.clearedWorlds.length > 0;
   }
-  if (!S.plan) S.plan = L.buildPlan(WORLDS, Math.random, S.base ? I.preguntasVistas(S.base) : null);   /* prepareAllQuestions */
+  if (!S.plan) S.plan = L.buildPlan(WORLDS, Math.random, S.base ? I.preguntasVistas(S.base) : null,
+    TEST_MODE || S.rei ? null : { turno: (ROSTER[S.course] || []).indexOf(S.full), semilla: 'kart|' + EXAM_ID + '|' + S.course });   /* prepareAllQuestions */
   initAudio();
   const chosen = await showSelect(S.characterId);
   if (!chosen) return;
@@ -836,7 +837,7 @@ async function verPodio(js, yo) {
   for (let k = 0; k < 40 && (cardOpen || !$('screen-transition').hidden); k++) await sleep(250);   /* como mucho 10 s: una ventana sola con la pregunta abierta también lo muestra */
   const corre = mode === 'play' && !detenido(), n = js.length;
   podioMio = crearPodio({ alumno: true, alSalir: () => { if (corre && mode === 'play' && !detenido() && !pauseOpen) resumeGame(); } });
-  podioMio.pintar(js, { ada: EXAM.title || '', curso: S.course, salir: corre ? 'SEGUIR RESPONDIENDO' : 'CONTINUAR', yo: yo && n > 1 ? 'Quedaste ' + yo.pos + '.º de ' + n : '' });
+  podioMio.pintar(js, { ada: EXAM.title || '', curso: S.course, mio: yo, salir: corre ? 'SEGUIR RESPONDIENDO' : 'CONTINUAR', yo: yo && n > 1 ? 'Quedaste ' + yo.pos + '.º de ' + n : '' });
   if (corre) { for (let k = 0; k < 40 && !podioMio.abierto; k++) await sleep(150); if (podioMio.abierto && mode === 'play' && !detenido()) pauseGame(); }
 }
 function marcarLlegada() { if (enLinea() && !S.llegadaSala && S.clearedWorlds.length >= WORLDS.length) S.llegadaSala = Math.max(1, Math.round(tiempoSala() / 1000)); }
@@ -1260,9 +1261,8 @@ function endGame() {
   const correct = correctCount();
   const nota = L.computeGrade(correct, TOTAL_QUESTIONS);
   const dos = S.intento === 2, n1 = dos ? I.nota1(S.base) : nota;
-  const repetir = !dos && !TEST_MODE && !NO_WRITE && I.puedeRepetir({ grade: nota }, Object.assign({}, S.settings, { offline: false }));
-  S.ocultar = repetir;   /* le queda un intento: aún no se muestran las respuestas correctas */
-  renderFinal({ nota, intento: S.intento, nota1: n1, notaFinal: dos ? I.promediar(n1, nota) : nota, repetir, correct, total: TOTAL_QUESTIONS, worlds: S.clearedWorlds.length, points: gpPoints(), coins: S.carry.coins, completedAll: S.clearedWorlds.length >= WORLDS.length });
+  S.ocultar = false;
+  renderFinal({ nota, intento: S.intento, nota1: n1, notaFinal: dos ? I.promediar(n1, nota) : nota, correct, total: TOTAL_QUESTIONS, worlds: S.clearedWorlds.length, points: gpPoints(), coins: S.carry.coins, completedAll: S.clearedWorlds.length >= WORLDS.length });
   buildReview(S.answered);
   Sound.playMusic('results');
   Sound.sfx('cheer');
@@ -1280,16 +1280,14 @@ function renderFinal(d) {
   const dos = d.intento === 2, fin = $('finIntentos');
   $('finalGrade').textContent = I.fmtNota(dos ? d.notaFinal : d.nota);
   $('finalGradeLbl').textContent = dos ? 'NOTA FINAL' : 'TU NOTA';
-  fin.hidden = !dos && !d.repetir;
-  fin.innerHTML = dos ? 'Primer intento: <b>' + I.fmtNota(d.nota1) + '</b> · Segundo intento: <b>' + I.fmtNota(d.nota) + '</b>. ' + (d.nota > d.nota1 ? 'Mejoraste: tu nota final es el promedio de los dos.' : 'Se conserva la nota de tu primer intento.')
-    : '<b>Puedes hacer un segundo intento.</b> Repasa primero: si sacas más, tu nota final será el promedio de los dos; si no, se queda esta. Las respuestas correctas se mostrarán al terminarlo.';
-  $('btnHome').textContent = d.repetir ? 'IR A MI SEGUNDO INTENTO' : 'MENÚ PRINCIPAL';
+  fin.hidden = !dos;
+  fin.innerHTML = dos ? 'Primera nota: <b>' + I.fmtNota(d.nota1) + '</b> · Carrera extra: <b>' + I.fmtNota(d.nota) + '</b>. ' + (d.nota > d.nota1 ? 'Mejoraste: tu nota final es el promedio de los dos.' : 'Se conserva tu primera nota.') : '';
   $('finCorrect').textContent = d.correct + '/' + d.total;
   $('finWorlds').textContent = d.worlds + '/' + WORLDS.length;
   const gpRows = { answers: { races: S.gp } };
   $('finPoints').textContent = L.fmtMs(L.raceTimeMs(gpRows));
   $('finCoins').textContent = L.fmtMs(L.bestLapMs(gpRows));
-  const t = textosRetro({ nota: d.nota, total: d.total, respondidas: S.answered, ocultar: d.repetir });
+  const t = textosRetro({ nota: d.nota, total: d.total, respondidas: S.answered, ocultar: false });
   $('finFrase').textContent = t.frase;
   $('finBien').innerHTML = t.hiciste.map(x => '<li>' + L.escapeHtml(x) + '</li>').join('');
   $('finMejorar').innerHTML = t.mejorar.map(x => '<li>' + L.escapeHtml(x) + '</li>').join('');
@@ -1489,7 +1487,7 @@ function bindEvents() {
     b.disabled = true; b.textContent = 'Preparando el PDF…';
     const gpRows = { answers: { races: S.gp } };
     try {
-      await descargarPDF({ nota: d.nota, intento: d.intento, nota1: d.nota1, notaFinal: d.notaFinal, ocultar: d.repetir, correctas: d.correct, total: d.total, respondidas: S.answered }, {
+      await descargarPDF({ nota: d.nota, intento: d.intento, nota1: d.nota1, notaFinal: d.notaFinal, ocultar: false, correctas: d.correct, total: d.total, respondidas: S.answered }, {
         juego: 'Super Economía Kart', estudiante: { nombre: S.name, apellido: S.lastname, curso: S.course }, examen: { titulo: EXAM.title }, preguntas: [], prueba: TEST_MODE,
         extras: [['Pistas', d.worlds + ' de ' + WORLDS.length], ['Tiempo total', L.fmtMs(L.raceTimeMs(gpRows))], ['Mejor vuelta', L.fmtMs(L.bestLapMs(gpRows))], ['Personaje', (charById(S.characterId) || {}).name || '']]
       });

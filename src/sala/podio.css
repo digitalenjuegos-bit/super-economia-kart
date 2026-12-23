@@ -37,3 +37,12 @@
 .pd-texto .pd-escena, .pd-texto [data-p=otra], .pd-texto [data-p=voz] { display: none; } .pd-texto .pd-lista { display: grid; gap: 8px; width: min(92vw, 520px); }
 .pd-lista li { display: flex; gap: 10px; align-items: center; padding: 9px 14px; border-radius: 12px; background: #2b46c8; color: #fff; font: 800 17px var(--ev-fuente, 'Nunito', sans-serif); } .pd-lista li[hidden] { display: none; } .pd-lista i { font-style: normal; color: #ffe27a; } .pd-lista b { flex: 1; } .pd-lista em { font-style: normal; font-size: 15px; }
 .pd-lista .pd-fila1 { background: #ffc531; color: #2b1600; } .pd-fila1 i { color: #7a1f00 !important; }
+
+/* Mensaje de ánimo, del 4.º en adelante */
+.pd-animo { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 14px; background: rgba(11, 7, 48, .72); animation: pd-entra .35s both; } .pd-animo[hidden] { display: none; }
+.pd-animo > div { --ancho: min(44vh, 62vw, 330px); box-sizing: border-box; width: min(92vw, 460px); max-height: 100%; padding: 10px 22px 22px; border-radius: 24px; text-align: center; color: #17257f; background: linear-gradient(#fff, #dfe9ff); border: 5px solid #ffd23f; box-shadow: 0 14px 50px rgba(0, 0, 0, .5); font-family: var(--ev-fuente, 'Nunito', sans-serif); animation: pd-golpe .5s cubic-bezier(.3, 1.5, .5, 1) both; }
+.pd-animo .pd-kart { position: relative; left: 0; top: 0; margin: 0 auto calc(var(--ancho) * -.1); animation: pd-cuadros 1.15s steps(16) infinite; } .pd-salta { animation: pd-salta 1.15s ease-in-out infinite; }
+@keyframes pd-salta { 0%, 100% { transform: none; } 50% { transform: translateY(-9px) rotate(1.5deg); } }
+.pd-animo b { display: block; text-wrap: balance; font-size: clamp(21px, 3.6vh + 4px, 31px); line-height: 1.15; font-weight: 900; } .pd-animo p { margin: 8px 0 14px; font-size: 17px; font-weight: 800; color: #3d4a86; }
+.pd-animo button { border: 0; border-radius: 12px; padding: 12px 24px; font: 900 16px var(--ev-fuente, 'Nunito', sans-serif); color: #fff; background: #2b46c8; cursor: pointer; } .pd-animo button:focus-visible { outline: 3px solid #ffb000; outline-offset: 2px; }
+.pd-animo .pd-kart { margin-top: calc(var(--ancho) * -.17); -webkit-mask-image: radial-gradient(ellipse 47% 40% at 50% 60%, #000 78%, transparent); mask-image: radial-gradient(ellipse 47% 40% at 50% 60%, #000 78%, transparent); }
