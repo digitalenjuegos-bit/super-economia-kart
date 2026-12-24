@@ -1486,6 +1486,7 @@ export const SCENERY_TYPES = ['tree', 'pipe', 'qblock', 'hill', 'castle', 'mushr
 // Tipos extra (k1): variantes de árbol, piezas de castillo y vapor
 export const SCENERY_EXTRA_TYPES = ['pine', 'oak', 'birch', 'castleWall', 'castleTower', 'battlement', 'keep', 'steam'];
 const THEMES = {
+  sea: { grass: 0x2a9a78, grass2: 0x1f7a62, leaf: [0x2fae7a, 0x56c98a, 0x1f8f6a], trunk: 0x7a6a58, rock: 0x6a8a94, rock2: 0x4f6d78, stone: 0xd8dcc8, stone2: 0xa8b4a8, pipe: 0x18a0a8, pipe2: 0x127880, roof: 0xff7d62, wood: 0x9a8260, accent: 0xffd23f, crystal: 0x7ff0ff, cap: 0xff8ad0, flowers: [0xff9ac0, 0xffe07a, 0xffffff, 0xff8a5a] },
   port: { grass: 0x5bbf4a, grass2: 0x3f9a34, leaf: [0x3fae4a, 0x58c45a, 0x2e8f3e], trunk: 0x9a7448, rock: 0x9aa0a6, rock2: 0x787e86, stone: 0xd8d4c8, stone2: 0xaaa698, pipe: 0x1f6fb8, pipe2: 0x164f86, roof: 0x1f6fb8, wood: 0xb08a5a, accent: 0xff8a1a, crystal: 0x6fe6ff, cap: 0xff8a1a, flowers: [0xff4060, 0xffd21a, 0xffffff, 0xff8a1e] },
   city: { grass: 0x3a7e58, grass2: 0x2a6448, leaf: [0x3f9a6a, 0x52b47e, 0x2f8058], trunk: 0x6a5648, rock: 0x5c637e, rock2: 0x444a62, stone: 0x8c94b4, stone2: 0x666e90, pipe: 0x18a8d8, pipe2: 0x1078a0, roof: 0xff4fb8, wood: 0x6a5a7a, accent: 0x18d8ff, crystal: 0xff4fb8, cap: 0xff4fb8, flowers: [0xff8ad0, 0x8ae0ff, 0xffffff, 0xffe070] },
   overworld: { grass: 0x5bcf3a, grass2: 0x3fae2c, leaf: [0x3fc23f, 0x5ad64a, 0x2ea83a], trunk: 0x8a5a2e, rock: 0xc2ac8a, rock2: 0x9a8668, stone: 0xe6d8bf, stone2: 0xb8a68a, pipe: 0x22b83a, pipe2: 0x14902a, roof: 0xe8312a, wood: 0x9a6634, accent: 0xffd21a, crystal: 0x6fe6ff, cap: 0xe8202a, flowers: [0xff4060, 0xffd21a, 0xffffff, 0xff8a1e] },
@@ -1590,7 +1591,7 @@ function bannerMat(i) {
 // ---------------------------------------------------------------------------
 //  Ayudas de decorado k1: ladrillo, vapor, cristal caliente
 // ---------------------------------------------------------------------------
-const BRICK = { port: 0xc8c4b8, city: 0x7a80a0, overworld: 0xd9cdb8, forest: 0xb0a088, underground: 0x5a5f8f, castle: 0x5a5262 };
+const BRICK = { sea: 0xa8b8b0, port: 0xc8c4b8, city: 0x7a80a0, overworld: 0xd9cdb8, forest: 0xb0a088, underground: 0x5a5f8f, castle: 0x5a5262 };
 function brickTexture() {
   return cached('tex_brick', () => {
     const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N;
@@ -1850,6 +1851,32 @@ function sceneryParts(type, theme, variant = null) {
       for (let i = 0; i < 9; i++) m.add(hoja, T.leaf[i % 3], SLOT.LEAF, [p[0], p[1], p[2]], [0, i / 9 * TAU, 0], 1 + (i % 2) * 0.18);
       for (let i = 0; i < 3; i++) m.add(G.sphere(8, 6), 0x7a5230, SLOT.WOOD, [p[0] + Math.cos(i * 2.1) * 0.25, p[1] - 0.2, Math.sin(i * 2.1) * 0.25], null, 0.18);
       mat = MAT.wind; break;
+    }
+    case 'coral': {         // coral ramificado
+      const cs = [0xff6f8a, 0xff9a4a, 0xc77dff]; let n = 0;
+      const rama = (p, an, giro, l, r, k) => { const q = [p[0] + Math.sin(an) * Math.cos(giro) * l, p[1] + Math.cos(an) * l, p[2] + Math.sin(an) * Math.sin(giro) * l]; m.link(G.cyl(0.75, 1, 6), cs[n % 3], SLOT.SATIN, p, q, r); if (!k) { m.add(G.sphere(6, 5), cs[n % 3], SLOT.SATIN, q, null, r * 0.95); return; } for (let i = 0; i < 2 + (k > 1 ? 1 : 0); i++) rama(q, 0.25 + R() * 0.55, giro + i * 2.4 + R(), l * 0.72, r * 0.72, k - 1); };
+      for (n = 0; n < 3; n++) rama([Math.cos(n * 2.1) * 0.8, -0.2, Math.sin(n * 2.1) * 0.8], 0.2, n * 2.1, 1.15, 0.24, 2);
+      break;
+    }
+    case 'coralB': {        // esponjas de tubo y coral cerebro
+      for (let i = 0; i < 6; i++) { const h = 1 + R() * 1.7, a = i * 1.05, x = Math.cos(a) * 0.75, z = Math.sin(a) * 0.75, c = i % 2 ? 0xffc93a : 0xff8ad0; m.add(G.cyl(1, 0.72, 10), c, SLOT.SATIN, [x, h / 2 - 0.1, z], null, [0.36, h, 0.36]); m.add(G.cyl(1, 1, 10), 0x7a2f58, SLOT.SATIN, [x, h - 0.09, z], null, [0.25, 0.02, 0.25]); }
+      m.add(G.sphere(12, 8), 0x4fd6b8, SLOT.SATIN, [1.7, 0.35, 0.4], null, [0.95, 0.75, 0.95]); m.add(G.sphere(10, 7), 0x8f7dff, SLOT.SATIN, [-1.5, 0.25, -0.7], null, [0.75, 0.55, 0.75]);
+      break;
+    }
+    case 'alga': {          // algas altas que se mecen
+      const hoja = cached('hojaAlga', () => { const g = new THREE.PlaneGeometry(0.42, 1, 1, 7).translate(0, 0.5, 0), a = g.attributes.position; for (let i = 0; i < a.count; i++) { const y = a.getY(i); a.setX(i, a.getX(i) * (1 - y * y * 0.85) + Math.sin(y * 7) * 0.09); a.setZ(i, Math.cos(y * 6) * 0.07); } const b = g.clone().rotateY(PI); g.computeVertexNormals(); b.computeVertexNormals(); return mergePlain([g, b]); });
+      for (let i = 0; i < 9; i++) m.add(hoja, T.leaf[i % 3], SLOT.LEAF, [Math.cos(i * 2.4) * (0.2 + i * 0.09), -0.1, Math.sin(i * 2.4) * (0.2 + i * 0.09)], [0, i * 1.3, 0], [1.3, 3.4 + R() * 3.2, 1.3]);
+      mat = MAT.wind; break;
+    }
+    case 'concha': {        // almeja gigante con perla
+      m.add(G.hemi(16, 6), 0xf3dcc4, SLOT.SATIN, [0, 0.55, 0], [PI, 0, 0], [1.5, 0.6, 1.2]); m.add(G.hemi(16, 6), 0xffb6a0, SLOT.SATIN, [0, 0.85, -0.75], [-0.95, 0, 0], [1.5, 0.6, 1.2]);
+      for (let i = -2; i <= 2; i++) m.link(G.cyl(1, 1, 5), 0xe59a86, SLOT.SATIN, [i * 0.18, 0.75, -1.25], [i * 0.55, 1.85, -0.55], 0.06);
+      m.add(G.sphere(14, 10), 0xffffff, SLOT.GLOSS, [0, 0.85, 0.1], null, 0.4); break;
+    }
+    case 'pez': {           // pez pequeño, mira hacia +X
+      m.add(G.sphere(10, 7), 0xffa62e, SLOT.SATIN, [0, 0, 0], null, [0.75, 0.42, 0.2]); m.add(G.sphere(8, 6), 0xffffff, SLOT.SATIN, [0.12, 0, 0], null, [0.12, 0.42, 0.21]);
+      m.add(G.cone(4), 0xff7d3a, SLOT.SATIN, [-0.85, 0, 0], [0, 0, -PI / 2], [0.4, 0.5, 0.06]); m.add(G.cone(4), 0xff7d3a, SLOT.SATIN, [-0.05, 0.46, 0], null, [0.3, 0.3, 0.05]);
+      for (const s of [-1, 1]) m.add(G.sphere(6, 5), 0x10202c, SLOT.GLOSS, [0.5, 0.08, s * 0.13], null, 0.07); break;
     }
     case 'grua': {          // grúa pórtico: la pluma sale hacia +Z
       const c = 0xe8472a, b = 0xf4f1e6, L = (p, q, r = 0.28, col = c) => m.link(G.cyl(1, 1, 6), col, SLOT.PAINT, p, q, r);

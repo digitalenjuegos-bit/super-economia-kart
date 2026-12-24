@@ -10,7 +10,11 @@ async function fb(ruta, method = 'GET', v) {
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.status === 204 ? null : r.json();
 }
-export const getSala = () => fb('/viva');
+/* La sala que ya pide cada equipo trae también a quién mira la cámara del docente (viva/mira): no cuesta una consulta más */
+let alMira = null; export const alMirar = f => { alMira = f; };
+export const getSala = async () => { const v = await fb('/viva'); if (alMira) try { alMira(v && v.id ? v.mira || '' : ''); } catch (e) { /* solo adorno */ } return v; };
+export const saveVista = v => fb('/vista', 'PUT', v);
+export const getVista = () => fb('/vista');
 export const getSalaId = () => fb('/viva/id');
 export const getSalaQuien = () => fb('/quien');
 export const abrirSala = viva => fb('', 'PUT', { viva });

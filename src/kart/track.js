@@ -14,6 +14,7 @@ export const THEME_LOOK = {
   underground: { wall: 'crystal', wallA: 0x5a4aa8, wallB: 0x3b8fd8, off: 'rock', ground: 0x2a2440 },
   port: { wall: 'barrera', wallA: 0xf2b81e, wallB: 0x26303c, off: 'sand', ground: 0x9aa0a4 },
   city: { wall: 'barrera', wallA: 0x5a6484, wallB: 0x454e6c, off: 'rock', ground: 0x2c3046 },
+  sea: { wall: 'barrera', wallA: 0xff7d62, wallB: 0xfff1dc, off: 'sand', ground: 0xcdbf94 },
   castle: { wall: 'stone', wallA: 0x6d6a78, wallB: 0x58556a, off: 'lava', ground: 0x2a1a1a },
 };
 
@@ -127,7 +128,7 @@ export function buildTrack(def, tex, theme, opts = {}) {
   const hw = (i) => T.hw[i];
   res.road = ribbon((i) => -hw(i), hw, asphalt, { cols: 5, vLen: W0 / 2.5, uRep: 2.5 });
   // líneas de borde (0,4 m) y línea central discontinua (3 m de raya cada 6 m)
-  const LC = { overworld: [0xf4f4ee, 0], forest: [0xf6ead0, 0], underground: [0xbfeeff, 0.22], castle: [0xffd8a8, 0.34], port: [0xfff6dc, 0], city: [0xd8f4ff, 0.42] }[theme] || [0xf2f2ea, 0];
+  const LC = { overworld: [0xf4f4ee, 0], forest: [0xf6ead0, 0], underground: [0xbfeeff, 0.22], castle: [0xffd8a8, 0.34], port: [0xfff6dc, 0], city: [0xd8f4ff, 0.42], sea: [0xeafffb, 0.3] }[theme] || [0xf2f2ea, 0];
   const lineM = mat({ color: LC[0], emissive: LC[0], emissiveIntensity: LC[1], roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   ribbon((i) => -hw(i) + 0.25, (i) => -hw(i) + 0.65, lineM, { dy: 0.012 });
   ribbon((i) => hw(i) - 0.65, (i) => hw(i) - 0.25, lineM, { dy: 0.012 });

@@ -12,6 +12,7 @@ export function rng(seed) {
 }
 
 export const SKY = {
+  sea: { stops: ['#58dcea', '#0e86c0', '#0a5c98'], fog: '#0d679f', sun: '#eafff4', sunDir: [0.25, 0.92, 0.2], fogNear: 45, fogFar: 340, hemiSky: 0xa8e4ff, hemiGround: 0x3f6f8a, hemi: 1.15, sunI: 2.5, exposure: 1.0 },
   overworld: { stops: ['#2f7fe8', '#6fb4ff', '#cfe9ff'], fog: '#bfe0ff', sun: '#fff4d6', sunDir: [0.45, 0.62, 0.35], fogNear: 120, fogFar: 950, hemiSky: 0xcfe6ff, hemiGround: 0x6a8a40, hemi: 1.2, sunI: 3.4, exposure: 1.0 },
   forest: { stops: ['#3a2a7a', '#c4588a', '#ffb27a'], fog: '#f0a888', sun: '#ffc078', sunDir: [-0.55, 0.22, 0.5], fogNear: 90, fogFar: 760, hemiSky: 0xffc8a8, hemiGround: 0x4a3a40, hemi: 1.0, sunI: 3.2, exposure: 1.05 },
   underground: { stops: ['#05040e', '#140f32', '#2a1d5a'], fog: '#1c1440', sun: '#a8b8ff', sunDir: [0.2, 0.9, 0.3], fogNear: 60, fogFar: 420, hemiSky: 0x8a90ff, hemiGround: 0x2a1a3a, hemi: 1.1, sunI: 1.6, exposure: 1.15 },
@@ -80,7 +81,7 @@ export class Backdrop {
     this.group.add(this.sky); this.disposables.push(this.sky.geometry, this.skyMat);
 
     // ---------- nubes
-    if (theme !== 'underground') {
+    if (theme !== 'underground' && theme !== 'sea') {
       const ct = cloudTexture(); this.disposables.push(ct);
       const cols = { overworld: 0xffffff, forest: 0xffc0b0, castle: 0x3a3050, city: 0x5a4a8a };
       const cm = new THREE.SpriteMaterial({ map: ct, color: cols[theme] || 0xffffff, fog: false, depthWrite: false, transparent: true, opacity: theme === 'castle' || theme === 'city' ? 0.5 : 0.95 });
@@ -103,11 +104,11 @@ export class Backdrop {
     }
 
     // ---------- montañas lejanas (anillo low-poly)
-    const mcol = { overworld: 0x6f8fb8, forest: 0x6a4a7a, underground: 0x231a40, castle: 0x1e1424, port: 0x7f9fb4, city: 0x2a2450 }[theme];
+    const mcol = { overworld: 0x6f8fb8, forest: 0x6a4a7a, underground: 0x231a40, castle: 0x1e1424, port: 0x7f9fb4, city: 0x2a2450, sea: 0x14688e }[theme];
     const mg = new THREE.ConeGeometry(1, 1, 7, 1).translate(0, 0.5, 0);
     const mm = new THREE.MeshStandardMaterial({ color: mcol, roughness: 1, flatShading: true });
     this.disposables.push(mg, mm);
-    const nm = theme === 'underground' || theme === 'city' ? 0 : theme === 'port' ? 26 : 46;
+    const nm = theme === 'underground' || theme === 'city' || theme === 'sea' ? 0 : theme === 'port' ? 26 : 46;
     if (nm) {
       const im = new THREE.InstancedMesh(mg, mm, nm);
       for (let k = 0; k < nm; k++) {
@@ -143,6 +144,7 @@ export class Backdrop {
     if (theme === 'castle') this._castle(trackRes, Rr, models);
     if (theme === 'port') this._puerto(trackRes, Rr, models);
     if (theme === 'city') this._ciudad(trackRes, Rr, models);
+    if (theme === 'sea') this._arrecife(trackRes, Rr, models);
 
     // ---------- decorado de la pista + decorado denso
     this._scenery(def, trackRes, models, Rr);
@@ -237,6 +239,25 @@ export class Backdrop {
     inst.commit(); this.inst.push(inst);
   }
 
+  /* Arrecife: superficie del agua vista desde abajo, barco hundido y cardúmenes que giran */
+  _arrecife(tr, Rr, models) {
+    const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#2fa8d0'; x.fillRect(0, 0, 256, 256);
+    for (let k = 0; k < 90; k++) { const X = Rr() * 256, Y = Rr() * 256, w = 14 + Rr() * 34; x.strokeStyle = `rgba(240,255,255,${0.2 + Rr() * 0.5})`; x.lineWidth = 1 + Rr() * 3; for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { x.beginPath(); x.ellipse(X + ox, Y + oy, w * 0.5, w * 0.28, k, 0, 4.4); x.stroke(); } }
+    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(26, 26);
+    const mt = new THREE.MeshBasicMaterial({ map: tx, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }), pl = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2), mt);
+    pl.position.set(this.center.x, tr.maxY + 48, this.center.z); this.group.add(pl); this.disposables.push(tx, mt, pl.geometry); this.agua = tx;
+    const T = this.T, lejos = (r0, r1, min) => { for (let k = 0; k < 80; k++) { const a = Rr() * 6.283, r = tr.radius * (r0 + Rr() * (r1 - r0)), px = this.center.x + Math.cos(a) * r, pz = this.center.z + Math.sin(a) * r; if (Math.abs(T.project(px, pz, -1).lat) > min) return [px, pz]; } return null; };
+    const barco = this._protoFor('barco', 'port', models), s = lejos(0.1, 1.0, 38);
+    if (barco && s) { barco.position.set(s[0], tr.minY - 2.5, s[1]); barco.rotation.set(0.32, Rr() * 6.28, 0.1); barco.scale.setScalar(0.85); this.group.add(barco); }
+    const pez = this._protoFor('pez', 'sea', models); this.peces = []; if (!pez) return;
+    for (let k = 0; k < 10; k++) {
+      T.pointAt((k + 0.3 + Rr() * 0.4) / 10 * T.length, (k % 2 ? 1 : -1) * (15 + Rr() * 9), _o); const g = new THREE.Group(), n = 14, inst = new Instanced(pez, n, g), R = 7 + Rr() * 6;
+      g.position.set(_o.x, _o.y + 7.5 + Rr() * 4, _o.z); this.group.add(g);
+      for (let j = 0; j < n; j++) { const a = j / n * 2.2 + Rr() * 0.12, r = R + (Rr() - 0.5) * 4; _p.set(Math.cos(a) * r, (Rr() - 0.5) * 3, Math.sin(a) * r); _q.setFromEuler(_e.set(0, -a - Math.PI / 2, 0)); const z = 1.3 + Rr() * 0.8; _s.set(z, z, z); _m.compose(_p, _q, _s); inst.set(j, _m); }
+      inst.commit(); this.inst.push(inst); this.peces.push({ g, v: 0.18 + Rr() * 0.2, y: g.position.y, f: Rr() * 6 });
+    }
+  }
+
   /* Ciudad: anillo de edificios altos con ventanas encendidas */
   _ciudad(tr, Rr, models) {
     for (const [tipo, n, r0, r1, alto] of [['edificio', 44, 70, 230, 2.0], ['edificioB', 44, 90, 330, 2.6]]) {
@@ -285,8 +306,8 @@ export class Backdrop {
       place.push({ type: s.type, x: _o.x, y: Math.max(_o.y, T.py[i] - 0.5), z: _o.z, yaw, s: sc });
     }
     // decorado denso procedural
-    const fill = { overworld: ['tree', 'tree', 'tree', 'flowerBed', 'rock', 'tree'], forest: ['tree', 'tree', 'tree', 'tree', 'rock', 'flowerBed'], underground: ['crystal', 'rock', 'crystal', 'rock'], castle: ['rock', 'torch', 'rock', 'lavaFall'], port: ['contenedores', 'cajas', 'palma', 'cajas', 'contenedores', 'palma'], city: ['edificio', 'tree', 'edificioB', 'tree', 'farola'] }[theme] || ['tree'];
-    const step = theme === 'forest' ? 5 : theme === 'port' || theme === 'city' ? 10 : 7;
+    const fill = { sea: ['coral', 'alga', 'coralB', 'alga', 'rock', 'coral', 'concha'], overworld: ['tree', 'tree', 'tree', 'flowerBed', 'rock', 'tree'], forest: ['tree', 'tree', 'tree', 'tree', 'rock', 'flowerBed'], underground: ['crystal', 'rock', 'crystal', 'rock'], castle: ['rock', 'torch', 'rock', 'lavaFall'], port: ['contenedores', 'cajas', 'palma', 'cajas', 'contenedores', 'palma'], city: ['edificio', 'tree', 'edificioB', 'tree', 'farola'] }[theme] || ['tree'];
+    const step = theme === 'forest' ? 5 : theme === 'sea' ? 8 : theme === 'port' || theme === 'city' ? 10 : 7;
     for (let d = 0; d < T.length; d += step) {
       for (const side of [-1, 1]) {
         if (Rr() < 0.35) continue;
@@ -295,7 +316,7 @@ export class Backdrop {
         T.pointAt(d + Rr() * step, side * base, _o);
         // evita otras partes de la pista
         const type = fill[Math.floor(Rr() * fill.length)];
-        const sc2 = 0.75 + Rr() * 0.6;
+        const sc2 = (0.75 + Rr() * 0.6) * (theme === 'sea' ? 1.5 : 1);
         if (!clear(_o.x, _o.z, radOf(type) * sc2 * 0.8)) continue;
         if (theme === 'castle') { const p = T.project(_o.x, _o.z, -1); if (Math.abs(p.lat) > T.hw[p.i] + 14) continue; }
         place.push({ type, x: _o.x, y: theme === 'castle' ? tr.lavaY + 0.5 : Math.max(tr.minY - 1.5, _o.y - 0.1), z: _o.z, yaw: theme === 'port' || theme === 'city' ? Math.atan2(_o.tx, _o.tz) + Math.round(Rr() * 4) * 1.5708 : Rr() * 6.28, s: sc2, fill: true });
@@ -389,11 +410,17 @@ export class Backdrop {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals();
-    const tx = this.G.tex && this.G.tex.rock ? this.G.tex.rock.clone() : null;
+    const mar = this.theme === 'sea', tx = !mar && this.G.tex && this.G.tex.rock ? this.G.tex.rock.clone() : null;
     if (tx) { tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.needsUpdate = true; this.disposables.push(tx); }
-    const m = new THREE.MeshStandardMaterial({ map: tx, color: this.theme === 'underground' ? 0x6a5a9a : 0x8a7a6a, roughness: 0.95, side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; this.group.add(mesh);
+    const m = mar ? new THREE.MeshStandardMaterial({ color: 0xbff6ff, transparent: true, opacity: 0.2, roughness: 0.08, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false })   /* túnel de cristal: se ve el mar */
+      : new THREE.MeshStandardMaterial({ map: tx, color: this.theme === 'underground' ? 0x6a5a9a : 0x8a7a6a, roughness: 0.95, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = !mar; this.group.add(mesh);
     this.disposables.push(g, m);
+    if (mar) {   /* costillas que sostienen el cristal */
+      const rg = new THREE.TorusGeometry(1, 0.03, 6, 26, Math.PI), rm = new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.4, emissive: 0x2fb8d8, emissiveIntensity: 0.25 }), nr = Math.floor((d1 - d0) / 12) + 1, ri = new THREE.InstancedMesh(rg, rm, nr);
+      for (let k = 0; k < nr; k++) { T.pointAt(d0 + k * 12, 0, _o); const i = _o.i, R = (isFinite(T.wallL[i]) ? T.wallL[i] : T.hw[i] + 4) + 1.2; _p.set(_o.x, T.py[i] - 0.3, _o.z); _q.setFromEuler(_e.set(0, Math.atan2(_o.tx, _o.tz), 0)); _s.set(R, R * 0.55, 6); _m.compose(_p, _q, _s); ri.setMatrixAt(k, _m); }
+      ri.frustumCulled = false; this.group.add(ri); this.disposables.push(rg, rm);
+    }
     // lámparas en el techo
     const lg = new THREE.BoxGeometry(0.5, 0.18, 1.6), lm = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.0, 1.4) });
     const n = Math.floor((d1 - d0) / 7), li = new THREE.InstancedMesh(lg, lm, Math.max(1, n * 2));
@@ -411,6 +438,7 @@ export class Backdrop {
   }
 
   update(dt, t, focus) {
+    if (this.agua) { this.agua.offset.set(t * 0.012, t * 0.008); for (const c of this.peces) { c.g.rotation.y = -t * c.v; c.g.position.y = c.y + Math.sin(t * 0.7 + c.f) * 0.8; } }
     this.skyMat.uniforms.t.value = t;
     if (this.moon) this.moon.lookAt(this.G.cam.cam.position);
     this.sky.position.copy(this.G.cam.cam.position);

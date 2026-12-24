@@ -171,6 +171,7 @@ export class KartGame {
     for (const l of this.track.startLights) l.emissiveIntensity = 0.05;
     this.cam.snapBehind(this.player.k);
     if (this.attract) this.setAttractMode(true);
+    if (this.visor) { this._go(true); for (const g of this.gates.list) { g.state = 'hidden'; this.gates._applyState(g, true); } }
     this._sendMinimap(true);
     this._hud(true);
     // dibuja y espera el primer frame
@@ -190,6 +191,28 @@ export class KartGame {
   }
   /* Lo que hace falta para retomar la pista. null antes de cruzar la salida */
   punto() { const k = this.player && this.player.k; return k && this.T && this.state === 'race' && k.progress > this.T.length ? { p: Math.round(k.progress), ls: Math.round(this._lapStart || 0), laps: this.lapTimes.slice() } : null; }
+
+  /* ---- Cámara del docente ----
+     Envío: [avance m, lado m] de cada kart en orden de parrilla; del jugador, además, giro respecto a la pista, volante y derrape */
+  paraCamara() {
+    const P = this.player, T = this.T; if (!P || !T || this.state === 'idle') return null;
+    const k = P.k, i = Math.max(0, k.i); let g = k.yaw - Math.atan2(T.tx[i], T.tz[i]); g = Math.atan2(Math.sin(g), Math.cos(g));
+    return { g: +g.toFixed(2), v: +k.steerS.toFixed(1), d: k.drift, r: this.racers.map((R) => [+R.k.progress.toFixed(1), +R.k.lat.toFixed(1)]) };
+  }
+  /* Visor: pinta la carrera de otro equipo con lo que entregue leer(dt) → { g, v, d, r, salto }. No simula, no suena y no muestra portales */
+  setVisor(leer) { this.visor = leer; SILENT = true; this.input.enabled = false; }
+  _moverVisor(dt) {
+    const s = this.visor(dt); if (!s || !this.track) return;
+    const T = this.T, L = T.length, sd = T.startIndex * T.step;
+    this.racers.forEach((R, n) => {
+      const q = s.r[n]; if (!q) return; const k = R.k, antes = k.progress;
+      placeKart(k, T, T.wrapDist(q[0] % L + sd), q[1], Math.floor(q[0] / L));
+      const v = dt > 0 ? (q[0] - antes) / dt : 0; k.fwd = R._v = s.salto || Math.abs(v) > 60 ? 0 : (R._v || 0) + (v - (R._v || 0)) * Math.min(1, dt * 5);
+      if (R.isPlayer) { k.yaw += s.g; k.steerS = s.v; k.drift = s.d; }
+    });
+    if (s.salto) this.cam.snapBehind(this.player.k);
+    this._updatePositions();
+  }
 
   /* Carrera en línea: el tiempo es el mismo para todos. No se detiene si la ventana queda oculta, y un equipo lento
      no corre en cámara lenta: el tiempo que faltó se simula sin dibujar. */
@@ -360,7 +383,7 @@ export class KartGame {
     if (this.enVivo && dt > 0.05 && this.track) this._alDia(dt - 0.05);
     if (dt > 0.05) dt = 0.05;
     dt *= this.qaTimeScale || 1; // solo QA
-    this.input.enabled = !this.paused && !this.freeze && this.state !== 'idle' && !this.attract;
+    this.input.enabled = !this.paused && !this.freeze && this.state !== 'idle' && !this.attract && !this.visor;
     this.input.poll();
     if (this.track) {
       const live = !this.paused;
@@ -368,7 +391,8 @@ export class KartGame {
       // escala temporal: congelado (pregunta), cámara lenta (portal)
       this.slowmo += (this.slowTarget - this.slowmo) * Math.min(1, dt * 4);
       const simDt = live && !this.freeze ? dt * this.slowmo : 0;
-      if (simDt > 0) {
+      if (this.visor) this._moverVisor(simDt);
+      else if (simDt > 0) {
         const n = Math.ceil(simDt / SUB), h = simDt / n;
         for (let s = 0; s < n; s++) this._step(h);
       }

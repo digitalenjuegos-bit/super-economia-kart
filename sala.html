@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="src/sala/circuito.css">
 <link rel="stylesheet" href="src/sala/podio.css">
 <link rel="stylesheet" href="src/sala/apertura.css">
+<link rel="stylesheet" href="src/sala/camara.css">
 </head>
 <body class="ev-page ev-live sala-pag">
 <main class="lv-wrap">
@@ -52,6 +53,6 @@
     <p class="sala-red" id="sRed"></p>
   </div>
 </main>
-<script type="module">import { iniciarSalaDocente } from './src/sala/sala-docente.js'; import { crearCircuito } from './src/sala/circuito.js'; import { crearPodio } from './src/sala/podio.js'; import { montarApertura } from './src/sala/apertura.js'; import { calificadorKart } from './src/sala/calificador.js'; iniciarSalaDocente({ mapa: crearCircuito(), calificador: calificadorKart(), podio: crearPodio() }); montarApertura();</script>
+<script type="module">import { iniciarSalaDocente } from './src/sala/sala-docente.js'; import { crearCircuito } from './src/sala/circuito.js'; import { crearPodio } from './src/sala/podio.js'; import { conCamara } from './src/sala/camara.js'; import { montarApertura } from './src/sala/apertura.js'; import { calificadorKart } from './src/sala/calificador.js'; iniciarSalaDocente({ mapa: conCamara(crearCircuito()), calificador: calificadorKart(), podio: crearPodio() }); montarApertura();</script>
 </body>
 </html>

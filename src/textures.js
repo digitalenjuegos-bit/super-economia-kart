@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 
 export const PX = 16;
-export const THEMES = ['overworld', 'forest', 'underground', 'castle', 'port', 'city'];
+export const THEMES = ['overworld', 'forest', 'underground', 'castle', 'port', 'city', 'sea'];
 
 // ---------------------------------------------------------------------
 //  Utilidades
@@ -249,6 +249,14 @@ const FONT = "'Arial Black', 'Arial Rounded MT Bold', 'Helvetica Neue', Impact, 
 
 // --- paletas por tema -------------------------------------------------
 const KP = {
+  sea: {
+    asphalt: '#3a4a66', grain: 1, road: 'road', curb: ['#ff7d62', '#fff6e4'], curbStyle: 'paint',
+    grass: { base: ['#1f7a62', '#2a9a78', '#46b892'], blades: ['#1a6a54', '#248a6a', '#38a884', '#5ac8a0', '#8ae0bc'], flowers: ['#ff9ac0', '#ffe07a', '#ffffff', '#ff8a5a'] },
+    sand: ['#c8b888', '#ddcf9f', '#f0e6bf'], rock: ['#4a6672', '#5f7f8b', '#7f9fa8'], dirt: ['#7a6e58', '#948870', '#b0a688'],
+    crystal: ['#2be0ff', '#ff8ad0', '#d8fffa'],
+    sky: [[0, '#58dcea'], [0.55, '#0e86c0'], [1, '#0a5c98']], fog: '#0d679f', sun: '#eafff4',
+    crowdShirts: ['#ff7d62', '#ffd23f', '#ffffff', '#18c8c0', '#ff8ad0', '#4a7aff', '#8a5cff'],
+  },
   port: {
     asphalt: '#596069', grain: 1, road: 'road', curb: ['#1f6fb8', '#f7f4ea'], curbStyle: 'paint',
     grass: { base: ['#2f8f2a', '#49b234', '#7ad24a'], blades: ['#2a7d22', '#3fa52c', '#5cc23a', '#8ee05a', '#b6f07a'], flowers: ['#ffffff', '#ffe23a', '#ff6f9c', '#ff4040'] },

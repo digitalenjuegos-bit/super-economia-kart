@@ -1,0 +1,62 @@
+/* Cámara del docente en la sala: ocupa el lugar del circuito y sigue al piloto elegido. Envuelve el dibujo del circuito, que es
+   por donde la sala entrega los jugadores, para no tocar la sala común. El 3D vive en un marco aparte (camara.html) que solo
+   existe mientras la cámara está abierta. */
+import { saveSalaCampo, getVista } from './store.js';
+const LEER = 800, LATIDO = 6000, $ = id => document.getElementById(id);
+
+export function conCamara(mapa) {
+  let js = [], monte = null, barra = null, caja = null, marco = null, yo = '', cont = 0, vuelta = 0, latido = 0, n = -1, cambio = 0, lista = false;
+  const sirven = () => js.filter(j => !(j.llegada > 0) && !j.fin), nombre = () => (js.find(j => j.id === yo) || {}).nombre || '';
+  function montarBarra() {
+    barra = document.createElement('div'); barra.className = 'cam-barra';
+    barra.innerHTML = '<button class="ev-btn azul xs" type="button" data-c="ver">🎥 VER CÁMARA</button><span class="cam-elige" hidden><button class="ev-btn azul xs" type="button" data-c="-1" aria-label="Piloto anterior">◀</button><b></b><button class="ev-btn azul xs" type="button" data-c="1" aria-label="Piloto siguiente">▶</button><button class="ev-btn gris xs" type="button" data-c="cerrar">VOLVER AL CIRCUITO</button></span><small></small>';
+    monte.parentElement.before(barra);
+    barra.addEventListener('click', e => { const c = e.target.dataset.c; if (!c) return; if (c === 'ver') { const l = sirven(); if (l.length) mirar(l[0].id); } else if (c === 'cerrar') salir(); else pasar(+c); });
+    /* Las filas de la tabla están en el mismo orden que los jugadores */
+    $('sTabla').addEventListener('click', e => { const li = e.target.closest('li'), j = li && js[[...$('sTabla').children].indexOf(li)]; if (j && !(j.llegada > 0) && !j.fin) mirar(j.id); });
+  }
+  function pasar(d) { const l = sirven(); if (!l.length) return; const i = l.findIndex(j => j.id === yo); mirar(l[(i < 0 ? 0 : i + d + l.length) % l.length].id); }
+  const avisar = t => { if (caja) { const p = caja.querySelector('p'); p.textContent = t; p.hidden = !t; } };
+  const pedir = () => { latido = performance.now(); return saveSalaCampo('mira', yo ? yo + '|' + (++cont) : null).catch(() => {}); };
+  function mirar(id) {
+    if (!monte || !js.some(j => j.id === id)) return;
+    yo = id; n = -1; cambio = performance.now(); lista = false;
+    if (!caja) {
+      caja = document.createElement('div'); caja.className = 'cam-caja'; caja.innerHTML = '<iframe title="Cámara del piloto" tabindex="-1" src="' + new URL('./camara.html', import.meta.url).href + '"></iframe><div class="cam-nombre"></div><p></p>';
+      marco = caja.querySelector('iframe'); monte.before(caja); monte.parentElement.classList.add('con-camara'); const v = ++vuelta; leer(v);
+    }
+    caja.classList.add('cambia'); avisar('Conectando con ' + nombre() + '…'); pedir(); pintarBarra();
+  }
+  function cerrar() {
+    if (!caja) return; vuelta++; yo = ''; caja.remove(); caja = marco = null; monte.parentElement.classList.remove('con-camara'); pintarBarra();
+  }
+  const salir = () => { const estaba = !!caja; cerrar(); if (estaba) pedir(); };
+  addEventListener('message', e => { if (marco && e.source === marco.contentWindow && e.data.camara === 'lista' && e.data.id === yo) { lista = true; caja.classList.remove('cambia'); } });
+  async function leer(v) {
+    while (v === vuelta) {
+      if (performance.now() - latido > LATIDO) pedir();
+      try {
+        const x = JSON.parse((await getVista()) || 'null'); if (v !== vuelta) return;
+        if (x && x.id === yo && x.n !== n) { n = x.n; cambio = performance.now(); if (x.m && x.m.length) marco.contentWindow.postMessage(x, location.origin); avisar(x.fase === 'lee' ? 'Leyendo una pregunta' : x.fase === 'entre' ? 'Preparando la siguiente pista' : x.fase === 'fin' ? 'Terminó su carrera' : lista ? '' : 'Conectando con ' + nombre() + '…'); }
+        else if (performance.now() - cambio > 12000) avisar('Sin imagen de ' + nombre() + '. Puede que no tenga internet o deba recargar el juego.');
+      } catch (e) { if (performance.now() - cambio > 12000) avisar('Sin conexión con la sala'); }
+      await new Promise(r => setTimeout(r, LEER));
+    }
+  }
+  function pintarBarra() {
+    if (!barra) return; const hay = sirven().length > 0; barra.hidden = !caja && !hay;
+    barra.querySelector('[data-c=ver]').hidden = !!caja; barra.querySelector('.cam-elige').hidden = !caja; barra.querySelector('b').textContent = nombre();
+    barra.querySelector('small').textContent = caja ? 'También puedes pulsar un nombre de la tabla' : 'o pulsa un nombre de la tabla';
+    if (caja) { const j = js.find(x => x.id === yo); caja.querySelector('.cam-nombre').textContent = j ? j.pos + '.º  ' + j.nombre : ''; }
+    [...$('sTabla').children].forEach((li, i) => li.classList.toggle('en-camara', !!caja && !!js[i] && js[i].id === yo));
+  }
+  return {
+    montar(c) { monte = c; mapa.montar(c); montarBarra(); },
+    pintar(l, sala, tono) {
+      js = l; mapa.pintar(l, sala, tono);
+      if (sala.estado === 'fin') { salir(); barra.hidden = true; return; }
+      if (caja && !js.some(j => j.id === yo)) salir(); else setTimeout(pintarBarra);          /* la tabla se ordena después del mapa */
+    },
+    limpiar() { js = []; cerrar(); if (barra) barra.hidden = true; mapa.limpiar(); }          /* sala cerrada: no se escribe nada en ella */
+  };
+}

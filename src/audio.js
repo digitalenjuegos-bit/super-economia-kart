@@ -529,6 +529,26 @@ const KART_SONGS = {
     },
   },
 
+  // ------------------------------------------------------------ RACE REEF (original: fondo del mar, fa mayor)
+  raceReef: {
+    name: 'raceReef', bpm: 144, swing: 0.12, bass: 'drive', harm: 'echo:3', counter: 'arp:updown:1:64',
+    drums: 'k--hs-h-k-khs--h', fill: 'k--hs-h-kTsTtTss', crash: true,
+    echo: { beats: 0.75, fb: 0.4, mix: 0.28, lp: 3200 },
+    inst: inst({ ...I.lead50, vol: 0.125, vib: 22, pan: 0.04 }, { ...I.harm12, vol: 0.055, pan: 0.32 }, { ...I.bass, gate: 0.6 }, 0.72, { counter: { duty: 'p12', vol: 0.04, gate: 0.5, pan: -0.35 } }),
+    form: ['A', 'B', 'A', 'C'],
+    sections: {
+      A: { chords: 'F Dm Bb C F Am Bb C7',
+        lead: 'A5:3 C6:3 F6:4 E6:2 C6:4 | D6:3 A5:3 F5:4 A5:6 | Bb5:3 D6:3 F6:2 D6:4 Bb5:4 | C6:6 G5:2 C6:8 | ' +
+              'F6:3 E6:3 C6:2 A5:4 C6:4 | E6:3 C6:3 A5:2 E5:4 A5:4 | D6:2 F6:2 Bb6:4 A6:2 F6:2 D6:4 | E6:4 G6:4 C6:4 r:4' },
+      B: { chords: 'Dm Bb F C Dm Bb Gm C',
+        lead: 'D6:2 F6:2 A6:4 F6:4 D6:4 | F6:3 D6:3 Bb5:2 D6:8 | C6:2 F6:2 A6:4 G6:2 F6:2 C6:4 | G6:6 E6:2 C6:8 | ' +
+              'A6:3 F6:3 D6:2 F6:4 A6:4 | Bb6:3 A6:3 F6:2 D6:4 F6:4 | G6:2 D6:2 Bb5:4 D6:4 G6:4 | E6:3 F6:3 G6:2 C6:8' },
+      C: { chords: 'Bb C Am Dm Bb C F F', counter: 'arp:up:1:68',
+        lead: 'D6:4 F6:4 Bb5:8 | E6:4 G6:4 C6:8 | E6:2 A6:2 E6:4 C6:4 A5:4 | D6:3 F6:3 A6:2 F6:8 | ' +
+              'Bb6:4 F6:4 D6:4 F6:4 | G6:3 E6:3 C6:2 E6:4 G6:4 | A6:6 F6:2 C6:4 A5:4 | F6:8 r:8' },
+    },
+  },
+
   // ------------------------------------------------------------ RACE CITY (original: ciudad de noche, do menor)
   raceCity: {
     name: 'raceCity', bpm: 148, swing: 0, bass: 'gallop', harm: 'echo:3', counter: 'arp:updown:1:66',

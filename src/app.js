@@ -14,6 +14,7 @@ import * as Circuitos from './circuitos.js';
 import * as Salidas from './salidas.js';
 import { textosRetro, descargarPDF } from './retro.js';
 import { entrarSala, avisoCerrada } from './sala/sala.js';
+import { transmitirCamara } from './sala/camara-envio.js';
 import { vigilar, avisoTiempo } from './candado.js';
 import { crearCompaneros } from './sala/companeros.js';
 import { dormirOculto } from './kart/pulso.js';
@@ -818,9 +819,22 @@ async function launchGame(fullName, course) {
   dejarDeVigilar = NO_WRITE || TEST_MODE || S.usaPermiso ? null : vigilar({ leer: Store.getEstado, avisar: t => { if (!detenido()) showToast(t, 6000); }, alCerrar: () => alCerrarSala(true) });
   call('setAttractMode', false);
   if (S.clearedWorlds.length >= WORLDS.length && S.answered.length >= TOTAL_QUESTIONS) { endGame(); return; }   /* se cerró justo al terminar: solo faltaba guardar */
+  /* Los controles se ven siempre antes del primer circuito, mientras se entra a la sala. Con la salida ya dada
+     nadie espera por ellos: la pista carga debajo y la ventana se cierra al empezar el semáforo. */
+  const visto = !S.clearedWorlds.length && !(S.raceClock && S.raceClock.p) ? verControles() : null;
   await unirseASala();
+  if (visto && !(sala && sala.salida)) await visto;
   await startRace(S.worldIndex);
   if (resumed) showToast('Continúas tu Gran Premio: ' + S.answered.length + ' de ' + TOTAL_QUESTIONS + ' portales respondidos.', 4200);
+}
+
+/* ══════════ CONTROLES ANTES DEL PRIMER CIRCUITO ══════════ */
+let cerrarControles = null;
+function verControles() {
+  const m = $('modal-controles'), b = $('btnControles');
+  m.classList.toggle('tactil', matchMedia('(pointer:coarse)').matches); m.hidden = false; $('ctSala').hidden = true;
+  b.disabled = true; setTimeout(() => { b.disabled = false; if (!m.hidden && $('modal-tkey').hidden) b.focus({ preventScroll: true }); }, 600);   /* el ENTER con que se eligió piloto no debe cerrarla */
+  return new Promise(ok => { cerrarControles = () => { cerrarControles = null; m.hidden = true; ok(); }; });
 }
 
 /* ══════════ SALA EN LÍNEA (src/sala) ══════════
@@ -842,9 +856,11 @@ async function verPodio(js, yo) {
 }
 function marcarLlegada() { if (enLinea() && !S.llegadaSala && S.clearedWorlds.length >= WORLDS.length) S.llegadaSala = Math.max(1, Math.round(tiempoSala() / 1000)); }
 async function unirseASala() {
-  if (NO_WRITE || Store.STORE_KIND !== 'firebase') return;
   mode = 'sala';
+  if (NO_WRITE || Store.STORE_KIND !== 'firebase') return;
+  const avisar = setInterval(() => { if (document.querySelector('.sala-espera .sala-n')) { $('ctSala').hidden = false; clearInterval(avisar); } }, 300);
   sala = await entrarSala({ personaje: S.characterId, sesion: { prueba: TEST_MODE, examen: { codigo: EXAM.code || 'original' }, estudiante: { curso: S.course, nombre: S.name, apellido: S.lastname } } });
+  clearInterval(avisar); if (!sala || !sala.salida) $('ctSala').hidden = true;
   if (!sala) return;
   tablero = tableroSala(sala, { alTerminar: s => { call('setEnVivo', false); if (!S.finished) showToast(textoFin(s), 7000); } });
   if (!sala.solo) amigos = crearCompaneros(sala, tablero.caja);
@@ -852,7 +868,15 @@ async function unirseASala() {
   sala.alCerrarse(() => alCerrarSala());
   if (!sala.solo) sala.alPodio(verPodio);
   sala.mover(posicionSala, dormirOculto);
+  if (!sala.solo) transmitirCamara(sala.yoId, estadoCamara);
   if (!sala.solo) { ensureGame(); call('setEnVivo', true); setInterval(() => { if (enLinea() && mode === 'play') $('hudTime').textContent = fmtTime(tiempoSala()); }, 100); }
+}
+/* Lo que ve la cámara del docente: solo dónde van los karts. Nada de la pregunta ni de la respuesta */
+function estadoCamara() {
+  if (!enLinea() || S.finished) return { fase: 'fin' };
+  const corre = mode === 'play' && game && game.track && game.worldIndex === S.worldIndex && $('screen-transition').hidden && !S.clearedWorlds.includes(S.worldIndex);
+  if (!corre) return { fase: S.clearedWorlds.length >= WORLDS.length ? 'fin' : 'entre' };
+  return { fase: game.freeze || cardOpen ? 'lee' : 'corre', pista: track(S.worldIndex).code, puesto: S.worldIndex, piloto: S.characterId, karts: call('paraCamara') };
 }
 /* Parte recorrida de la pista actual (0 a 1). En el motor, la vuelta 1 empieza en progress = largo de la pista */
 function parteDePista() {
@@ -878,7 +902,7 @@ function alCerrarSala(porHora) {
     if (ms > 0) S.gp.push({ w: i, position: pos, timeMs: Math.round(ms / Math.max(0.1, f)), points: GP_POINTS[pos - 1] || 0, lapsMs: ((game && game.lapTimes) || []).slice() });
   }
   if (!completo) saveProgress(true);
-  mode = 'cerrada'; S.cerrada = true;
+  mode = 'cerrada'; S.cerrada = true; if (cerrarControles) cerrarControles();
   pauseGame(); call('setTouchControls', false); hidePowerOffer(); hideBanner(); hideResultToast(); Sound.duck(false); Sound.stopMusic();
   card = null; cardOpen = false; pauseOpen = false; document.body.classList.remove('card-open');
   ['modal-question', 'modal-pause', 'modal-howto', 'screen-transition'].forEach(id => { $(id).hidden = true; });
@@ -931,6 +955,7 @@ async function startRace(i) {
   $('screen-transition').hidden = true;
   resetHudForRace();
   showHud(true); renderHud();
+  if (cerrarControles) { const f = ok && enLinea() ? (sala.inicio - sala.hora()) / 1000 - 4.6 : 0; if (f > 0.2) setTimeout(() => { if (cerrarControles) cerrarControles(); }, f * 1000); else cerrarControles(); }
   if (ok) {
     call('setTouchControls', isTouch());
     resumeGame();
@@ -1390,7 +1415,7 @@ function launchFireworks(duration) {
    la tecla no llega al motor (stopImmediatePropagation). Durante la conducción solo se interceptan P/Esc/M.
    Nunca se bloquea keyup. */
 let titleMusicOn = false;
-function overlayOpen() { return ['modal-rules', 'modal-howto', 'modal-pause', 'modal-tkey', 'screen-transition'].some(id => !$(id).hidden); }
+function overlayOpen() { return ['modal-rules', 'modal-howto', 'modal-controles', 'modal-pause', 'modal-tkey', 'screen-transition'].some(id => !$(id).hidden); }
 document.addEventListener('keydown', e => {
   if (podioMio && podioMio.abierto) return;   /* las teclas son para el podio, no para la pregunta de abajo */
   const k = e.key;
@@ -1400,6 +1425,7 @@ document.addEventListener('keydown', e => {
   if (cardOpen) { e.stopImmediatePropagation(); cardKey(e); return; }
   /* Superpoder: 1, 2 o 3 mientras el recuadro está a la vista */
   if (/^(Digit|Numpad)[123]$/.test(e.code) && !$('powerBox').hidden && !e.repeat) { if (choosePower(+e.code.slice(-1) - 1)) { e.preventDefault(); e.stopImmediatePropagation(); return; } }
+  if (!$('modal-controles').hidden) { e.stopImmediatePropagation(); if (k === 'Escape' && !$('btnControles').disabled && cerrarControles) cerrarControles(); return; }
   if (!$('modal-howto').hidden) { e.stopImmediatePropagation(); if (k === 'Escape') $('modal-howto').hidden = true; return; }
   if (!$('modal-rules').hidden) { e.stopImmediatePropagation(); if (k === 'Escape') closeRulesModal(); return; }
   if (mode === 'play') {
@@ -1432,6 +1458,7 @@ function bindEvents() {
   $('btnHowTo').addEventListener('click', () => { $('modal-howto').hidden = false; Sound.sfx('select'); setTimeout(() => $('btnHowToOk').focus(), 50); });
   const closeHow = () => { $('modal-howto').hidden = true; if (pauseOpen) $('btnPauseControls').focus(); };
   $('btnHowToOk').addEventListener('click', closeHow);
+  $('btnControles').addEventListener('click', () => { Sound.sfx('select'); if (cerrarControles) cerrarControles(); });
   $('btnCloseHowTo').addEventListener('click', closeHow);
   $('modal-howto').addEventListener('click', function (e) { if (e.target === this) closeHow(); });
   $('btnSoundTitle').addEventListener('click', () => setMuted(!localMuted));
