@@ -18,6 +18,7 @@ import { buildTrack } from './track.js';
 import { Backdrop, SKY } from './backdrop.js';
 import { Effects, SpeedLines, LookShader } from './effects.js';
 import { Estelas } from './estelas.js';
+import { Clima } from './clima.js';
 import { ChaseCamera } from './camera.js';
 import { KartInput, isTouchDevice } from './input.js';
 import { Items } from './items.js';
@@ -116,7 +117,7 @@ export class KartGame {
     this.T = this.track.data;
     this.scene.add(this.track.group);
     this.backdrop = new Backdrop(this, def, this.theme, this.track, Models, tex);
-    this._lights();
+    this._lights(); this.clima = this.theme === 'forest' ? new Clima(this) : null;   /* llovizna en el bosque: solo dibuja */
     // corredores
     const chars = Models.CHARACTERS || [];
     const pid = opts.characterId || (chars[0] && chars[0].id) || 'heroe';
@@ -346,6 +347,7 @@ export class KartGame {
   }
 
   _teardown() {
+    if (this.clima) { this.clima.dispose(); this.clima = null; }
     for (const R of this.racers) { this.scene.remove(R.obj); R.obj.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); const m = o.material; (Array.isArray(m) ? m : [m]).forEach((x) => x && x.dispose && x.dispose()); } }); }
     this.racers = []; this.player = null;
     if (this.items) { this.items.dispose(); this.items = null; }
@@ -816,6 +818,7 @@ export class KartGame {
     this.backdrop.update(dt, t, f);
     this.gates.update(dt, t);
     this.effects.update(simDt > 0 ? simDt : (this.freeze ? dt * 0.15 : 0)); this.estelas.cuadro(simDt > 0 ? simDt : 0, this.cam.cam, f, this.calidad.nivel);
+    if (this.clima) this.clima.cuadro(simDt > 0 ? simDt : 0, this.calidad.nivel);
     // líneas de velocidad / desenfoque radial
     const boost = (f.boostT > 0 || f.starT > 0) && !this.attract ? 1 : 0;
     this._boostVis = (this._boostVis || 0) + (boost - (this._boostVis || 0)) * Math.min(1, dt * 5);
