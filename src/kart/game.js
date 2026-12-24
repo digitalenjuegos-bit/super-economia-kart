@@ -17,6 +17,7 @@ import { KP, KMH, makeKart, stepKart, placeKart, collideKarts } from './physics.
 import { buildTrack } from './track.js';
 import { Backdrop, SKY } from './backdrop.js';
 import { Effects, SpeedLines, LookShader } from './effects.js';
+import { Estelas } from './estelas.js';
 import { ChaseCamera } from './camera.js';
 import { KartInput, isTouchDevice } from './input.js';
 import { Items } from './items.js';
@@ -67,7 +68,7 @@ export class KartGame {
     this.composer.addPass(new OutputPass());
     this.calidad = new Calidad(this);
     this.effects = new Effects(this.scene);
-    this.speedLines = new SpeedLines(this.cam.cam);
+    this.speedLines = new SpeedLines(this.cam.cam); this.estelas = new Estelas(this.scene);   /* ondas y cintas: solo dibujan */
     this.pmrem = new THREE.PMREMGenerator(r);
 
     this.input = new KartInput(this.container);
@@ -312,7 +313,7 @@ export class KartGame {
     window.removeEventListener('resize', this._onWin);
     snd(() => Sound.engineStopAll && Sound.engineStopAll());
     this._teardown();
-    this.input.dispose(); this.effects.dispose(); this.speedLines.dispose();
+    this.input.dispose(); this.effects.dispose(); this.estelas.dispose(); this.speedLines.dispose();
     this.pmrem.dispose(); this.bloom.dispose();
     this.composer.renderTarget1.dispose(); this.composer.renderTarget2.dispose();
     this.renderer.dispose(); this.renderer.domElement.remove(); this.bigEl.remove();
@@ -356,7 +357,7 @@ export class KartGame {
     this.hemi = this.sun = this.lavaLight = this.starLight = null;
     if (this.envRT) { this.envRT.dispose(); this.envRT = null; }
     this.scene.environment = null; this.scene.fog = null;
-    this.effects.clear();
+    this.effects.clear(); this.estelas.clear();
     snd(() => Sound.engineStopAll && Sound.engineStopAll());
     this.state = 'idle';
   }
@@ -487,8 +488,9 @@ export class KartGame {
     if (ev.miniTurbo) { this.onBoost(R, ev.miniTurbo); if (me) snd(() => Sound.sfx('miniTurbo')); }
     if (ev.wall > 4) {
       if (me) { snd(() => Sound.sfx('wallBump')); this.cam.shake(Math.min(0.25, ev.wall * 0.02)); }
-      _v.set(k.x, k.y + 0.4, k.z); this.effects.spark(_v.x, _v.y, _v.z, 0xffe0a0, 8, 5);
+      _v.set(k.x, k.y + 0.4, k.z); this.effects.spark(_v.x, _v.y, _v.z, 0xffe0a0, 8, 5); if (me) this.estelas.choque(k, ev.wall);
     }
+    if (ev.land > 4 && me) this.estelas.aterriza(k, ev.land);
     if (ev.land > 6) { this.effects.dust(k.x, k.y, k.z, k.vx, k.vz, 0xc0b8a8); if (me && ev.land > 9) this.cam.shake(0.06); }
     if (ev.offroadEnter && me && k.fwd > 10) snd(() => Sound.sfx('offroad'));
     if (ev.fell) this._startRespawn(R, true);
@@ -593,7 +595,7 @@ export class KartGame {
     if (kind !== 'banana') { k.vy = 5; k.onGround = false; }
     if (kind !== 'star') k.coins = Math.max(0, k.coins - 2);
     R.emotion = 'hit'; R.emoT = 1.6;
-    this.effects.spark(k.x, k.y + 0.8, k.z, kind === 'burn' ? 0xff7020 : 0xffffff, 18, 6);
+    this.effects.spark(k.x, k.y + 0.8, k.z, kind === 'burn' ? 0xff7020 : 0xffffff, 18, 6); this.estelas.golpe(k);
     if (kind === 'burn') for (let j = 0; j < 8; j++) this.effects.smoke(k.x, k.y + 0.5, k.z, 0, 0, 0x333333, 0.6, 1.4);
     if (R.isPlayer && !this.attract) { snd(() => Sound.sfx(kind === 'banana' ? 'bananaSlip' : kind === 'shell' ? 'shellHit' : 'spinOut')); this.cam.shake(0.18); }
   }
@@ -659,7 +661,7 @@ export class KartGame {
     this._endOffer(result);
     return result;
   }
-  onBoost(R, lv = 0) { R._flameT = 0.35; R._flameKind = lv === 1 ? 1 : lv === 3 ? 3 : 0; }
+  onBoost(R, lv = 0) { this.estelas.turbo(R, lv, R.isPlayer); R._flameT = 0.35; R._flameKind = lv === 1 ? 1 : lv === 3 ? 3 : 0; }
   sfx(name, R) { if (R && !R.isPlayer) return; if (this.attract) return; snd(() => Sound.sfx(name)); }
 
   // ---------------------------------------------------------------- dron de rescate — nunca atascado
@@ -772,7 +774,7 @@ export class KartGame {
     if (ok) {
       k.boostT = Math.max(k.boostT, 2.5); k.boostKind = 2; k.coins = Math.min(10, k.coins + 3);
       this.onBoost(P);
-      this.effects.burst(k.x, k.y + 1.2, k.z, 0xffd040, 120, 11);
+      this.effects.burst(k.x, k.y + 1.2, k.z, 0xffd040, 120, 11); this.estelas.acierto(k);
       this.effects.confetti(k.x, k.y + 2, k.z, 180);
       P.emotion = 'happy'; P.emoT = 2.5;
       this._big('¡CORRECTO!', 1.4);
@@ -813,7 +815,7 @@ export class KartGame {
     if (Models.updateModels) { try { Models.updateModels(t); } catch (_) { /* */ } }
     this.backdrop.update(dt, t, f);
     this.gates.update(dt, t);
-    this.effects.update(simDt > 0 ? simDt : (this.freeze ? dt * 0.15 : 0));
+    this.effects.update(simDt > 0 ? simDt : (this.freeze ? dt * 0.15 : 0)); this.estelas.cuadro(simDt > 0 ? simDt : 0, this.cam.cam, f, this.calidad.nivel);
     // líneas de velocidad / desenfoque radial
     const boost = (f.boostT > 0 || f.starT > 0) && !this.attract ? 1 : 0;
     this._boostVis = (this._boostVis || 0) + (boost - (this._boostVis || 0)) * Math.min(1, dt * 5);
