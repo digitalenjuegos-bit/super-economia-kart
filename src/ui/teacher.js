@@ -13,6 +13,7 @@ import { ROSTER as ROSTER_START, ROSTER_INFO } from '../rosterLive.js';
 import { ROSTER as ROSTER_BUILTIN } from '../roster.js';
 let ROSTER = ROSTER_START;   /* se actualiza al cambiar el periodo activo desde la pestaña NÓMINAS */
 import { getSala } from '../sala/store.js';
+import { cuidarSala } from '../sala/olvido.js';
 import { trazado } from '../sala/circuito.js';
 import { TRACKS } from '../tracks.js';
 import { CIRCUITOS, pistasDe, limpiarLibres, sonDeSiempre, indiceDe, darPase } from '../circuitos.js';
@@ -631,6 +632,7 @@ function initNominas() {
 }
 
 export function initTeacher() {
+  if (new URLSearchParams(location.search).get('shot') == null) cuidarSala();   /* cierra la sala que quedó olvidada */
   if ($('teacherTrigger')) $('teacherTrigger').addEventListener('click', () => openTeacher());
   if ($('btnLogout')) $('btnLogout').addEventListener('click', logout);
   if ($('btnChangeKey')) $('btnChangeKey').addEventListener('click', changeKey);

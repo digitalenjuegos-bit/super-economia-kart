@@ -6,6 +6,7 @@ import * as L from './logic.js';
 import * as Store from './store.js';
 import { ahora, MINUTOS } from './candado.js';
 import { crearLector, idJugador, relojComun, ADELANTO } from './sala.js';
+import { GRACIA, cerrarOlvidada } from './olvido.js';
 import { loadNomina } from './nomina.js';
 import { gameBaseUrl } from './exam.js';
 import { keyOk, sessionOk, setSessionKey } from './clave.js';
@@ -80,6 +81,16 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     $('sRenovar').textContent = (falta > 0 ? 'RENOVAR A ' : 'ACTIVAR ') + MINUTOS + ' MIN';
   }
   const leerEstado = async () => { estadoT = Date.now(); estado = await Store.getEstado(); };
+  /* Sala olvidada: GRACIA después de terminar el tiempo se cierra sola, igual que con el botón. Renovar el tiempo lo evita */
+  let sinTiempo = 0, avisada = false;
+  async function porTiempo() {
+    if (!sala || !estado) { sinTiempo = 0; return; }
+    if (Store.estaActivo(estado)) { sinTiempo = 0; if (avisada) { avisada = false; avisoHecho(''); } if (estado.sorteo && sala.sorteo !== estado.sorteo) { sala.sorteo = estado.sorteo; await Store.saveSalaCampo('sorteo', estado.sorteo); } return; }
+    sinTiempo = sinTiempo || (estado.activo && estado.hasta ? Math.min(ahora(), estado.hasta) : ahora()); const falta = GRACIA - (ahora() - sinTiempo);
+    if (falta > 0) { if ($('sCerrar').dataset.a !== '1') { avisada = true; avisoHecho('⏱ Se acabó el tiempo de la clase. La sala se cerrará sola en ' + (falta > 60000 ? Math.ceil(falta / 60000) + ' minutos' : 'menos de 1 minuto') + '. Para seguir, pulsa ACTIVAR ' + MINUTOS + ' MIN.', true); } return; }
+    await leerEstado(); if (Store.estaActivo(estado)) return;          /* por si acaba de renovarse desde el panel */
+    sinTiempo = 0; avisada = false; ocupado = true; try { await cerrarLaSala(true); } finally { ocupado = false; }
+  }
   /* Quién falta por entrar: nómina del curso de la sala; con «Todos los cursos», solo los cursos de los que ya entró alguien */
   function pintarFaltan(e, js) {
     const caja = $('sFaltan'), dentro = new Set(js.map(j => j.id)); caja.hidden = true; if (e !== 'espera' && e !== 'jugando') return;
@@ -126,6 +137,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
           /* Todos llegaron: la carrera terminó y el podio sale solo (juegos con ceremonia). Se espera un poco por si alguien se une */
           const fin = podio && sala && sala.estado === 'jugando' && sala.jugadores.length > 1 && sala.jugadores.every(j => j.fin || j.llegada > 0);
           todosT = fin ? todosT || Date.now() : 0; if (todosT && Date.now() - todosT > 4000) { todosT = 0; await Store.saveSalaCampo('estado', 'fin'); sala.estado = 'fin'; }
+          if (!ocupado && sala) await porTiempo();
           pintar(); }
         $('sRed').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-EC'); $('sRed').classList.remove('off');
       } catch (e) { $('sRed').textContent = 'Sin conexión: reintentando…'; $('sRed').classList.add('off'); }
@@ -162,6 +174,8 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     const pedida = L.slugify(PARAMS.get('ada') || ''); pintarTemas(banks.some(x => x.code === pedida) ? pedida : activa);
     $('sCurso').addEventListener('change', () => pintarTemas($('sAda').value));
     ['sAda', 'sCurso'].forEach(id => $(id).addEventListener('change', () => { error(''); avisos(); pintarEnlace(); }));
+    /* Una sala de otra clase que quedó abierta no se retoma: se cierra y se avisa */
+    try { const v = await cerrarOlvidada(); if (v) avisoHecho('La sala anterior (' + nombreAda(v.ada) + (v.curso ? ' · ' + v.curso : '') + ') había quedado abierta y se cerró sola. Si alguien no terminó, está en el panel, en INTENTOS EN CURSO.', true); } catch (e) {}
     avisos(); lector = crearLector(); await vuelta(); pintarEnlace();
   }
   /* Reloj de la carrera, el mismo que ven los estudiantes */
@@ -178,7 +192,8 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     if (ada !== activa) { await Store.saveActive(ada); activa = ada; pintarTemas(ada); }
     await Store.saveActiveCourse(curso);
     await leerEstado(); if (!Store.estaActivo(estado)) { estado = await Store.activarJuego(true); estadoT = Date.now(); } else await Store.cambiarSorteo();   /* cada sala, preguntas sorteadas de nuevo */
-    await Store.abrirSala(viva); latidoT = Date.now(); miId = viva.id; lector = crearLector(); marcas.forEach(m => m.remove()); marcas.clear(); if (mapa) mapa.limpiar(); sala = await lector.leer(); pintarEnlace();
+    try { viva.sorteo = (await Store.getEstado()).sorteo; } catch (e) {}   /* de qué clase es esta sala (olvido.js) */
+    avisoHecho(''); await Store.abrirSala(viva); latidoT = Date.now(); miId = viva.id; lector = crearLector(); marcas.forEach(m => m.remove()); marcas.clear(); if (mapa) mapa.limpiar(); sala = await lector.leer(); pintarEnlace();
   }));
   $('sEmpezar').addEventListener('click', accion(async () => { if (hora) await Store.saveSalaCampo('inicio', Math.round((await hora)() + ADELANTO)); await Store.saveSalaCampo('estado', 'jugando'); sala = await lector.leer(); }));
   /* Doble pulsación: la primera solo pide confirmar (5 s) */
@@ -197,7 +212,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     avisoHecho('⚠ ' + (n === 1 ? 'Todavía compite 1 estudiante' : 'Todavía compiten ' + n + ' estudiantes') + (sin ? ' (' + (sin === n ? 'sin señal' : sin + ' sin señal') + ')' : '') + '. Si muestras el podio ahora, ' + (n === 1 ? 'su puesto queda como está' : 'sus puestos quedan como están') + '; ' + (n === 1 ? 'puede' : 'pueden') + ' seguir respondiendo para su nota. Si esperas, el podio sale solo cuando todos terminen.', true);
   }
   doble($('sTerminar'), accion(async () => { avisoHecho(''); await Store.saveSalaCampo('estado', 'fin'); sala = await lector.leer(); }), '¿MOSTRAR PODIO? PULSA OTRA VEZ', siguen);
-  doble($('sCerrar'), accion(async () => {
+  async function cerrarLaSala(sola) {
     /* Los puestos finales quedan escritos para que cada participante vea el mismo podio; se borran al rato */
     const deja = (sala && sala.estado !== 'espera' && await lector.leer().catch(() => null)) || sala, corrio = !!deja && deja.estado !== 'espera' && deja.jugadores.length > 0;
     await Store.cerrarSala(corrio ? { id: deja.id, j: deja.jugadores.map(({ id, nombre, personaje, pos, puntos, llegada, lugar }) => ({ id, nombre, personaje: personaje || '', pos, puntos, llegada, lugar })) } : null);
@@ -205,9 +220,10 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     if (await Store.getSalaId().catch(() => null)) throw new Error('la sala no se borró');
     sala = null; miId = ''; marcas.forEach(m => m.remove()); marcas.clear(); if (mapa) mapa.limpiar(); avisos(); pintarEnlace();
     if (podio && corrio && deja.estado === 'jugando') { ceremonia = true; podio.pintar(deja.jugadores, { ada: nombreAda(deja.ada), curso: deja.curso || '', salir: 'CONTINUAR' }); }
-    avisoHecho('✔ Sala cerrada: el juego se detuvo para todos. Lo respondido quedó guardado y quien terminó todas las preguntas ya tiene su nota.');
+    avisoHecho((sola ? '✔ La sala se cerró sola porque se acabó el tiempo. ' : '✔ Sala cerrada. ') + 'El juego se detuvo para todos. Lo respondido quedó guardado y quien terminó todas las preguntas ya tiene su nota.');
     if (calificador && deja && deja.estado !== 'espera') cierreDe(deja);
-  }), '¿SEGURO? PULSA OTRA VEZ', faltan);
+  }
+  doble($('sCerrar'), accion(() => cerrarLaSala()), '¿SEGURO? PULSA OTRA VEZ', faltan);
   /* Después de terminar: nota para quienes no acabaron, sobre lo respondido. Las notas no se muestran hasta pedirlas, porque esta página se proyecta */
   let cierre = null, ESPERA_AVANCES = 6000;
   async function cierreDe(s) {

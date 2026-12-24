@@ -1630,6 +1630,7 @@ const LAPS = Math.max(1, Math.min(5, S.settings.laps | 0 || 3));
 /* Los ajustes ya llegaron con EXAM (exam.js los lee antes de arrancar) */
 function loadSettings() {
   if (NO_WRITE) return Promise.resolve();
+  import('./sala/olvido.js').then(m => m.cuidarSala()).catch(() => {});   /* cierra la sala que quedó olvidada de otra clase */
   return Promise.resolve(S.settings).then(st => {
     if (st.open === false && !EXAM.blocked) {
       S.msgCierre = 'Esta evaluación está <b>cerrada</b> por el docente. Ya no recibe nuevos intentos.'; showNameError(S.msgCierre);
