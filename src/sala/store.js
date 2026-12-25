@@ -1,13 +1,14 @@
 /* Lo que la sala necesita del servidor: datos en juegos/super-economia-kart/sala (como los demás juegos) y lo propio del kart */
 import { FIREBASE_DB_URL, FIREBASE_ROOT, EXAM_ID } from '../config.js';
 import * as K from '../ui/store.js';
+import { firmar, errorDe } from '../acceso.js';
 import { JUEGO } from './config.js';
 export const { studentKey, getEstado, activarJuego, cambiarSorteo, estaActivo, getActiveCourse, saveActiveCourse, getTeacherHash, getPistasLibres } = K;
 
 const S = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/juegos/' + JUEGO.id + '/sala';
 async function fb(ruta, method = 'GET', v) {
-  const r = await fetch(S + ruta + '.json' + (method === 'PUT' ? '?print=silent' : ''), { method, cache: 'no-store', headers: v !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: v !== undefined ? JSON.stringify(v) : undefined });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const r = await fetch(await firmar(S + ruta + '.json' + (method === 'PUT' ? '?print=silent' : '')), { method, cache: 'no-store', headers: v !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: v !== undefined ? JSON.stringify(v) : undefined });
+  if (!r.ok) throw errorDe(r);
   return r.status === 204 ? null : r.json();
 }
 /* La sala que ya pide cada equipo trae también a quién mira la cámara del docente (viva/mira): no cuesta una consulta más */
@@ -25,7 +26,7 @@ export const saveSalaCampo = (campo, v) => fb('/viva/' + campo, 'PUT', v);
 export const saveSalaPos = (jid, txt) => fb('/viva/p/' + jid, 'PUT', txt);
 export const saveSalaQuien = (jid, txt) => fb('/quien/' + jid, 'PUT', txt);
 export async function horaServidor() {
-  const r = await fetch(S.replace(/sala$/, 'hora') + '.json', { method: 'PUT', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: '{".sv":"timestamp"}' });
+  const r = await fetch(await firmar(S.replace(/sala$/, 'hora') + '.json'), { method: 'PUT', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: '{".sv":"timestamp"}' });
   if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
 }
 export const deleteSalaJugador = async jid => { await fb('/viva/p/' + jid, 'DELETE'); await fb('/quien/' + jid, 'DELETE'); };

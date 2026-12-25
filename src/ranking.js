@@ -3,6 +3,7 @@
 import { EXAM, listBanks, ORIGINAL_CODE } from './exam.js';
 import * as L from './ui/logic.js';
 import * as Store from './ui/store.js';
+import { puerta } from './acceso.js';
 import { TEACHER_KEY_HASH } from './config.js';
 
 const $ = id => document.getElementById(id);
@@ -106,8 +107,8 @@ $('lvForm').addEventListener('submit', async e => {
   try { sessionStorage.setItem('kart_docente_sesion', key); } catch (_) {}
   start();
 });
-(async () => {
+puerta({ caja: $('lvForm'), entrar: start, conClave: async () => {
   let key = null; try { key = sessionStorage.getItem('kart_docente_sesion'); } catch (_) {}
   if (key && await keyOk(key)) start();
   else { $('lvLogin').hidden = false; $('lvKey').focus(); }
-})();
+} }).then(() => { if ($('btnGoogle')) $('lvLogin').hidden = false; });

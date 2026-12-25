@@ -9,6 +9,7 @@ import { LS_KEY as BASE_LS_KEY, TEACHER_KEY_HASH } from './config.js';
 import { ROSTER, ROSTER_INFO } from './rosterLive.js';
 import * as L from './ui/logic.js';
 import * as Store from './ui/store.js';
+import { hayGoogle } from './acceso.js';
 import * as I from './intentos.js';
 import * as Circuitos from './circuitos.js';
 import * as Salidas from './salidas.js';
@@ -66,9 +67,10 @@ let TEST_MODE = false;
 async function checkTeacherTest() {
   if (PARAMS.get('prueba') !== '1' || NO_WRITE) return false;
   let key = null; try { key = sessionStorage.getItem('kart_docente_sesion'); } catch (e) {}
-  return key ? teacherKeyOk(key) : false;
+  return key || hayGoogle() ? teacherKeyOk(key) : false;
 }
 async function teacherKeyOk(key) {
+  if (hayGoogle()) return true;
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
   const h = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
   let good = TEACHER_KEY_HASH;
@@ -461,17 +463,16 @@ function startSync() {
 const validRec = r => L.isValidPlan(r.plan, WORLDS);
 function checkExistingAttempt(fullName, course) {
   if (TEST_MODE) return Promise.resolve({ blocked: false, reason: 'prueba', intento: 1, rec: null });
-  const norm = L.normalizeName(fullName), pn = L.parseName(fullName);
+  const pn = L.parseName(fullName);
   const key = Store.studentKey({ course, student_lastname: pn.lastname, student_name: pn.name });
   const enCola = () => getPending()[EXAM_ID + '|' + key];
   if (enCola()) return flushPending().then(() => enCola() ? { blocked: true, reason: 'cola', record: enCola(), enCola: true } : checkExistingAttempt(fullName, course));
   const local = getLocalRecord(fullName);
   if (!Store.STORE_CONFIGURED) return Promise.resolve(local && local.completed ? { blocked: true, reason: 'local', record: local } : { blocked: false, reason: 'sin-backend', intento: 1, rec: local && validRec(local) ? local : null });
   /* El servidor manda: si el docente borró la nota, el estudiante puede volver a jugar */
-  return Promise.all([Store.listResults(EXAM_ID), Store.getAvance(EXAM_ID, key), Store.getReinicio(EXAM_ID, key), Store.getExtra(EXAM_ID, key)])
-    .then(([rows, remoto, reinicio, extra]) => {
-      S.rows = rows || [];
-      const found = S.rows.filter(L.isCompletedRow).filter(r => L.recordMatches(r, norm, course))[0];
+  return Promise.all([Store.getResult({ exam_id: EXAM_ID, course, student_lastname: pn.lastname, student_name: pn.name }), Store.getAvance(EXAM_ID, key), Store.getReinicio(EXAM_ID, key), Store.getExtra(EXAM_ID, key)])
+    .then(([nota, remoto, reinicio, extra]) => {
+      const found = nota && L.isCompletedRow(nota) ? nota : null;
       if (found && !I.puedeRepetir(found, extra)) return { blocked: true, reason: 'servidor', record: found };
       const intento = found ? 2 : 1;
       const rec = I.elegirAvance({ local, remoto, reinicio, intento, lsKey: LS_KEY, valido: validRec });
@@ -480,6 +481,7 @@ function checkExistingAttempt(fullName, course) {
     })
     .catch(err => {
       if (local && local.completed) return { blocked: true, reason: 'local', record: local, sinRed: true };
+      if (err.negado) return { aviso: 'El servidor no permitió verificar tu intento. Recarga la página y, si sigue igual, avísale a tu docente.' };
       console.warn('No se pudo verificar intento en Supabase:', err);
       const sigue = local && validRec(local) ? local : null;
       return { blocked: false, reason: 'sin-conexion-permitido', error: err, intento: (sigue && sigue.intento) || 1, base: (sigue && sigue.base) || null, rec: sigue };
@@ -1686,12 +1688,12 @@ function loadSettings() {
   }).catch(e => console.warn('[ajustes]', e));
 }
 function refreshRankingButtons() {
-  const on = S.settings.ranking !== 'off' && Store.STORE_CONFIGURED && !EXAM.blocked;
+  const on = !S.sinLista && S.settings.ranking !== 'off' && Store.STORE_CONFIGURED && !EXAM.blocked;
   ['btnRankingTitle', 'btnRankingFinal'].forEach(id => { if ($(id)) $(id).hidden = !on; });
 }
 function loadLapRecords() {
   if (!Store.STORE_CONFIGURED || EXAM.blocked) return;
-  Store.listResults(EXAM_ID).then(rows => { S.rows = rows; S.lapRec = Object.assign(L.lapRecords(rows), S.lapRec); }).catch(() => {});
+  Store.listResults(EXAM_ID).then(rows => { S.rows = rows; S.lapRec = Object.assign(L.lapRecords(rows), S.lapRec); }).catch(e => { if (e.negado) { S.sinLista = true; refreshRankingButtons(); } });   /* reglas cerradas: la lista de notas es solo del docente */
 }
 function renderRanking(rows) {
   const list = L.rankRows(rows);
@@ -1726,7 +1728,7 @@ function openTeacherAccess() {
   $('tkErr').textContent = ''; $('tkKey').value = '';
   let key = null; try { key = sessionStorage.getItem('kart_docente_sesion'); } catch (_) {}
   $('tkLogin').hidden = false; $('tkMenu').hidden = true;
-  if (key) teacherKeyOk(key).then(ok => { if (ok) showTeacherMenu(); else setTimeout(() => $('tkKey').focus(), 50); });
+  if (key || hayGoogle()) teacherKeyOk(key).then(ok => { if (ok) showTeacherMenu(); else setTimeout(() => $('tkKey').focus(), 50); });
   else setTimeout(() => $('tkKey').focus(), 50);
 }
 function showTeacherMenu() { $('tkLogin').hidden = true; $('tkMenu').hidden = false; setTimeout(() => $('tkPanel').focus(), 50); }

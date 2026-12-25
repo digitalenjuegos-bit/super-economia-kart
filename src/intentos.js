@@ -71,7 +71,7 @@ export async function guardarNota(Store, fila) {
   if (hay && (!fila.intento2 || previa.intento2)) return { fila: previa, nueva: fila.intento2 ? previa.intento2.timestamp === fila.intento2.timestamp : previa.timestamp === fila.timestamp };
   const final = hay ? Object.assign({}, previa, { intento2: fila.intento2 }) : fila;
   delete final.id;
-  await Store.saveResult(final);
+  await (hay && Store.saveIntento2 ? Store.saveIntento2(final) : Store.saveResult(final));
   return { fila: final, nueva: true };
 }
 

@@ -5,13 +5,14 @@ import { fbKey } from '../ui/store.js';
 import { escapeHtml as esc } from '../ui/logic.js';
 import { notaFinal, fmtNota, conDescuento } from '../intentos.js';
 import { DIAS } from '../resguardo.js';
+import { firmar, puerta } from '../acceso.js';
 
 const $ = id => document.getElementById(id), SESION = 'kart_docente_sesion', FUERA = 'libreta_fuera_v1';
 const JUEGOS = [['kart', 'Super Economía Kart', '', 'juegos/super-economia-kart/'], ['cumbre-crecimiento', 'Cumbre'], ['isla-productiva', 'Isla'], ['huerto-inflacion', 'Huerto'], ['carrera-inflacion', 'Carrera']]
   .map(([id, nombre, notas, tareas]) => ({ id, nombre: id === 'kart' ? 'Kart' : nombre, notas: notas ?? 'juegos/' + id + '/', tareas: tareas ?? 'juegos/' + id + '/' }));
 const juego = id => JUEGOS.find(j => j.id === id);
 async function fb(ruta, metodo = 'GET', cuerpo, q = '') {
-  const r = await fetch(FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + (ruta ? '/' + ruta : '') + '.json' + q, { method: metodo, cache: 'no-store', body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo), headers: cuerpo === undefined ? undefined : { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined });
+  const r = await fetch(await firmar(FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + (ruta ? '/' + ruta : '') + '.json' + q), { method: metodo, cache: 'no-store', body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo), headers: cuerpo === undefined ? undefined : { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined });
   if (!r.ok) throw new Error('HTTP ' + r.status); return r.status === 204 ? null : r.json();
 }
 const avisar = t => { $('aviso').textContent = t; };
@@ -26,8 +27,9 @@ async function claveBien(k) {
 async function entrar(k, callado) {
   try { if (!await claveBien(k)) { if (!callado) $('errClave').textContent = 'Clave incorrecta.'; return; } } catch (e) { $('errClave').textContent = 'No se pudo comprobar la clave: revisa el internet.'; return; }
   try { sessionStorage.setItem(SESION, k); } catch (e) {}
-  $('entrada').hidden = true; $('cuerpo').hidden = false; await cargar();
+  await abrir();
 }
+async function abrir() { $('entrada').hidden = true; $('cuerpo').hidden = false; await cargar(); }
 
 /* ══════════ Datos ══════════ */
 let NOTAS = {}, TAREAS = {}, MEDIAS = {}, CURSOS = [], PERIODO = '', PAPELERA = {};
@@ -146,4 +148,4 @@ $('entrada').addEventListener('submit', e => { e.preventDefault(); $('errClave')
 document.querySelectorAll('[data-ver]').forEach(b => b.addEventListener('click', () => { avisar(''); document.querySelectorAll('[data-ver]').forEach(x => { x.setAttribute('aria-selected', String(x === b)); $('v-' + x.dataset.ver).hidden = x !== b; }); }));
 ['curso', 'tipo', 'cero', 'atencion'].forEach(i => $(i).addEventListener('change', pintar));
 $('actualizar').addEventListener('click', cargar); $('excel').addEventListener('click', excel); $('bajar').addEventListener('click', bajar); $('archivo').addEventListener('change', leerArchivo);
-let k = null; try { k = sessionStorage.getItem(SESION); } catch (e) {} if (k) entrar(k, true);
+puerta({ caja: $('entrada'), entrar: abrir, conClave: async () => { let k = null; try { k = sessionStorage.getItem(SESION); } catch (e) {} if (k) await entrar(k, true); } });

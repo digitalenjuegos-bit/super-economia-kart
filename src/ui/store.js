@@ -13,6 +13,7 @@ import { BACKEND, FIREBASE_DB_URL, FIREBASE_ROOT } from '../config.js';
 import { SUPABASE_CONFIGURED, supabaseGetWithRetry, supabaseSend } from './supabase.js';
 import { slugify } from './logic.js';
 import { aPapelera } from '../resguardo.js';
+import { firmar, errorDe } from '../acceso.js';
 import { ajustarHora, leerEstado, nuevoEstado, nuevoSorteo, estaActivo } from '../candado.js';
 
 export const STORE_KIND = BACKEND === 'supabase' ? 'supabase' : 'firebase';
@@ -29,15 +30,15 @@ export function studentKey(row) { return fbKey((row.course || '') + ' ' + (row.s
 const LIMITE = () => (AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined);
 async function fb(path, method = 'GET', body, extra) {
   const url = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + path + '.json';
-  const r = await fetch(url, Object.assign({ method, cache: 'no-store', headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined, signal: LIMITE() }, extra || {}));
+  const r = await fetch(await firmar(url), Object.assign({ method, cache: 'no-store', headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined, signal: LIMITE() }, extra || {}));
   if (!r.ok) {
-    let msg = 'HTTP ' + r.status;
-    try { const j = await r.json(); if (j && j.error) msg += ' · ' + j.error; } catch (e) {}
-    throw new Error(msg);
+    let msg = '';
+    try { const j = await r.json(); msg = (j && j.error) || ''; } catch (e) {}
+    throw errorDe(r, msg);
   }
   return r.status === 204 ? null : r.json();
 }
-async function fbRetry(path) { try { return await fb(path); } catch (e) { return fb(path); } }
+async function fbRetry(path) { try { return await fb(path); } catch (e) { if (e.negado) throw e; return fb(path); } }
 
 /* ─── Supabase: filas especiales ─── */
 const SB_BANK = 'kartbanco-', SB_SET = 'kartajustes';
@@ -47,8 +48,8 @@ const SB_BANK = 'kartbanco-', SB_SET = 'kartajustes';
 export async function examsWithGrades() {
   if (STORE_KIND !== 'firebase') return null;
   const url = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/notas.json?shallow=true';
-  const r = await fetch(url, { cache: 'no-store', signal: LIMITE() });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const r = await fetch(await firmar(url), { cache: 'no-store', signal: LIMITE() });
+  if (!r.ok) throw errorDe(r);
   return Object.keys((await r.json()) || {});
 }
 export async function listResults(examId) {
@@ -70,6 +71,8 @@ export async function saveResult(row) {
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return true;
 }
+/* El segundo intento va aparte: con las reglas cerradas el estudiante no puede tocar su primera nota */
+export const saveIntento2 = row => STORE_KIND === 'firebase' ? fb('notas/' + fbKey(row.exam_id) + '/' + studentKey(row) + '/intento2', 'PUT', row.intento2) : saveResult(row);
 export async function deleteResults(examId, ids) {   /* antes, copia en la papelera */
   if (STORE_KIND === 'firebase') { const filas = {}; for (const id of ids) filas[fbKey(id)] = await fbRetry('notas/' + fbKey(examId) + '/' + fbKey(id)); await aPapelera(fb, 'kart', fbKey(examId), filas); }
   for (const id of ids) {
@@ -257,7 +260,7 @@ export const saveTareaCampo = (id, campo, v) => v == null ? fb(G + 'tareas/' + f
 export async function deleteTarea(id) { await fb(G + 'tareas/' + fbKey(id), 'DELETE'); await fb(G + 'tareas_banco/' + fbKey(id), 'DELETE'); }
 /* Solo quiénes, sin bajar las respuestas */
 export async function quienes(rama, examId) {
-  const r = await fetch(FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + rama + '/' + fbKey(examId) + '.json?shallow=true', { cache: 'no-store', signal: LIMITE() });
+  const r = await fetch(await firmar(FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + rama + '/' + fbKey(examId) + '.json?shallow=true'), { cache: 'no-store', signal: LIMITE() });
   if (!r.ok) throw new Error('HTTP ' + r.status); return Object.keys((await r.json()) || {});
 }
 

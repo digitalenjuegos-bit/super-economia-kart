@@ -201,7 +201,7 @@ export async function entrarSala({ sesion, personaje = '' }) {
       await pausa(espera); if (fuera) return;
       if (document.hidden && !siempre) continue;           /* la pestaña oculta también pausa el juego */
       try {
-        if (!acabada && leerPos && (codificar(pos(), 0) !== ultimoTxt || Date.now() - ultimoEnvio > 15000)) { enVuelo = enviar(); await enVuelo; enVuelo = null; }
+        if (!acabada && leerPos && (codificar(pos(), 0) !== ultimoTxt || Date.now() - ultimoEnvio > 15000)) { enVuelo = enviar(); try { await enVuelo; } catch (err) { if (!err.negado) throw err; } enVuelo = null; }   /* negado = la sala ya no existe: se lee abajo */
         if (fuera) return;
         const es = await mirar(); if (fuera) return;
         /* El docente la cerró a propósito (un fallo de internet no llega aquí: lanza error) */

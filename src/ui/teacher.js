@@ -15,6 +15,7 @@ let ROSTER = ROSTER_START;   /* se actualiza al cambiar el periodo activo desde 
 import { getSala } from '../sala/store.js';
 import { iniciarTareas } from '../tareas/tareas-panel.js';
 import { enlazarLibreta } from '../resguardo.js';
+import { puerta, salirGoogle } from '../acceso.js';
 import { fmtFecha } from '../tareas/tareas.js';
 import { ORIGINAL } from '../tareas/store.js';
 import { cuidarSala } from '../sala/olvido.js';
@@ -305,7 +306,7 @@ export function openTeacher(opts = {}) {
   requestAnimationFrame(() => m.classList.add('open'));
   if (opts.sampleRows) { sampleMode = true; authenticated = true; allRows = opts.sampleRows.slice(); }
   if (authenticated) showPanel();
-  else if (!opts.sampleRows) { restoreSession().then(ok => { if (!ok) showLogin(); }); }
+  else if (!opts.sampleRows) puerta({ caja: $('teacherLogin'), entrar: () => { authenticated = true; showPanel(); }, conClave: async () => { if (!await restoreSession()) showLogin(); } });
   else showLogin();
 }
 function showLogin() {
@@ -350,8 +351,9 @@ async function restoreSession() {
   if (key && (await sha256(key)) === await currentHash()) { authenticated = true; showPanel(); return true; }
   return false;
 }
-function logout() {
+async function logout() {
   try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+  await salirGoogle();
   authenticated = false; location.reload();
 }
 async function changeKey() {

@@ -9,6 +9,7 @@ import { reglaDe, crearLector, idJugador, relojComun, ADELANTO } from './sala.js
 import { GRACIA, cerrarOlvidada } from './olvido.js';
 import { loadNomina } from './nomina.js';
 import { gameBaseUrl } from './exam.js';
+import { puerta } from './acceso.js';
 import { keyOk, sessionOk, setSessionKey } from './clave.js';
 
 const $ = id => document.getElementById(id), esc = L.escapeHtml, PARAMS = new URLSearchParams(location.search);
@@ -274,5 +275,5 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   $('sPantalla').addEventListener('click', () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}));
   $('sLogin').addEventListener('submit', async e => { e.preventDefault(); const k = $('sKey').value.trim(); if (!(await keyOk(k))) { $('sKeyErr').textContent = 'Clave incorrecta.'; return; } setSessionKey(k); start(); });
   $('sJuego').textContent = JUEGO.titulo.toUpperCase(); document.title = 'Sala en línea · ' + JUEGO.titulo;
-  sessionOk().then(ok => { if (ok) start(); else { $('sLogin').hidden = false; $('sKey').focus(); } });
+  puerta({ caja: $('sLogin'), entrar: start, conClave: async () => { if (await sessionOk()) start(); else { $('sLogin').hidden = false; $('sKey').focus(); } } });
 }
