@@ -16,7 +16,7 @@
    ══════════════════════════════════════════════════════════════════════════ */
 import { ahora } from './candado.js';
 import * as I from './intentos.js';
-import { descargarPDF } from './retro.js';
+import { descargarPDF, jsPDFListo, limpio } from './retro.js';
 
 const ZONA = 'America/Guayaquil';   /* Ecuador no cambia de hora: siempre UTC−5 */
 export const esTarea = code => /^tarea-[a-z0-9]{6}$/.test(String(code || ''));
@@ -76,10 +76,10 @@ export function avisoPlazo(hechas, total) {
   document.body.append(ov); ov.querySelector('button').focus();
 }
 /* Lo primero que se lee en las reglas de una tarea */
-export const REGLA_PESTANA = '<p class="tar-regla"><strong>⚠ No cambies de pestaña mientras juegas.</strong> La primera vez recibirás una advertencia. La segunda vez se te restará <strong>1 punto</strong> de la nota final. En celular también cuenta pasar a otra aplicación.</p>';
+export const REGLA_PESTANA = '<p class="tar-regla"><strong>⚠ No cambies de pestaña ni uses otra ventana mientras juegas.</strong> También cuenta si la tienes abierta al lado del juego. La primera vez recibirás una advertencia. La segunda vez se te restará <strong>1 punto</strong> de la nota final. En celular también cuenta pasar a otra aplicación. Cada salida queda registrada con su hora y duración.</p>';
 /* Cambió de pestaña: la primera vez se advierte, la segunda se anuncia el punto menos. Después ya no interrumpe.
    parar/seguir = pausa del juego mientras lee */
-export function avisoPestana(veces, { parar, seguir } = {}) {
+export function avisoPestana(veces, { parar, seguir, entendido } = {}) {
   if (veces > I.CAMBIOS_MAX) return;
   estilos();
   const resta = veces === I.CAMBIOS_MAX; let ov = document.getElementById('tarPestana');
@@ -88,14 +88,59 @@ export function avisoPestana(veces, { parar, seguir } = {}) {
     ov.innerHTML = '<div class="ev-card"><h2 id="tarPestanaT"></h2><p></p><div class="ev-row"><button class="ev-btn azul" type="button">ENTENDIDO</button></div></div>';
     const b = ov.querySelector('button'), tecla = e => { e.stopImmediatePropagation(); if (e.key === 'Tab') { e.preventDefault(); b.focus(); } };   /* las teclas no llegan al juego */
     addEventListener('keydown', tecla, true); if (parar) parar();
-    b.addEventListener('click', () => { removeEventListener('keydown', tecla, true); ov.remove(); if (seguir) seguir(); });
+    b.addEventListener('click', () => { removeEventListener('keydown', tecla, true); ov.remove(); if (entendido) entendido(ov.classList.contains('resta') ? I.CAMBIOS_MAX : 1); if (seguir) seguir(); });
     document.body.append(ov);
   }
   ov.classList.toggle('resta', resta);
   ov.querySelector('h2').textContent = resta ? 'SE TE RESTÓ 1 PUNTO' : 'ADVERTENCIA';
-  ov.querySelector('p').textContent = resta ? 'Ya se te había advertido y cambiaste de pestaña por segunda vez: tu nota final tendrá 1 punto menos. Quédate en esta página hasta terminar.'
-    : 'Cambiaste de pestaña durante la tarea. Por esta vez no pierdes nada, pero si vuelves a hacerlo se te restará 1 punto de la nota final.';
+  ov.querySelector('p').textContent = resta ? 'Ya se te había advertido y saliste del juego por segunda vez (otra pestaña, ventana o aplicación): tu nota final tendrá 1 punto menos. Quédate en el juego hasta terminar.'
+    : 'Saliste del juego durante la tarea (otra pestaña, ventana o aplicación). Por esta vez no pierdes nada, pero si vuelves a hacerlo se te restará 1 punto de la nota final.';
   setTimeout(() => ov.querySelector('button').focus(), 80);
+}
+/* ─── Evidencia de las salidas ─── */
+const HORA_EC = ms => new Date(ms).toLocaleTimeString('es-EC', { timeZone: 'America/Guayaquil', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+const DIA_EC = ms => new Date(ms).toLocaleDateString('es-EC', { timeZone: 'America/Guayaquil', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const durar = s => s < 60 ? s + (s === 1 ? ' segundo' : ' segundos') : Math.floor(s / 60) + ' min ' + (s % 60) + ' s';
+export const haySalidas = s => !!(s && Array.isArray(s.l) && s.l.length);
+/* → [{ t, texto, fuerte }] en orden. Solo hechos: qué registró el juego, no por qué salió */
+export function lineaDeTiempo(s) {
+  const x = []; let n = 0; const pone = (t, texto, fuerte) => x.push({ t, texto, fuerte: !!fuerte, i: x.length });
+  (s.reg || []).forEach((t, i) => pone(t, i ? 'Volvió a entrar y aceptó otra vez las reglas.' : 'Aceptó las reglas, que avisan de la advertencia y del descuento.'));
+  (s.l || []).forEach(e => {
+    const con = e.q ? ', con la pregunta ' + e.q + ' abierta' : '';
+    if (e.c) { pone(e.t, 'Cerró la página' + con + '. No resta puntos.'); return; }
+    if (e.v) n++;
+    pone(e.t, (e.o ? 'Ocultó el juego (otra pestaña, minimizar u otra aplicación)' : e.o === 0 ? 'Usó otra ventana (el juego seguía a la vista)' : 'Salió del juego') + ' durante ' + durar(e.s) + con + '.' +
+      (e.v ? n === 1 ? ' Primera salida: advertencia.' : n === I.CAMBIOS_MAX ? ' Segunda salida: 1 punto menos.' : ' No resta más.' : e.v === 0 ? ' Fue breve: no cuenta.' : ''), e.v);
+    if (e.r) pone(e.r.t, 'Primera respuesta al volver: pregunta ' + e.r.q + ', ' + (e.r.ok ? 'correcta' : 'incorrecta') + ', ' + durar(Math.max(0, Math.round((e.r.t - e.t) / 1000 - e.s))) + ' después.');
+  });
+  (s.ent || []).forEach(e => pone(e.t, e.v >= I.CAMBIOS_MAX ? 'Leyó el aviso del punto menos y pulsó ENTENDIDO.' : 'Leyó la advertencia y pulsó ENTENDIDO.'));
+  return x.sort((a, b) => a.t - b.t || a.i - b.i);
+}
+/* PDF para mostrar al estudiante o a su representante. partes = [{ nombre, salidas, descuento }], una por intento; fila = nota o avance */
+export async function pdfEvidencia({ fila, partes, nota, t, juego }) {
+  const doc = new (await jsPDFListo())({ unit: 'mm', format: 'a4' }), M = 16, W = 210; let y = 0;
+  const hoja = h => { if (y + h > 278) { doc.addPage(); y = 18; } };
+  const escribe = (txt, { x = M, ancho = W - M - x, tam = 10.5, estilo = 'normal', color = [35, 36, 58], despues = 2 } = {}) => {
+    doc.setFont('helvetica', estilo); doc.setFontSize(tam); doc.setTextColor(...color);
+    doc.splitTextToSize(limpio(txt), ancho).forEach(l => { hoja(6); doc.text(l, x, y); y += tam * 0.46; }); y += despues; };
+  const titulo = txt => { hoja(16); y += 3; escribe(txt, { tam: 13, estilo: 'bold', color: [47, 125, 225], despues: 2.5 }); };
+  doc.setFillColor(47, 125, 225); doc.rect(0, 0, W, 28, 'F'); y = 12; escribe('Registro de salidas del juego', { tam: 18, estilo: 'bold', color: [255, 255, 255], despues: 0 }); y = 21; escribe(juego + ' · Tarea · ' + t.titulo, { tam: 11, color: [255, 255, 255] }); y = 38;
+  [['Estudiante', (fila.student_lastname || '') + ', ' + (fila.student_name || '')], ['Curso', fila.course || ''], ['Plazo de la tarea', 'Del ' + fmtFecha(t.inicio) + ' al ' + fmtFecha(t.fin)], ['Entrada', t.codigo ? 'Con su nombre y su código personal' : 'Con el enlace y su nombre, sin código personal'], ['Nota', nota]]
+    .forEach(([k, v]) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(90, 93, 110); doc.text(k, M, y); escribe(v, { x: M + 38, despues: 1.5 }); });
+  partes.forEach(p => {
+    const l = lineaDeTiempo(p.salidas), cuentan = Number(p.salidas.v) || 0; titulo('Lo que registró el juego' + (p.nombre ? ' · ' + p.nombre : ''));
+    escribe('Salidas que cuentan: ' + cuentan + '. ' + (p.descuento ? 'Se restó 1 punto.' : cuentan >= I.CAMBIOS_MAX ? p.aMedias ? 'Al registrar su nota se restará 1 punto.' : 'El docente quitó el descuento.' : 'No hay descuento.'), { estilo: 'bold' });
+    let dia = ''; l.forEach(e => { const d = DIA_EC(e.t); if (d !== dia) { dia = d; hoja(12); escribe(d, { estilo: 'italic', color: [90, 93, 110], despues: 1.5 }); }
+      hoja(8); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(35, 36, 58); doc.text(HORA_EC(e.t), M, y); escribe(e.texto, { x: M + 22, estilo: e.fuerte ? 'bold' : 'normal', despues: 2 }); });
+  });
+  titulo('Cómo leer este registro');
+  escribe('Regla de la tarea: la primera salida recibe una advertencia y la segunda resta 1 punto. Cuenta ocultar el juego más de segundo y medio, o usar otra ventana 3 segundos o más aunque el juego siga a la vista. Las horas son de Ecuador.');
+  escribe('El registro muestra cuándo salió del juego y por cuánto tiempo. No muestra qué hizo fuera, ni prueba por sí solo que haya copiado o usado inteligencia artificial. Una llamada o una notificación que se abre también puede contar.');
+  hoja(30); y += 18; [['Estudiante o representante', M], ['Docente', 116]].forEach(([k, x]) => { doc.setDrawColor(120, 120, 130); doc.line(x, y, x + 78, y); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(90, 93, 110); doc.text(k, x, y + 5); });
+  const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90, 93, 110); doc.text('Documento para uso del docente, el estudiante y su representante.', M, 290); doc.text('Página ' + i + ' de ' + n, W - M, 290, { align: 'right' }); }
+  const f = ('Evidencia_' + (fila.student_lastname || '') + '_' + (fila.student_name || '') + '_' + t.titulo).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 90) + '.pdf';
+  doc.save(f); return f;
 }
 /* PDF de retroalimentación hecho con la nota guardada: sirve otro día, en otro equipo o desde el panel. */
 export function pdfDeNota(fila, t, preguntas) {

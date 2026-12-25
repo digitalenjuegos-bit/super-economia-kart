@@ -13,7 +13,7 @@ const WIN = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œ
 const pdfTxt = t => [...t].map(c => EQUIV[c] ?? (c.charCodeAt(0) < 256 || WIN.includes(c) ? c : '')).join('');
 const orden = a => a.pos ?? a.qi ?? 0;
 const ordenadas = r => r.respondidas.slice().sort((a, b) => orden(a) - orden(b));
-const limpio = t => pdfTxt(String(t ?? '').replace(/\*\*/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()).replace(/\s+/g, ' ').trim();
+export const limpio = t => pdfTxt(String(t ?? '').replace(/\*\*/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()).replace(/\s+/g, ' ').trim();
 const lista = arr => arr.length <= 1 ? arr.join('') : arr.slice(0, -1).join(', ') + ' y ' + arr[arr.length - 1];
 
 /* Banda de la nota → mensaje general */
@@ -54,7 +54,7 @@ export function textosRetro(r) {
 
 /* Carga jsPDF una sola vez */
 let cargaPDF = null;
-function jsPDFListo() {
+export function jsPDFListo() {
   if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
   if (!cargaPDF) cargaPDF = new Promise((ok, mal) => {
     const s = document.createElement('script'); s.src = new URL('./vendor/jspdf.umd.min.js', import.meta.url).href;
@@ -93,7 +93,7 @@ export async function descargarPDF(r, datos) {
   const e = datos.estudiante, fecha = new Date(datos.fecha || Date.now()).toLocaleString('es-EC', { dateStyle: 'long', timeStyle: 'short' });
   const filas = [['Estudiante', limpio((e.apellido ? e.apellido + ', ' : '') + (e.nombre || ''))], ['Curso', e.curso || '—'], ['Fecha', fecha],
     ['Aciertos', r.correctas + ' de ' + r.total],
-    ...(r.descuento ? [['Descuento', '1 punto menos por cambiar de pestaña (' + fmtNota(r.bruta).replace('.', ',') + ' a ' + fmtNota(r.nota).replace('.', ',') + ')']] : []),
+    ...(r.descuento ? [['Descuento', '1 punto menos por salir del juego (' + fmtNota(r.bruta).replace('.', ',') + ' a ' + fmtNota(r.nota).replace('.', ',') + ')']] : []),
     ...(r.intento === 2 ? [['Primer intento', fmtNota(r.nota1).replace('.', ',')], ['Segundo intento', fmtNota(r.nota).replace('.', ',')]] : []), ...(datos.extras || []).map(([k, v]) => [k, String(v)])];
   doc.setDrawColor(215, 218, 230); doc.setFillColor(247, 248, 252); doc.roundedRect(M, y - 6, ancho, filas.length * 6.5 + 6, 3, 3, 'FD');
   filas.forEach(([k, v], i) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...gris); doc.text(k, M + 5, y + i * 6.5);

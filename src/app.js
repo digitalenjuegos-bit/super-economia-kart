@@ -602,7 +602,7 @@ function onStartClick() {
       const fecha = ts ? new Date(ts).toLocaleString('es-EC') : 'fecha desconocida';
       showNameError('Ya completaste esta evaluación. Tu nota ' + (rec.intento2 ? 'final ' : '') + 'es <strong>' + nota + '</strong> sobre 10' + (rec.intento2
         ? ' (primer intento ' + I.fmtNota(I.nota1(rec)) + ', carrera extra ' + I.fmtNota(I.nota2(rec)) + ').'
-        : ' (' + aciertos + ' de ' + total + ' aciertos), registrada el ' + fecha + '.') + (I.conDescuento(rec) ? ' Incluye 1 punto menos por cambiar de pestaña.' : '') +
+        : ' (' + aciertos + ' de ' + total + ' aciertos), registrada el ' + fecha + '.') + (I.conDescuento(rec) ? ' Incluye 1 punto menos por salir del juego.' : '') +
         (res.enCola || res.sinRed ? ' No hay conexión con el servidor: revisa tu internet.' : ''));
       if (TAREA) botonesTarea(rec);
       Sound.sfx('wrong');
@@ -632,7 +632,7 @@ function openRulesModal(fullName, course) {
       (TAREA ? (TEST_MODE ? '' : ' Vas a entrar como <strong>' + L.escapeHtml(fullName) + '</strong>: si no eres tú, pulsa MEJOR NO.') + ' Puedes hacerla por partes, también desde otro equipo, hasta el <strong>' + L.escapeHtml(Tareas.fmtFecha((S.pendingAttempt || {}).plazo || TAREA.fin)) + '</strong>: a esa hora se cierra, aunque estés jugando. Al fallar verás cuál era la respuesta correcta.'
         : ' Si se cierra la página, vuelve a entrar con tu nombre y continúas donde ibas, también desde otro equipo.') +
       (hechas ? ' <strong>Ahora continúas con ' + hechas + ' de ' + TOTAL_QUESTIONS + ' portales respondidos.</strong>' : ''); }
-  { const n = $('notaSalidas'); if (n && TAREA) n.innerHTML = '👀 <b>No cambies de pestaña mientras juegas.</b> La primera vez recibirás una advertencia; la segunda se te restará <b>1 punto</b> de la nota final. En celular también cuenta pasar a otra aplicación.'; }
+  { const n = $('notaSalidas'); if (n && TAREA) n.innerHTML = '👀 <b>No cambies de pestaña ni uses otra ventana mientras juegas.</b> La primera vez recibirás una advertencia; la segunda se te restará <b>1 punto</b> de la nota final. En celular también cuenta pasar a otra aplicación.'; }
   if (TAREA && !document.querySelector('#modal-rules .tar-regla')) { Tareas.estilos(); $('rulesBody').insertAdjacentHTML('beforebegin', Tareas.REGLA_PESTANA); }
   $('rulesCheck').checked = false;
   $('btnAcceptRules').disabled = true;
@@ -835,13 +835,14 @@ async function launchGame(fullName, course) {
     S.answered = local.answered || [];
     S.clearedWorlds = local.clearedWorlds || [];
     S.gp = local.gp || [];
-    S.salidas = Salidas.volver(Salidas.leer(local.salidas), Date.now(), true);   /* si quedó una salida abierta, había cerrado la página */
+    S.salidas = Salidas.volver(Salidas.leer(local.salidas), ahora(), true);   /* si quedó una salida abierta, había cerrado la página */
     S.worldIndex = Math.min(local.worldIndex || 0, WORLDS.length - 1);
     S.characterId = local.characterId || 'heroe';
     if (local.carry) S.carry = Object.assign(S.carry, local.carry);
     S.raceClock = local.raceClock || null;
     resumed = S.answered.length > 0 || S.clearedWorlds.length > 0;
   }
+  if (TAREA) S.salidas = Salidas.reglas(S.salidas, ahora());   /* acaba de aceptar las reglas */
   if (!S.plan) S.plan = L.buildPlan(WORLDS, Math.random, S.base ? I.preguntasVistas(S.base) : null,
     TEST_MODE || S.rei ? null : { turno: (ROSTER[S.course] || []).indexOf(S.full), semilla: ['kart', EXAM_ID, S.course, TAREA ? TAREA.sorteo : Store.sorteoActual()].join('|') });   /* prepareAllQuestions */
   initAudio();
@@ -1079,6 +1080,7 @@ function recordAnswer(ctx, selectedIdx) {
       subtopic: view.subtopic || w.subtopic || '', difficulty: view.difficulty || 1,
       explanation: view.explanation || '', hint: !!ctx.hint
     });
+    if (TAREA) S.salidas = Salidas.respondio(S.salidas, ahora(), S.answered.length, ok);
     saveProgress(true);
   }
   return ok;
@@ -1327,7 +1329,7 @@ function endGame() {
   pauseGame(); call('setTouchControls', false); hideBanner();
   const correct = correctCount();
   const nota = L.computeGrade(correct, TOTAL_QUESTIONS);
-  const menos = I.descuentoDe(EXAM_ID, Salidas.volver(Salidas.leer(S.salidas), Date.now(), false)), neta = I.restar(nota, menos);
+  const menos = I.descuentoDe(EXAM_ID, Salidas.volver(Salidas.leer(S.salidas), ahora(), false)), neta = I.restar(nota, menos);
   const dos = S.intento === 2, n1 = dos ? I.nota1(S.base) : neta;
   renderFinal({ nota: neta, bruta: nota, descuento: menos, intento: S.intento, nota1: n1, notaFinal: dos ? I.promediar(n1, neta) : neta, correct, total: TOTAL_QUESTIONS, worlds: S.clearedWorlds.length, points: gpPoints(), coins: S.carry.coins, completedAll: S.clearedWorlds.length >= WORLDS.length });
   buildReview(S.answered);
@@ -1349,7 +1351,7 @@ function renderFinal(d) {
   $('finalGradeLbl').textContent = dos ? 'NOTA FINAL' : 'TU NOTA';
   fin.hidden = !dos;
   fin.innerHTML = dos ? 'Primera nota: <b>' + I.fmtNota(d.nota1) + '</b> · Carrera extra: <b>' + I.fmtNota(d.nota) + '</b>. ' + (d.nota > d.nota1 ? 'Mejoraste: tu nota final es el promedio de los dos.' : 'Se conserva tu primera nota.') : '';
-  if (d.descuento) { fin.hidden = false; fin.innerHTML += (dos ? '<br>' : '') + 'Por tus aciertos: <b>' + I.fmtNota(d.bruta) + '</b>. Se te restó <b>1 punto</b> por cambiar de pestaña dos veces.'; }
+  if (d.descuento) { fin.hidden = false; fin.innerHTML += (dos ? '<br>' : '') + 'Por tus aciertos: <b>' + I.fmtNota(d.bruta) + '</b>. Se te restó <b>1 punto</b> por salir del juego dos veces.'; }
   $('finCorrect').textContent = d.correct + '/' + d.total;
   $('finWorlds').textContent = d.worlds + '/' + WORLDS.length;
   const gpRows = { answers: { races: S.gp } };
@@ -1383,7 +1385,7 @@ function saveResult(nota) {
     studentName: S.name, studentLastname: S.lastname, course: S.course, examId: EXAM_ID,
     answered: S.answered, total: TOTAL_QUESTIONS, coins: S.carry.coins, scoreGame: gpPoints(),
     worlds: WORLDS, grade: nota,
-    extra: { game: 'kart', salidas: Salidas.volver(Salidas.leer(S.salidas), Date.now(), false), descuento: I.descuentoDe(EXAM_ID, Salidas.volver(Salidas.leer(S.salidas), Date.now(), false)) || undefined, periodo: ROSTER_INFO.period || '', exam_title: EXAM.title, exam_code: EXAM.code || '', character: S.characterId, races: S.gp.map(r => ({ track: (track(r.w).code || ''), trackName: track(r.w).name, position: r.position, timeMs: r.timeMs, points: r.points, lapsMs: r.lapsMs || [] })), best_lap_ms: L.bestLapMs({ answers: { races: S.gp } }) }
+    extra: { game: 'kart', salidas: Salidas.volver(Salidas.leer(S.salidas), ahora(), false), descuento: I.descuentoDe(EXAM_ID, Salidas.volver(Salidas.leer(S.salidas), ahora(), false)) || undefined, periodo: ROSTER_INFO.period || '', exam_title: EXAM.title, exam_code: EXAM.code || '', character: S.characterId, races: S.gp.map(r => ({ track: (track(r.w).code || ''), trackName: track(r.w).name, position: r.position, timeMs: r.timeMs, points: r.points, lapsMs: r.lapsMs || [] })), best_lap_ms: L.bestLapMs({ answers: { races: S.gp } }) }
   });
   const sbRow = S.intento === 2 && S.base ? I.combinar(S.base, este) : este;   /* una sola fila por estudiante */
   const localDone = () => saveLocalRecord({ full: S.full, course: S.course, completed: true, score: sbRow.score, total: sbRow.total, grade: sbRow.grade, descuento: I.restado(sbRow), timestamp: sbRow.timestamp,
@@ -1576,8 +1578,8 @@ function bindEvents() {
   /* Salidas de la página: solo mientras se evalúa. Se registra antes de que el avance salga hacia el servidor */
   Salidas.vigilar({ activa: () => mode === 'play' && !!S.full && (!TEST_MODE || !!TAREA) && !NO_WRITE && !detenido(),
     pregunta: () => cardOpen && card && card.kind !== 'feedback' && !card.answered ? card.ctx.number : enCamino,
-    tomar: () => S.salidas || Salidas.vacias(), poner: s => { S.salidas = s; }, avisar: () => { if (!detenido()) saveProgress(true); },
-    alCambiar: TAREA ? v => Tareas.avisoPestana(v, { parar: () => togglePause(true) }) : null });
+    tomar: () => S.salidas || Salidas.vacias(), poner: s => { S.salidas = s; }, avisar: () => { if (!detenido()) saveProgress(true); }, ahora,
+    alCambiar: TAREA ? v => Tareas.avisoPestana(v, { parar: () => togglePause(true), entendido: n => { S.salidas = Salidas.entendido(S.salidas, ahora(), n); if (!detenido()) saveProgress(true); } }) : null });
 }
 
 /* ══════════ MODOS DE CAPTURA ══════════ */
