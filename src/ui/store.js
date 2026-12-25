@@ -238,6 +238,26 @@ export async function saveActiveCourse(course) {
   return course ? fb('curso_activo', 'PUT', course) : fb('curso_activo', 'DELETE');
 }
 
+/* ══════════ Tareas para la casa: ver tareas/tareas.js ══════════
+   juegos/super-economia-kart/tareas y tareas_banco (como los demás juegos); notas y avances, con los del kart */
+const G = 'juegos/super-economia-kart/';
+const conId = (id, t) => t && t.fin ? Object.assign({}, t, { id, cursos: Object.values(t.cursos || {}), plazos: t.plazos || {} }) : null;
+export async function getTarea(id) { const [t] = await Promise.all([fbRetry(G + 'tareas/' + fbKey(id)), ajustarHora()]); return conId(id, t); }
+export async function listTareas() { if (!FB) return []; const [o] = await Promise.all([fbRetry(G + 'tareas'), ajustarHora()]); return Object.entries(o || {}).map(([k, t]) => conId(k, t)).filter(Boolean).sort((a, b) => b.inicio - a.inicio); }
+export const getTareaBanco = async id => Object.values((await fbRetry(G + 'tareas_banco/' + fbKey(id))) || {});
+export async function crearTarea(id, t, preguntas) {
+  await fb(G + 'tareas_banco/' + fbKey(id), 'PUT', preguntas);
+  if ((await getTareaBanco(id)).length !== preguntas.length) throw new Error('la verificación de las preguntas no coincidió');
+  await fb(G + 'tareas/' + fbKey(id), 'PUT', t);
+}
+export const saveTareaCampo = (id, campo, v) => v == null ? fb(G + 'tareas/' + fbKey(id) + '/' + campo, 'DELETE') : fb(G + 'tareas/' + fbKey(id) + '/' + campo, 'PUT', v);
+export async function deleteTarea(id) { await fb(G + 'tareas/' + fbKey(id), 'DELETE'); await fb(G + 'tareas_banco/' + fbKey(id), 'DELETE'); }
+/* Solo quiénes, sin bajar las respuestas */
+export async function quienes(rama, examId) {
+  const r = await fetch(FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + rama + '/' + fbKey(examId) + '.json?shallow=true', { cache: 'no-store', signal: LIMITE() });
+  if (!r.ok) throw new Error('HTTP ' + r.status); return Object.keys((await r.json()) || {});
+}
+
 /* ══════════ Nóminas por periodo lectivo ══════════
    nominas/<periodo>/{ label, cursos: { <curso>: { course, students[], updated } } }
    nominas_activo = <periodo> que usa el juego (sin él: listas incluidas en roster.js) */

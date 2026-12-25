@@ -5,7 +5,7 @@ import { JUEGO } from './config.js';
 import * as L from './logic.js';
 import * as Store from './store.js';
 import { ahora, MINUTOS } from './candado.js';
-import { crearLector, idJugador, relojComun, ADELANTO } from './sala.js';
+import { reglaDe, crearLector, idJugador, relojComun, ADELANTO } from './sala.js';
 import { GRACIA, cerrarOlvidada } from './olvido.js';
 import { loadNomina } from './nomina.js';
 import { gameBaseUrl } from './exam.js';
@@ -27,11 +27,21 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   const nombreAda = c => { const b = banks.find(x => x.code === c); return b ? b.title : c; };
   const error = t => { $('sErr').textContent = t || ''; $('sErr').hidden = !t; };
 
+  /* Opciones de la sala (JUEGO.sala.opciones): apagadas al empezar; se prenden o apagan en cualquier momento de la carrera */
+  const OPS = (JUEGO.sala && JUEGO.sala.opciones) || []; let elegidas = {};
+  function pintarOpciones(e) {
+    if (!OPS.length) return; let c = $('sOpciones');
+    if (!c) { c = document.createElement('div'); c.id = 'sOpciones'; c.className = 'sala-opciones'; $('sAbrir').before(c);
+      OPS.forEach(o => { const b = document.createElement('button'); b.type = 'button'; b.dataset.op = o.clave; b.className = 'ev-btn'; b.title = o.ayuda || ''; const t = document.createElement('small'); t.textContent = o.ayuda || ''; b.addEventListener('click', accion(async () => { const v = (sala ? sala.op : elegidas)[o.clave] === 'si' ? 'no' : 'si'; if (sala) { await Store.saveSalaCampo('op/' + o.clave, v); sala.op = Object.assign({}, sala.op, { [o.clave]: v }); } else elegidas[o.clave] = v; })); c.append(b, t); }); }
+    c.hidden = e === 'fin'; const op = sala ? sala.op : elegidas;
+    c.querySelectorAll('button').forEach(b => { const o = OPS.find(x => x.clave === b.dataset.op), si = op[o.clave] === 'si', t = o.etiqueta + ': ' + (si ? 'SÍ' : 'NO'); if (b.textContent !== t) b.textContent = t; b.classList.toggle('verde', si); b.classList.toggle('gris', !si); b.setAttribute('aria-pressed', si); });
+  }
+
   function pintar() {
     const e = sala ? sala.estado : 'nada', js = sala ? sala.jugadores : [], on = js.filter(j => j.activo);
     $('sAbrir').hidden = e !== 'nada'; $('sEspera').hidden = e !== 'espera'; $('sVivo').hidden = e !== 'jugando' && e !== 'fin';
     $('sEmpezar').hidden = e !== 'espera'; $('sTerminar').hidden = e !== 'jugando'; $('sCerrar').hidden = e === 'nada'; if ($('sCerrar').dataset.a !== '1') $('sCerrar').textContent = e === 'espera' ? 'CERRAR SALA' : calificador ? 'TERMINAR Y CALIFICAR' : 'DETENER A TODOS';
-    pintarReloj(); pintarFaltan(e, js);
+    pintarReloj(); pintarFaltan(e, js); pintarOpciones(e);
     if (podio) { if (e === 'fin') podio.pintar(js, { ada: nombreAda(sala.ada), curso: sala.curso || '' }); else { if (!ceremonia || e !== 'nada') { ceremonia = false; podio.limpiar(); } if (e === 'jugando') podio.preparar(); } }
     $('sTitulo').textContent = sala ? nombreAda(sala.ada) + (sala.curso ? ' · ' + sala.curso : '') : 'Sala en línea';
     if (e === 'espera') {
@@ -42,7 +52,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     if (e === 'jugando' || e === 'fin') {
       const llegaron = js.filter(j => j.llegada > 0).length;
       $('sResumen').textContent = js.length + ' ' + (js.length === 1 ? JUEGO.palabraJugador || 'jugador' : PLURAL) + (llegaron ? ' · ' + llegaron + (llegaron === 1 ? ' llegó' : ' llegaron') + ' a la meta' : '') + (e === 'fin' ? ' · RESULTADO FINAL' : '');
-      $('sRegla').textContent = e === 'jugando' ? (JUEGO.sala && JUEGO.sala.regla) || '' : '';
+      $('sRegla').textContent = e === 'jugando' ? reglaDe(sala.op) : '';
       $('sPodio').hidden = e !== 'fin';
       abierta().hidden = e !== 'fin';
       if (e === 'fin') $('sPodio').innerHTML = js.slice(0, 3).map((j, i) => '<div class="p' + (i + 1) + '"><i style="--c:' + tono(j) + '"></i><b>' + esc(j.nombre) + '</b><span>' + (['🥇', '🥈', '🥉'][j.pos - 1] || j.pos) + '</span></div>').join('');
@@ -188,6 +198,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   $('sBtnAbrir').addEventListener('click', accion(async () => {
     const ada = $('sAda').value; if (!ada) throw new Error('falta elegir el tema de evaluación');
     const viva = { id: 's' + Date.now().toString(36), ada, estado: 'espera', latido: Date.now() }, curso = $('sCurso').value; if (curso) viva.curso = curso;
+    if (OPS.some(o => elegidas[o.clave] === 'si')) viva.op = Object.assign({}, elegidas);
     /* El tema y el curso quedan en juego antes de activar: así los estudiantes entran con el enlace de siempre y ven lo correcto */
     if (ada !== activa) { await Store.saveActive(ada); activa = ada; pintarTemas(ada); }
     await Store.saveActiveCourse(curso);
@@ -218,7 +229,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     await Store.cerrarSala(corrio ? { id: deja.id, j: deja.jugadores.map(({ id, nombre, personaje, pos, puntos, llegada, lugar }) => ({ id, nombre, personaje: personaje || '', pos, puntos, llegada, lugar })) } : null);
     if (corrio) setTimeout(() => Store.borrarSalaCierre().catch(() => {}), 120000);
     if (await Store.getSalaId().catch(() => null)) throw new Error('la sala no se borró');
-    sala = null; miId = ''; marcas.forEach(m => m.remove()); marcas.clear(); if (mapa) mapa.limpiar(); avisos(); pintarEnlace();
+    elegidas = {}; sala = null; miId = ''; marcas.forEach(m => m.remove()); marcas.clear(); if (mapa) mapa.limpiar(); avisos(); pintarEnlace();
     if (podio && corrio && deja.estado === 'jugando') { ceremonia = true; podio.pintar(deja.jugadores, { ada: nombreAda(deja.ada), curso: deja.curso || '', salir: 'CONTINUAR' }); }
     avisoHecho((sola ? '✔ La sala se cerró sola porque se acabó el tiempo. ' : '✔ Sala cerrada. ') + 'El juego se detuvo para todos. Lo respondido quedó guardado y quien terminó todas las preguntas ya tiene su nota.');
     if (calificador && deja && deja.estado !== 'espera') cierreDe(deja);

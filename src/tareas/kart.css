@@ -1,0 +1,16 @@
+/* Lo que las tareas necesitan de los estilos de la base (sacado de base.css, que cambiaría los del kart) */
+.ev-link { border: 0; background: none; color: var(--ev-azul); text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
+.ev-x { position: absolute; right: 10px; top: 8px; border: 0; background: none; font-size: 26px; cursor: pointer; color: var(--ev-suave); }
+.ev-rq { border-left: 4px solid var(--ev-verde); padding: 6px 10px; margin: 8px 0; background: #f7f9fe; } .ev-rq.bad { border-color: var(--ev-rojo); }
+.ev-exp { color: var(--ev-suave); font-size: 13px; margin-top: 4px; } .ev-help { color: var(--ev-suave); font-size: 13px; }
+.ev-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0; padding: 10px; background: #f6f8fd; border-radius: 10px; }
+.ev-bar label { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; font-size: 13px; }
+.ev-form { display: flex; gap: 12px; flex-wrap: wrap; } .ev-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 13px; min-width: 200px; }
+.ev-table { overflow-x: auto; } .ev-table table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.ev-table th, .ev-table td { border-bottom: 1px solid var(--ev-borde); padding: 6px 8px; text-align: left; vertical-align: top; } .ev-table th { background: #f0f3fb; }
+.ev-pill { padding: 2px 8px; border-radius: 999px; } .ev-pill.ok { background: #e3f6ea; } .ev-pill.mid { background: #fff4d6; } .ev-pill.low { background: #fde8e8; }
+.ev-good { color: #14532d; } .ev-bad { color: #8a1c1c; }
+.ev-overlay { font-family: var(--ev-fuente); color: var(--ev-texto); }
+#pTareas { font-family: var(--ev-fuente); color: var(--ev-texto); } #pTareas h3 { margin: 16px 0 8px; font-size: 17px; }
+#pTareas select, #pTareas input:not([type=checkbox]), .tar-res select { font: 600 14px var(--ev-fuente); padding: 8px 10px; border: 1px solid var(--ev-borde); border-radius: 8px; background: #fff; color: inherit; }
+#pTareas select, .tar-res select { appearance: auto; -webkit-appearance: auto; box-shadow: none; }

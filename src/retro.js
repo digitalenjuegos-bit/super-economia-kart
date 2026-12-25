@@ -44,9 +44,9 @@ export function textosRetro(r) {
   const mejorar = [];
   if (!mal.length) mejorar.push('No tuviste errores. Para seguir creciendo, intenta explicar con tus palabras por qué cada respuesta es la correcta.');
   else {
-    mejorar.push('Revisa ' + (mal.length === 1 ? 'la pregunta que fallaste' : 'las ' + mal.length + ' preguntas que fallaste') + (r.ocultar ? ' y busca en tus apuntes por qué. Verás las respuestas correctas cuando termines tu segundo intento.' : ': en el PDF tienes la respuesta correcta y su explicación.'));
+    mejorar.push('Revisa ' + (mal.length === 1 ? 'la pregunta que fallaste' : 'las ' + mal.length + ' preguntas que fallaste') + (r.ocultar ? ' y busca en tus apuntes por qué. Verás las respuestas correctas ' + (r.verDesde || 'cuando termines tu segundo intento.') : ': en el PDF tienes la respuesta correcta y su explicación.'));
     if (debiles.length) mejorar.push('Repasa especialmente ' + lista(debiles) + '.');
-    if (r.nota < 7) mejorar.push('Vuelve a leer tus apuntes del tema y practica con ejercicios parecidos antes de ' + (r.ocultar ? 'usar tu segundo intento.' : 'la próxima evaluación.'));
+    if (r.nota < 7) mejorar.push('Vuelve a leer tus apuntes del tema y practica con ejercicios parecidos antes de ' + (r.ocultar && !r.verDesde ? 'usar tu segundo intento.' : 'la próxima evaluación.'));
     else mejorar.push('Fíjate en los detalles de cada opción: varios errores suelen venir de leer muy rápido.');
   }
   return { ...b, hiciste, mejorar, bien, mal, mejorRacha: mejor };
@@ -90,7 +90,7 @@ export async function descargarPDF(r, datos) {
   y = 40;
 
   /* Datos del estudiante y nota */
-  const e = datos.estudiante, fecha = new Date().toLocaleString('es-EC', { dateStyle: 'long', timeStyle: 'short' });
+  const e = datos.estudiante, fecha = new Date(datos.fecha || Date.now()).toLocaleString('es-EC', { dateStyle: 'long', timeStyle: 'short' });
   const filas = [['Estudiante', limpio((e.apellido ? e.apellido + ', ' : '') + (e.nombre || ''))], ['Curso', e.curso || '—'], ['Fecha', fecha],
     ['Aciertos', r.correctas + ' de ' + r.total],
     ...(r.intento === 2 ? [['Primer intento', fmtNota(r.nota1).replace('.', ',')], ['Segundo intento', fmtNota(r.nota).replace('.', ',')]] : []), ...(datos.extras || []).map(([k, v]) => [k, String(v)])];

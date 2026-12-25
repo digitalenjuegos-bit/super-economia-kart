@@ -13,6 +13,9 @@ import { ROSTER as ROSTER_START, ROSTER_INFO } from '../rosterLive.js';
 import { ROSTER as ROSTER_BUILTIN } from '../roster.js';
 let ROSTER = ROSTER_START;   /* se actualiza al cambiar el periodo activo desde la pestaña NÓMINAS */
 import { getSala } from '../sala/store.js';
+import { iniciarTareas } from '../tareas/tareas-panel.js';
+import { fmtFecha } from '../tareas/tareas.js';
+import { ORIGINAL } from '../tareas/store.js';
 import { cuidarSala } from '../sala/olvido.js';
 import { trazado } from '../sala/circuito.js';
 import { TRACKS } from '../tracks.js';
@@ -25,7 +28,9 @@ let allRows = [];
 let sampleMode = false;
 let lastFocus = null;
 let examId = EXAM.examId;      /* evaluación que se está viendo en NOTAS */
-let banks = [];                /* ADAs subidas */
+let banks = [];                /* ADAs subidas y, con b.tarea, las tareas para la casa */
+let pestTareas = null;
+const tareaDe = code => (banks.find(b => b.code === code) || {}).tarea || null;
 
 /* Confirmación por doble clic (nunca confirm(), que se bloquea en los iframes). */
 export function armButton(btn, fn, label) {
@@ -128,7 +133,7 @@ function celdaSalidas(s) {
 /* Cursos de la evaluación con su lista completa y la nota final de cada uno: lo usan el Excel, NO HAN RENDIDO e Idukay */
 function filasPeriodo() { const per = ROSTER_INFO.period || ''; return allRows.filter(r => !per || !(r.answers && r.answers.periodo) || r.answers.periodo === per); }
 function cursosEvaluacion(rowsP) {
-  const info = examInfo(), con = [...new Set(rowsP.map(r => r.course || '1BGU'))], cs = Object.keys(ROSTER).filter(c => info.level ? c.indexOf(info.level) === 0 : con.includes(c));
+  const info = examInfo(), con = [...new Set(rowsP.map(r => r.course || '1BGU'))], cs = Object.keys(ROSTER).filter(c => info.cursos ? info.cursos.includes(c) : info.level ? c.indexOf(info.level) === 0 : con.includes(c));
   con.forEach(c => { if (!cs.includes(c)) cs.push(c); }); return cs.sort();
 }
 let aMedias = [];
@@ -204,7 +209,7 @@ async function loadEnCurso() {
       return '<tr><td>' + escapeHtml(a.student_name) + '</td><td>' + escapeHtml(a.student_lastname) + '</td><td>' + escapeHtml(a.course) + '</td><td>' + (a.intento || 1) + '</td><td>' + (a.respondidas || 0) + ' / ' + (a.total || 0) + '</td><td class="sal">' + celdaSalidas((I.desempaquetar(a) || {}).salidas) + '</td><td>' +
         (a.actualizado ? new Date(a.actualizado).toLocaleString('es-EC') : '') + '</td><td class="nowrap">' +
         (ok ? '<span class="t-good">✔ Puede terminar hasta el ' + escapeHtml(fecha(p.hasta)) + '</span> <button class="mk-btn mk-xs" data-quitar="' + escapeHtml(a.id) + '">QUITAR PERMISO</button> '
-          : '<button class="mk-btn mk-green mk-xs" data-dejar="' + escapeHtml(a.id) + '">DEJAR TERMINAR</button> ') +
+          : tareaDe(examId.slice(RESULT_PREFIX.length)) ? '' : '<button class="mk-btn mk-green mk-xs" data-dejar="' + escapeHtml(a.id) + '">DEJAR TERMINAR</button> ') +
         '<button class="mk-btn mk-yellow mk-xs" data-calif="' + escapeHtml(a.id) + '">CALIFICAR COMO ESTÁ</button> ' + ((a.respondidas || 0) ? '<button class="mk-btn mk-yellow mk-xs" data-calif="' + escapeHtml(a.id) + '" data-sobre="respondidas">SOBRE LO RESPONDIDO</button> ' : '') +
         '<button class="mk-btn mk-red mk-xs" data-rei="' + escapeHtml(a.id) + '">REINICIAR INTENTO</button></td></tr>';
     }).join('') + '</tbody></table>';
@@ -243,7 +248,7 @@ function pintarEstado() {
   $('estBar').classList.toggle('on', on); $('estBar').classList.toggle('off', !on);
   $('estTxt').textContent = on ? 'JUEGO ACTIVO' : 'JUEGO INACTIVO';
   $('estSub').textContent = on ? 'Se cierra solo a las ' + hora(estado.hasta) + ', también para quien esté corriendo. Si necesitas más tiempo, reinicia los 45 minutos.'
-    : (estado.activo && estado.hasta ? 'Se cerró solo (' + hora(estado.hasta) + '). ' : '') + 'Nadie puede empezar ni retomar una carrera, aunque tenga el enlace. A quien estaba corriendo se le detiene la carrera y su avance queda guardado. Solo entra quien tenga tu permiso de DEJAR TERMINAR.';
+    : (estado.activo && estado.hasta ? 'Se cerró solo (' + hora(estado.hasta) + '). ' : '') + 'Nadie puede empezar ni retomar una carrera, aunque tenga el enlace. A quien estaba corriendo se le detiene la carrera y su avance queda guardado. Solo entra quien tenga tu permiso de DEJAR TERMINAR. Esto no afecta a las tareas: ellas siguen su propio plazo.';
   $('estOn').textContent = on ? 'REINICIAR LOS 45 MIN' : 'ACTIVAR 45 MIN';
 }
 async function cargarEstado() { try { estado = await Store.getEstado(); pintarEstado(); } catch (e) { $('estTxt').textContent = 'No se pudo leer el estado del juego'; } }
@@ -410,7 +415,7 @@ function exportCSV() {
 function examInfo() {
   if (examId === EXAM_ID) return { title: 'Banco original · Introducción a la Economía', level: '1BGU', file: 'kart_banco_original' };
   const code = examId.slice(RESULT_PREFIX.length), b = banks.find(x => x.code === code);
-  return { title: b ? b.title : code, level: (b && b.level) || (EXAM.examId === examId ? EXAM.level : ''), file: 'kart_' + code };
+  return { title: b ? b.title : code, cursos: b && b.tarea ? b.tarea.cursos : null, level: (b && b.level) || (EXAM.examId === examId ? EXAM.level : ''), file: 'kart_' + code };
 }
 async function exportXLSX() {
   const btn = $('btnExportXlsx'), label = btn.textContent;
@@ -426,7 +431,7 @@ async function exportXLSX() {
       if (!prev || String(r.timestamp) > String(prev.timestamp)) byKey.set(k, r);
     });
     const rowCourses = [...new Set(rowsP.map(r => r.course || '1BGU'))];
-    let courses = Object.keys(ROSTER).filter(c => info.level ? c.indexOf(info.level) === 0 : rowCourses.includes(c));
+    let courses = Object.keys(ROSTER).filter(c => info.cursos ? info.cursos.includes(c) : info.level ? c.indexOf(info.level) === 0 : rowCourses.includes(c));
     rowCourses.forEach(c => { if (!courses.includes(c)) courses.push(c); });
     if (f) courses = courses.filter(c => c === f);
     courses.sort();
@@ -652,7 +657,7 @@ export function initTeacher() {
 }
 
 /* ══════════ Evaluaciones (banco original + ADAs subidas) ══════════ */
-function examLabel(b) { return (b.level ? b.level + ' · ' : '') + (b.title || b.code); }
+function examLabel(b) { return (b.level ? b.level + ' · ' : '') + (b.title || b.code) + (b.tarea ? ' · ' + b.tarea.cursos.join(', ') + ' · cierra ' + fmtFecha(b.tarea.fin) : ''); }
 /* ─── Tema en juego (lo que abre el enlace general) ─── */
 let activeCode = null;          /* null = banco original */
 function activeLabel() {
@@ -665,7 +670,7 @@ function renderActive() {
   $('activeName').textContent = activeLabel();
   const sel = selectedCode() || null;
   const btn = $('btnSetActive');
-  btn.disabled = sel === activeCode;
+  btn.disabled = sel === activeCode || !!tareaDe(sel); if ($('btnSala')) $('btnSala').disabled = !!tareaDe(sel);   /* una tarea no se juega en clase */
   btn.textContent = sel === activeCode ? '⭐ ESTE ES EL TEMA EN JUEGO' : '⭐ PONER COMO TEMA EN JUEGO';
 }
 function loadActive() {
@@ -708,7 +713,7 @@ const deletedCodes = new Set();   /* ADAs borradas en esta sesión: no se vuelve
 function renderExamOptions() {
   const sel = $('teacherExam');
   const opts = [{ id: EXAM_ID, label: (activeCode ? '' : '⭐ ') + 'Banco original · 1BGU · Introducción a la Economía (20 preguntas)' }]
-    .concat(banks.map(b => ({ id: RESULT_PREFIX + b.code, label: (b.code === activeCode ? '⭐ ' : '') + examLabel(b) + ' (' + b.total + ' preguntas)', code: b.code })));
+    .concat(banks.map(b => ({ id: RESULT_PREFIX + b.code, label: (b.code === activeCode ? '⭐ ' : '') + examLabel(b) + (b.tarea ? '' : ' (' + b.total + ' preguntas)'), code: b.code })));
   if (EXAM.custom && !EXAM.blocked && !deletedCodes.has(EXAM.code) && !opts.some(o => o.id === EXAM.examId)) opts.push({ id: EXAM.examId, label: examLabel(EXAM), code: EXAM.code });
   sel.innerHTML = opts.map(o => '<option value="' + escapeHtml(o.id) + '"' + (o.code ? ' data-code="' + escapeHtml(o.code) + '"' : '') + '>' + escapeHtml(o.label) + (conNotas && tieneNotas(o.id) ? ' · CON NOTAS' : '') + '</option>').join('');
   sel.value = examId;
@@ -718,7 +723,7 @@ function renderExamOptions() {
   renderActive();
 }
 function refreshBanks() {
-  return listBanks().then(b => { banks = b; renderExamOptions(); loadSettingsUI(); return Promise.all([loadActive(), loadActiveCourse()]); }).catch(() => {});
+  return Promise.all([listBanks(), sampleMode ? [] : Store.listTareas().catch(() => banks.filter(b => b.tarea).map(b => b.tarea))]).then(([b, ts]) => { banks = b.concat(ts.map(t => ({ code: t.id, title: 'Tarea · ' + t.titulo, level: t.nivel, total: t.total, tarea: t }))); renderExamOptions(); loadSettingsUI(); return Promise.all([loadActive(), loadActiveCourse()]); }).catch(() => {});
 }
 function copyText(text, btn) {
   const done = () => { const t = btn.textContent; btn.textContent = '¡COPIADO!'; setTimeout(() => { btn.textContent = t; }, 1500); };
@@ -734,7 +739,7 @@ function fallbackCopy(text, done) {
 /* ══════════ Nueva ADA desde Aiken ══════════ */
 let parsed = null;
 function setTab(which) {
-  [['notas', 'tabNotas', 'paneNotas'], ['aiken', 'tabAiken', 'paneAiken'], ['nominas', 'tabNominas', 'paneNominas'], ['clave', 'tabClave', 'paneClave']].forEach(([k, t, p]) => {
+  [['notas', 'tabNotas', 'paneNotas'], ['tareas', 'tabTareas', 'pTareas'], ['aiken', 'tabAiken', 'paneAiken'], ['nominas', 'tabNominas', 'paneNominas'], ['clave', 'tabClave', 'paneClave']].forEach(([k, t, p]) => {
     if (!$(t)) return;
     const on = k === which;
     $(p).hidden = !on; $(t).classList.toggle('active', on); $(t).setAttribute('aria-selected', String(on));
@@ -823,6 +828,9 @@ async function publishAiken() {
 function initAiken() {
   $('tabNotas').addEventListener('click', () => setTab('notas'));
   $('tabAiken').addEventListener('click', () => setTab('aiken'));
+  pestTareas = iniciarTareas({ anclas: { pestana: '#tabNotas', panel: '#paneNotas', clase: 't-tab' }, bancos: () => banks.filter(b => !b.tarea).concat(ORIGINAL), tareas: () => banks.filter(b => b.tarea).map(b => b.tarea), nomina: () => ({ roster: ROSTER }), refrescar: refreshBanks,
+    arm: armButton, copy: copyText, avisar: toastT, ver: id => { setTab('notas'); examId = RESULT_PREFIX + id; $('teacherFilter').value = ''; renderExamOptions(); load(); } });
+  $('tabTareas').addEventListener('click', () => { setTab('tareas'); pestTareas.abrir(); });
   if ($('tabClave')) $('tabClave').addEventListener('click', () => setTab('clave'));
   if ($('tabNominas')) { $('tabNominas').addEventListener('click', () => { setTab('nominas'); refreshPeriods(); }); initNominas(); }
   $('teacherExam').addEventListener('change', function () {
@@ -885,6 +893,7 @@ function loadSettingsUI() {
   $('setQWrap').hidden = !code;
   $('setQuestions').max = String(Math.min(20, (bank && bank.total) || 20));
   $('setQuestions').placeholder = 'todas (' + Math.min(20, (bank && bank.total) || 20) + ')';
+  $('setQuestions').disabled = $('btnEditBank').disabled = !!tareaDe(code);   /* la tarea tiene su propia copia del banco */
   $('btnEditBank').textContent = code ? 'EDITAR PREGUNTAS' : 'COPIAR COMO NUEVA ADA';
   const pedido = examId; elegidas = null; $('circSel').textContent = '';
   Promise.all([Store.getSettings(examId), leerLibres()]).then(([st]) => {
@@ -953,7 +962,7 @@ function deleteExam() {
     try {
       if (!sampleMode) {
         if (code === activeCode) { await Store.saveActive(null); activeCode = null; }   /* el enlace general vuelve al banco original */
-        await Store.deleteAllResults(RESULT_PREFIX + code); await Store.deleteSettings(RESULT_PREFIX + code); await deleteBank(code);
+        await Store.deleteAllResults(RESULT_PREFIX + code); await Store.deleteSettings(RESULT_PREFIX + code); await (tareaDe(code) ? Store.deleteTarea(code) : deleteBank(code));
       }
       banks = banks.filter(b => b.code !== code); deletedCodes.add(code);
       examId = EXAM_ID; renderExamOptions(); load();

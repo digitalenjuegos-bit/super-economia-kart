@@ -15,7 +15,8 @@ import * as Salidas from './salidas.js';
 import { textosRetro, descargarPDF } from './retro.js';
 import { entrarSala, avisoCerrada } from './sala/sala.js';
 import { transmitirCamara } from './sala/camara-envio.js';
-import { vigilar, avisoTiempo } from './candado.js';
+import { vigilar, avisoTiempo, ahora } from './candado.js';
+import * as Tareas from './tareas/tareas.js';
 import { crearCompaneros } from './sala/companeros.js';
 import { dormirOculto } from './kart/pulso.js';
 import { crearPodio } from './sala/podio.js';
@@ -27,6 +28,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* ─── Banco ─── */
 /* EXAM decide el banco: el original de 1BGU o una ADA en Aiken (?ada=código o #k=...) */
 const EXAM_ID = EXAM.examId, LS_KEY = EXAM.lsKey;
+/* Tarea para la casa: manda su plazo (no el candado de clase ni la sala) y las respuestas correctas se ven cuando se cierra */
+const TAREA = EXAM.tarea || null;
+const verDesde = () => 'desde el ' + Tareas.fmtFecha(Tareas.cierreFinal(TAREA)) + ', entrando con el mismo enlace.';
 const BANK = L.normalizeBank(EXAM.bank);
 const WORLDS = BANK.worlds;
 const TOTAL_QUESTIONS = L.totalQuestions(WORLDS);
@@ -343,6 +347,7 @@ const URL_COURSE = (() => {
   return Object.keys(ROSTER).find(c => norm(c) === norm(raw)) || String(raw).toUpperCase();
 })();
 function courses() {
+  if (TAREA) return TAREA.cursos.filter(c => ROSTER[c]);
   const only = URL_COURSE || ROSTER_INFO.activeCourse;   /* curso del enlace o el habilitado en el panel: solo ese */
   if (only) return ROSTER[only] ? [only] : [];
   return Object.keys(ROSTER).sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));   /* sin curso habilitado: todos los cursos de todos los niveles */
@@ -350,7 +355,7 @@ function courses() {
 function buildRoster() {
   const csel = $('courseSelect');
   courses().forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = c; csel.appendChild(o); });
-  const only = (URL_COURSE || ROSTER_INFO.activeCourse) && courses().length === 1 ? courses()[0] : '';
+  const only = (TAREA || URL_COURSE || ROSTER_INFO.activeCourse) && courses().length === 1 ? courses()[0] : '';
   if (only) { csel.innerHTML = ''; const o = document.createElement('option'); o.value = only; o.textContent = only; csel.appendChild(o); csel.value = only; }
   fillStudents(only);
 }
@@ -504,6 +509,7 @@ S.permiso = null;
 function revisarPermiso(v) {
   S.permiso = null;
   if ($('btnStart').dataset.closed !== '1' || !v || TEST_MODE || NO_WRITE || EXAM.blocked) return;
+  if (TAREA) { showNameError(S.msgCierre); return; }
   if (S.msgCierre) showNameError(S.msgCierre);
   const pn = L.parseName(v), key = Store.studentKey({ course: selectedCourse(), student_lastname: pn.lastname, student_name: pn.name });
   Store.getPermiso(EXAM_ID, key).then(p => {
@@ -536,6 +542,27 @@ function recuperarElegido() {
   const o = [...$('studentSelect').options].find(x => x.value === v[1] && x.parentNode.label === v[0]);
   if (o) { o.selected = true; onStudentChange(); }
 }
+/* Entrada a una tarea: internet y plazo. Devuelve lo mismo que checkExistingAttempt, o { aviso } si no puede entrar */
+async function entrarTarea(fullName, course) {
+  let t; try { t = await Store.getTarea(TAREA.id); } catch (e) { return { aviso: 'Para entrar a la tarea necesitas internet. Revisa tu conexión e inténtalo otra vez.' }; }
+  if (!t) return { aviso: 'Esta tarea ya no está disponible. Avísale a tu docente.' };
+  Object.assign(TAREA, t);
+  const pn = L.parseName(fullName), res = await checkExistingAttempt(fullName, course), fin = Tareas.plazoDe(TAREA, Store.studentKey({ course, student_lastname: pn.lastname, student_name: pn.name }));
+  if (res.blocked) return res;
+  if (ahora() >= fin) { const n = res.rec ? (res.rec.answered || []).length : 0; return { aviso: 'La tarea se cerró el ' + L.escapeHtml(Tareas.fmtFecha(fin)) + '. ' + (n ? 'Respondiste ' + n + ' de ' + TOTAL_QUESTIONS + ' preguntas: tu docente decidirá la nota de lo que alcanzaste a hacer.' : 'No la empezaste. Habla con tu docente.') }; }
+  /* Sin saber qué hay en el servidor no se empieza: en casa permitiría jugar varias veces */
+  if (res.reason === 'sin-conexion-permitido') return { aviso: 'No se pudo verificar tu intento. Revisa tu internet e inténtalo otra vez.' };
+  return Object.assign(res, { plazo: fin });
+}
+/* Tarea ya hecha: volver a bajar el PDF y, cuando se cierra para todos, ver las respuestas */
+function botonesTarea(rec) {
+  if (!rec.answers) return;
+  const ver = Tareas.respuestasVisibles(TAREA), preguntas = WORLDS.flatMap(w => w.questions), d = document.createElement('div'); d.className = 'modal-actions';
+  d.innerHTML = '<button class="mk-btn mk-green mk-xs" id="tarPdf" type="button">DESCARGAR MI PDF</button>' + (ver ? '<button class="mk-btn mk-blue mk-xs" id="tarRev" type="button">VER LAS RESPUESTAS</button>' : '');
+  $('nameError').append(d);
+  $('tarPdf').addEventListener('click', async ev => { const b = ev.currentTarget, x = b.textContent; b.disabled = true; b.textContent = 'PREPARANDO…'; try { await Tareas.pdfDeNota(rec, TAREA, preguntas, !ver); b.textContent = '✔ PDF DESCARGADO'; } catch (e) { b.textContent = 'NO SE PUDO, INTÉNTALO OTRA VEZ'; } setTimeout(() => { b.disabled = false; b.textContent = x; }, 3000); });
+  if (ver) $('tarRev').addEventListener('click', () => Tareas.mostrarRevision(rec, preguntas, { esc: L.escapeHtml, explicar: L.renderExplanation }));
+}
 function onStartClick() {
   initAudio();
   const sel = $('studentSelect');
@@ -548,13 +575,14 @@ function onStartClick() {
   const btn = $('btnStart');
   btn.disabled = true; btn.textContent = 'VERIFICANDO…';
   const course = selectedCourse();
-  (TEST_MODE || NO_WRITE || permiso ? Promise.resolve(true) : Store.getEstado().then(e => Store.estaActivo(e), () => true)).then(activo => {
+  (TEST_MODE || NO_WRITE || permiso || TAREA ? Promise.resolve(true) : Store.getEstado().then(e => Store.estaActivo(e), () => true)).then(activo => {
     if (!activo) { S.starting = false; btn.textContent = 'COMENZAR CARRERA'; cerrarPorInactivo(); return { blocked: false, inactivo: true }; }
-    return checkExistingAttempt(fullName, course);
+    return TAREA && !TEST_MODE ? entrarTarea(fullName, course) : checkExistingAttempt(fullName, course);
   }).then(res => {
     if (res.inactivo) return;
     S.starting = false;
     btn.textContent = 'COMENZAR CARRERA';
+    if (res.aviso) { btn.disabled = false; showNameError(res.aviso); Sound.sfx('wrong'); return; }
     /* El permiso vale solo para el intento que quedó a medias */
     if (permiso && !res.blocked && res.intento !== permiso.intento) { showNameError(S.msgCierre || 'Esta evaluación está cerrada.'); return; }
     S.usaPermiso = permiso;
@@ -570,7 +598,8 @@ function onStartClick() {
       showNameError('Ya completaste esta evaluación. Tu nota ' + (rec.intento2 ? 'final ' : '') + 'es <strong>' + nota + '</strong> sobre 10' + (rec.intento2
         ? ' (primer intento ' + I.fmtNota(I.nota1(rec)) + ', carrera extra ' + I.fmtNota(I.nota2(rec)) + ').'
         : ' (' + aciertos + ' de ' + total + ' aciertos), registrada el ' + fecha + '.') +
-        (res.enCola || res.sinRed ? ' No hay conexión con el servidor: revisa tu internet.' : ''));
+        (res.enCola || res.sinRed ? ' No hay conexión con el servidor: revisa tu internet.' : '') + (TAREA && !Tareas.respuestasVisibles(TAREA) ? ' Verás las respuestas correctas ' + L.escapeHtml(verDesde()) : ''));
+      if (TAREA) botonesTarea(rec);
       Sound.sfx('wrong');
       return;
     }
@@ -588,14 +617,15 @@ function openRulesModal(fullName, course) {
   { const per = WORLDS.map(w => L.drawCount(w)), mx = Math.max.apply(null, per), mn = Math.min.apply(null, per);
     $('rulesPerTrack').textContent = mn === mx ? String(mx) : mn + ' o ' + mx;
     $('rulesPts').textContent = (Math.round(L.pointsPerQuestion(TOTAL_QUESTIONS) * 100) / 100).toString().replace('.', ',');
-    $('rulesHint').hidden = !WORLDS.some(w => w.questions.some(q => q.explanation)); }
+    $('rulesHint').hidden = !!TAREA || !WORLDS.some(w => w.questions.some(q => q.explanation)); }
   { const a = S.pendingAttempt || {}, hechas = a.rec ? (a.rec.answered || []).length : 0;
     $('rulesTitle').textContent = a.intento === 2 ? 'CARRERA EXTRA' : 'REGLAS DE LA EVALUACIÓN';
     $('rulesIntentoN').textContent = '1';
     $('rulesIntento').innerHTML = (a.intento === 2
       ? 'Tu docente te habilitó esta carrera, con otras preguntas del mismo tema. En la primera sacaste <strong>' + I.fmtNota(I.nota1(a.base)) + '</strong>. Si ahora sacas más, tu nota final será el <strong>promedio</strong> de los dos; si no, se queda la primera. El ranking cuenta solo el primero.'
       : '<strong>Solo hay un intento.</strong>') +
-      ' Si se cierra la página, vuelve a entrar con tu nombre y continúas donde ibas, también desde otro equipo.' +
+      (TAREA ? (TEST_MODE ? '' : ' Vas a entrar como <strong>' + L.escapeHtml(fullName) + '</strong>: si no eres tú, pulsa MEJOR NO.') + ' Puedes hacerla por partes, también desde otro equipo, hasta el <strong>' + L.escapeHtml(Tareas.fmtFecha((S.pendingAttempt || {}).plazo || TAREA.fin)) + '</strong>: a esa hora se cierra, aunque estés jugando. Las respuestas correctas se ven después del cierre.'
+        : ' Si se cierra la página, vuelve a entrar con tu nombre y continúas donde ibas, también desde otro equipo.') +
       (hechas ? ' <strong>Ahora continúas con ' + hechas + ' de ' + TOTAL_QUESTIONS + ' portales respondidos.</strong>' : ''); }
   $('rulesCheck').checked = false;
   $('btnAcceptRules').disabled = true;
@@ -806,7 +836,7 @@ async function launchGame(fullName, course) {
     resumed = S.answered.length > 0 || S.clearedWorlds.length > 0;
   }
   if (!S.plan) S.plan = L.buildPlan(WORLDS, Math.random, S.base ? I.preguntasVistas(S.base) : null,
-    TEST_MODE || S.rei ? null : { turno: (ROSTER[S.course] || []).indexOf(S.full), semilla: ['kart', EXAM_ID, S.course, Store.sorteoActual()].join('|') });   /* prepareAllQuestions */
+    TEST_MODE || S.rei ? null : { turno: (ROSTER[S.course] || []).indexOf(S.full), semilla: ['kart', EXAM_ID, S.course, TAREA ? TAREA.sorteo : Store.sorteoActual()].join('|') });   /* prepareAllQuestions */
   initAudio();
   const chosen = await showSelect(S.characterId);
   if (!chosen) return;
@@ -816,7 +846,7 @@ async function launchGame(fullName, course) {
   /* Candado de clase: al acabarse los 45 minutos, o si el docente desactiva el juego, se detiene la carrera.
      No aplica a quien entró con permiso del docente (DEJAR TERMINAR) */
   if (dejarDeVigilar) dejarDeVigilar();
-  dejarDeVigilar = NO_WRITE || TEST_MODE || S.usaPermiso ? null : vigilar({ leer: Store.getEstado, avisar: t => { if (!detenido()) showToast(t, 6000); }, alCerrar: () => alCerrarSala(true) });
+  dejarDeVigilar = NO_WRITE || TEST_MODE || S.usaPermiso ? null : vigilar({ leer: TAREA ? plazoTarea : Store.getEstado, avisar: t => { if (!detenido()) showToast(t, 6000); }, alCerrar: () => alCerrarSala(true) });
   call('setAttractMode', false);
   if (S.clearedWorlds.length >= WORLDS.length && S.answered.length >= TOTAL_QUESTIONS) { endGame(); return; }   /* se cerró justo al terminar: solo faltaba guardar */
   /* Los controles se ven siempre antes del primer circuito, mientras se entra a la sala. Con la salida ya dada
@@ -826,6 +856,11 @@ async function launchGame(fullName, course) {
   if (visto && !(sala && sala.salida)) await visto;
   await startRace(S.worldIndex);
   if (resumed) showToast('Continúas tu Gran Premio: ' + S.answered.length + ' de ' + TOTAL_QUESTIONS + ' portales respondidos.', 4200);
+}
+
+async function plazoTarea() {
+  const t = await Store.getTarea(TAREA.id); if (t) Object.assign(TAREA, t);
+  return { activo: !!t, hasta: t ? Tareas.plazoDe(t, Store.studentKey({ course: S.course, student_lastname: S.lastname, student_name: S.name })) : null };
 }
 
 /* ══════════ CONTROLES ANTES DEL PRIMER CIRCUITO ══════════ */
@@ -857,7 +892,7 @@ async function verPodio(js, yo) {
 function marcarLlegada() { if (enLinea() && !S.llegadaSala && S.clearedWorlds.length >= WORLDS.length) S.llegadaSala = Math.max(1, Math.round(tiempoSala() / 1000)); }
 async function unirseASala() {
   mode = 'sala';
-  if (NO_WRITE || Store.STORE_KIND !== 'firebase') return;
+  if (NO_WRITE || TAREA || Store.STORE_KIND !== 'firebase') return;
   const avisar = setInterval(() => { if (document.querySelector('.sala-espera .sala-n')) { $('ctSala').hidden = false; clearInterval(avisar); } }, 300);
   sala = await entrarSala({ personaje: S.characterId, sesion: { prueba: TEST_MODE, examen: { codigo: EXAM.code || 'original' }, estudiante: { curso: S.course, nombre: S.name, apellido: S.lastname } } });
   clearInterval(avisar); if (!sala || !sala.salida) $('ctSala').hidden = true;
@@ -908,7 +943,7 @@ function alCerrarSala(porHora) {
   ['modal-question', 'modal-pause', 'modal-howto', 'screen-transition'].forEach(id => { $(id).hidden = true; });
   if (completo) { endGame(); return; }
   showHud(false);
-  if (porHora) avisoTiempo(S.answered.length, TOTAL_QUESTIONS); else { avisoCerrada(textoCerrada(S.answered.length, TOTAL_QUESTIONS).replace(/Todavía no tienes nota.*$/, S.answered.length ? 'Deja abierta esta página: si tu docente te pone la nota ahora, aparecerá aquí.' : 'Todavía no tienes nota.')); if (S.answered.length) esperarNota(); }
+  if (porHora && TAREA) Tareas.avisoPlazo(S.answered.length, TOTAL_QUESTIONS); else if (porHora) avisoTiempo(S.answered.length, TOTAL_QUESTIONS); else { avisoCerrada(textoCerrada(S.answered.length, TOTAL_QUESTIONS).replace(/Todavía no tienes nota.*$/, S.answered.length ? 'Deja abierta esta página: si tu docente te pone la nota ahora, aparecerá aquí.' : 'Todavía no tienes nota.')); if (S.answered.length) esperarNota(); }
 }
 /* Carrera terminada por el docente: la nota que registre aparece sola en la pantalla del estudiante */
 async function esperarNota() {
@@ -1013,11 +1048,11 @@ function onQuestionAnswer(wi, slot, lane) {
 let resultTimer = 0;
 function showResultToast(ctx, selectedIdx, ok) {
   const { view } = ctx, c = view.answerIdx, el = $('qResult');
-  const exp = view.explanation ? String(view.explanation).split('\n').map(s => s.trim()).filter(Boolean).join(' ') : '';
+  const tapar = !!TAREA && !ok, exp = view.explanation && !tapar ? String(view.explanation).split('\n').map(s => s.trim()).filter(Boolean).join(' ') : '';
   el.className = ok ? 'ok' : 'bad';
   el.innerHTML = '<div class="qr-head"><b>' + (ok ? '¡CORRECTO!' : '¡INCORRECTO!') + '</b><span>' +
     (ok ? 'Mega turbo y 3 monedas' : 'Elegiste ' + LETTERS[selectedIdx]) + '</span></div>' +
-    (ok ? '' : '<div class="qr-line">La correcta era la <b>' + LETTERS[c] + '</b>: ' + L.escapeHtml(view.options[c]) + '</div>') +
+    (ok ? '' : tapar ? '<div class="qr-line">Verás la correcta cuando se cierre la tarea.</div>' : '<div class="qr-line">La correcta era la <b>' + LETTERS[c] + '</b>: ' + L.escapeHtml(view.options[c]) + '</div>') +
     (exp ? '<div class="qr-exp">' + L.escapeHtml(exp) + '</div>' : '');
   el.hidden = false;
   el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
@@ -1110,20 +1145,20 @@ function openCard(kind, ctx, selectedIdx) {
 }
 function showFeedback(selectedIdx) {
   const { view } = card.ctx;
-  const correctIdx = view.answerIdx, ok = selectedIdx === correctIdx;
+  const correctIdx = view.answerIdx, ok = selectedIdx === correctIdx, tapar = !!TAREA && !ok;
   card.answered = true;
   $('qOptions').querySelectorAll('.opt').forEach((b, i) => {
     if (b.tagName === 'BUTTON') b.disabled = true;
-    if (i === correctIdx) { b.classList.add('correct'); b.insertAdjacentHTML('beforeend', '<span class="mark" aria-hidden="true">✔</span>'); }
+    if (i === correctIdx && !tapar) { b.classList.add('correct'); b.insertAdjacentHTML('beforeend', '<span class="mark" aria-hidden="true">✔</span>'); }
     else if (i === selectedIdx) { b.classList.add('wrong'); b.insertAdjacentHTML('beforeend', '<span class="mark" aria-hidden="true">✖</span>'); }
     else b.classList.add('dim');
   });
   const fb = $('qFeedback');
   fb.className = 'q-feedback ' + (ok ? 'ok' : 'bad');
   fb.innerHTML = '<div class="fb-title">' + (ok ? '¡CORRECTO!' : '¡INCORRECTO!') +
-    '<span class="fb-sub">' + (ok ? '¡Mega turbo y 3 monedas!' : 'La correcta era la ' + LETTERS[correctIdx]) + '</span></div>' +
+    '<span class="fb-sub">' + (ok ? '¡Mega turbo y 3 monedas!' : tapar ? 'Verás la correcta cuando se cierre la tarea' : 'La correcta era la ' + LETTERS[correctIdx]) + '</span></div>' +
     '<div class="fb-pick">Elegiste el carril <b>' + LETTERS[selectedIdx] + '</b>: ' + L.escapeHtml(view.options[selectedIdx]) + '</div>' +
-    '<div class="exp-block"><span class="exp-head">EXPLICACIÓN</span>' + L.renderExplanation(view.explanation) + '</div>';
+    (tapar ? '' : '<div class="exp-block"><span class="exp-head">EXPLICACIÓN</span>' + L.renderExplanation(view.explanation) + '</div>');
   fb.hidden = false;
   $('qInstr').hidden = true; $('btnGo').hidden = true;
   Sound.sfx(ok ? 'correct' : 'wrong');
@@ -1149,12 +1184,12 @@ function updateHintBtn() {
   const b = $('btnHint');
   if (!card) return;
   const enough = currentCoins() >= L.HINT_COST;
-  b.hidden = !card.ctx.view.explanation || card.answered;
+  b.hidden = !!TAREA || !card.ctx.view.explanation || card.answered;
   b.disabled = !enough || !!card.ctx.hint;
   b.title = card.ctx.hint ? 'Ya usaste la pista' : (enough ? 'Gasta 2 monedas para ver una pista' : 'Necesitas 2 monedas para una pista');
 }
 function useHint() {
-  if (!card || card.answered || card.ctx.hint || !card.ctx.view.explanation) return;
+  if (TAREA || !card || card.answered || card.ctx.hint || !card.ctx.view.explanation) return;
   if (currentCoins() < L.HINT_COST) { showToast('No tienes suficientes monedas para una pista.'); Sound.sfx('wallBump'); return; }
   if (game && typeof game.addCoins === 'function') { call('addCoins', -L.HINT_COST); S.hud.coins = Math.max(0, (S.hud.coins || 0) - L.HINT_COST); }
   else S.coinsSpent += L.HINT_COST;
@@ -1286,7 +1321,7 @@ function endGame() {
   const correct = correctCount();
   const nota = L.computeGrade(correct, TOTAL_QUESTIONS);
   const dos = S.intento === 2, n1 = dos ? I.nota1(S.base) : nota;
-  S.ocultar = false;
+  S.ocultar = !!TAREA;
   renderFinal({ nota, intento: S.intento, nota1: n1, notaFinal: dos ? I.promediar(n1, nota) : nota, correct, total: TOTAL_QUESTIONS, worlds: S.clearedWorlds.length, points: gpPoints(), coins: S.carry.coins, completedAll: S.clearedWorlds.length >= WORLDS.length });
   buildReview(S.answered);
   Sound.playMusic('results');
@@ -1312,7 +1347,7 @@ function renderFinal(d) {
   const gpRows = { answers: { races: S.gp } };
   $('finPoints').textContent = L.fmtMs(L.raceTimeMs(gpRows));
   $('finCoins').textContent = L.fmtMs(L.bestLapMs(gpRows));
-  const t = textosRetro({ nota: d.nota, total: d.total, respondidas: S.answered, ocultar: false });
+  const t = textosRetro({ nota: d.nota, total: d.total, respondidas: S.answered, ocultar: !!S.ocultar, verDesde: TAREA ? verDesde() : '' });
   $('finFrase').textContent = t.frase;
   $('finBien').innerHTML = t.hiciste.map(x => '<li>' + L.escapeHtml(x) + '</li>').join('');
   $('finMejorar').innerHTML = t.mejorar.map(x => '<li>' + L.escapeHtml(x) + '</li>').join('');
@@ -1514,7 +1549,7 @@ function bindEvents() {
     b.disabled = true; b.textContent = 'Preparando el PDF…';
     const gpRows = { answers: { races: S.gp } };
     try {
-      await descargarPDF({ nota: d.nota, intento: d.intento, nota1: d.nota1, notaFinal: d.notaFinal, ocultar: false, correctas: d.correct, total: d.total, respondidas: S.answered }, {
+      await descargarPDF({ nota: d.nota, intento: d.intento, nota1: d.nota1, notaFinal: d.notaFinal, ocultar: !!TAREA, verDesde: TAREA ? verDesde() : '', correctas: d.correct, total: d.total, respondidas: S.answered }, {
         juego: 'Super Economía Kart', estudiante: { nombre: S.name, apellido: S.lastname, curso: S.course }, examen: { titulo: EXAM.title }, preguntas: [], prueba: TEST_MODE,
         extras: [['Pistas', d.worlds + ' de ' + WORLDS.length], ['Tiempo total', L.fmtMs(L.raceTimeMs(gpRows))], ['Mejor vuelta', L.fmtMs(L.bestLapMs(gpRows))], ['Personaje', (charById(S.characterId) || {}).name || '']]
       });
@@ -1637,7 +1672,12 @@ function loadSettings() {
       $('btnStart').dataset.closed = '1'; $('btnStart').disabled = true;
     }
     refreshRankingButtons();
-    if (!EXAM.blocked) Store.getEstado().then(e => { if (!Store.estaActivo(e) && !TEST_MODE) cerrarPorInactivo(); }).catch(() => {});
+    if (TAREA && !EXAM.blocked) {
+      const h = ahora(), p = document.createElement('div'); p.className = 'msg msg-warn show'; p.id = 'tareaPlazo';
+      p.innerHTML = h < TAREA.fin ? '<b>Tarea para la casa.</b> Se cierra el <b>' + L.escapeHtml(Tareas.fmtFecha(TAREA.fin)) + '</b>. Tienes un solo intento.' : '<b>Esta tarea se cerró</b> el ' + L.escapeHtml(Tareas.fmtFecha(TAREA.fin)) + '. Entra para ver tu nota.';
+      $('nameError').before(p);
+      if (h < TAREA.inicio && !TEST_MODE) { S.msgCierre = 'Esta tarea se abre el <b>' + L.escapeHtml(Tareas.fmtFecha(TAREA.inicio)) + '</b> y se cierra el <b>' + L.escapeHtml(Tareas.fmtFecha(TAREA.fin)) + '</b>. Vuelve a entrar con este mismo enlace.'; p.hidden = true; showNameError(S.msgCierre, true); $('btnStart').dataset.closed = '1'; $('btnStart').disabled = true; }
+    } else if (!EXAM.blocked) Store.getEstado().then(e => { if (!Store.estaActivo(e) && !TEST_MODE) cerrarPorInactivo(); }).catch(() => {});
   }).catch(e => console.warn('[ajustes]', e));
 }
 function refreshRankingButtons() {
@@ -1731,7 +1771,7 @@ function enableTestMode() {
   $('btnRankingFinal').addEventListener('click', openRanking);
   $('btnCloseRanking').addEventListener('click', () => { $('modal-ranking').hidden = true; });
   $('modal-ranking').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
-  if (!EXAM.blocked && !courses().length) { EXAM.blocked = true; EXAM.error = 'Todavía no está cargada la lista de ' + (URL_COURSE || ROSTER_INFO.activeCourse || EXAM.level) + (ROSTER_INFO.period ? ' del periodo ' + ROSTER_INFO.period : '') + '. Avísale a tu docente.'; }
+  if (!EXAM.blocked && !courses().length) { EXAM.blocked = true; EXAM.error = 'Todavía no está cargada la lista de ' + (TAREA ? TAREA.cursos.join(', ') : URL_COURSE || ROSTER_INFO.activeCourse || EXAM.level) + (ROSTER_INFO.period ? ' del periodo ' + ROSTER_INFO.period : '') + '. Avísale a tu docente.'; }
   if (EXAM.blocked) { blockStart(EXAM.error); $('appSubtitle').textContent = 'ADA no disponible'; $('titleFoot').textContent = ''; }
   else {
     $('startHint').textContent = 'Elige tu nombre para empezar';   /* exam.js deja «Cargando la ADA…» mientras lee el banco */

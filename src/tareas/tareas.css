@@ -1,0 +1,15 @@
+/* Tareas: entrada del estudiante y pestaña TAREAS del panel */
+.tar-plazo { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: #eef4ff; color: #1d2f5c; font-size: 14px; line-height: 1.4; }
+.tar-rev { max-height: 86vh; overflow: auto; text-align: left; }
+.tar-cursos { display: flex; flex-wrap: wrap; gap: 6px 14px; border: 1px solid var(--ev-borde); border-radius: 10px; padding: 8px 12px; margin: 10px 0; font-size: 13px; font-weight: 700; }
+.tar-cursos label { display: inline-flex; gap: 5px; align-items: center; }
+.tar-item { border: 1px solid var(--ev-borde); border-left: 6px solid #9aa6bf; border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
+.tar-item.abierta, .tar-item.ampliada { border-left-color: #1f9d57; } .tar-item.programada { border-left-color: #e0a21b; }
+.tar-item h4 { margin: 0 0 4px; font-size: 15px; } .tar-item p { margin: 3px 0; font-size: 13px; }
+.tar-est { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: #e6eaf3; color: #33415f; margin-left: 6px; white-space: nowrap; }
+.abierta .tar-est, .ampliada .tar-est { background: #d9f5e4; color: #116437; } .programada .tar-est { background: #fff0cc; color: #7a5200; }
+.tar-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tar-sub { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; margin-top: 8px; padding: 10px; background: #f6f8fd; border-radius: 10px; font-size: 13px; }
+.tar-sub label { display: flex; flex-direction: column; gap: 3px; font-weight: 700; } .tar-sub p { flex-basis: 100%; }
+.ev-overlay .ev-card.tar-res { width: min(1000px, 100%); text-align: left; } .tar-res [data-s] { font-size: 13px; }
+.tar-mas { margin-top: 8px; font-size: 13px; } .tar-mas summary { cursor: pointer; font-weight: 700; color: var(--ev-azul); }

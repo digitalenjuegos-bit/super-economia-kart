@@ -5,6 +5,8 @@
 
    Datos (se borran al abrir otra sala o al cerrarla):
      juegos/<id>/sala/viva   = { id, ada, curso, estado: 'espera'|'jugando'|'fin', latido, p: { <jid>: "…" } }
+     juegos/<id>/sala/viva/op = { <clave>: 'si' }   opciones que el docente prende para esta sala (JUEGO.sala.opciones)
+     juegos/<id>/sala/viva/ev = { <jid>: "…" }     un aviso corto por jugador; el formato es de cada juego (sala.evento)
      juegos/<id>/sala/quien  = { <jid>: "nombre|curso|personaje" }   (aparte: solo se pide si hay alguien nuevo)
    Cada posición es un texto corto (ver codificar) porque el plan gratuito de Firebase
    limita la descarga diaria y cada equipo pide la lista completa cada 2,5 s.
@@ -75,6 +77,9 @@ export async function relojComun() {
   return () => Date.now() + dif;
 }
 
+/* Regla de la sala más la de cada opción prendida (JUEGO.sala.opciones) */
+export const reglaDe = op => [(JUEGO.sala && JUEGO.sala.regla) || '', ...((JUEGO.sala && JUEGO.sala.opciones) || []).filter(o => op && op[o.clave] === 'si').map(o => o.regla || '')].filter(Boolean).join(' ');
+
 /* ══════════ Lectura común (estudiante y docente) ══════════ */
 export function crearLector() {
   const quien = new Map(), vigia = crearVigia(SIN_SENAL); let pedidoQuien = 0;
@@ -88,7 +93,7 @@ export function crearLector() {
         try { Object.entries((await conLimite(Store.getSalaQuien())) || {}).forEach(([k, v]) => quien.set(k, decodificarQuien(v))); } catch (e) {}
       }
       const jugadores = ids.filter(k => quien.has(k)).map(k => { const m = decodificar(viva.p[k]); if (!m) return null; vigia.ver(k, m.seq, ahora); return Object.assign({ id: k, activo: m.fin || vigia.vivo(k, ahora) }, quien.get(k), m); }).filter(Boolean);
-      return { id: viva.id, ada: viva.ada, curso: viva.curso || '', estado: viva.estado, inicio: Number(viva.inicio) || 0, latido: viva.latido, sorteo: viva.sorteo || '', jugadores: ordenar(jugadores) };
+      return { id: viva.id, ada: viva.ada, curso: viva.curso || '', estado: viva.estado, inicio: Number(viva.inicio) || 0, latido: viva.latido, sorteo: viva.sorteo || '', op: viva.op || {}, ev: viva.ev || {}, jugadores: ordenar(jugadores) };
     }
   };
 }
@@ -151,7 +156,7 @@ export async function entrarSala({ sesion, personaje = '' }) {
       ov.innerHTML = '<div class="ev-card"><h2>SALA DE ESPERA</h2><p class="sala-sub">Estás dentro como <b></b> Todos empiezan a la vez cuando tu docente lo indique.</p><p class="sala-regla"></p>' +
         '<p class="sala-n" aria-live="polite"></p><div class="sala-lista"></div><p class="sala-aviso" hidden></p><button class="ev-btn gris" type="button" hidden>JUGAR SIN SALA</button></div>';
       document.body.append(ov);
-      ov.querySelector('b').textContent = yo.nombre + '.'; ov.querySelector('.sala-regla').textContent = JUEGO.sala.regla || '';
+      ov.querySelector('b').textContent = yo.nombre + '.'; ov.querySelector('.sala-regla').textContent = reglaDe(viva.op);
       const n = ov.querySelector('.sala-n'), lista = ov.querySelector('.sala-lista'), aviso = ov.querySelector('.sala-aviso'), boton = ov.querySelector('button');
       let fin = false, fallos = 0, bien = Date.now(), latidoVal, latidoT = Date.now();
       const cerrar = r => { if (fin) return; fin = true; ov.remove(); listo(r); };
@@ -165,7 +170,7 @@ export async function entrarSala({ sesion, personaje = '' }) {
             fallos = 0; bien = Date.now();
             if (ultima.latido !== latidoVal) { latidoVal = ultima.latido; latidoT = Date.now(); }
             if (!ultima.yo) await presentarse();          /* alguien borró la lista: volver a anotarse */
-            const js = ultima.jugadores.filter(j => j.activo);
+            const js = ultima.jugadores.filter(j => j.activo), regla = reglaDe(ultima.op), cajaRegla = ov.querySelector('.sala-regla'); if (cajaRegla.textContent !== regla) cajaRegla.textContent = regla;
             n.textContent = js.length === 1 ? '1 en la sala' : js.length + ' en la sala';
             lista.textContent = ''; js.sort((a, b) => a.nombre.localeCompare(b.nombre)).forEach(j => { const c = document.createElement('span'); c.textContent = j.nombre; if (j.id === yo.id) c.className = 'yo'; lista.append(c); });
             if (Date.now() - ultimoEnvio > 15000) await enviar();
@@ -212,6 +217,8 @@ export async function entrarSala({ sesion, personaje = '' }) {
     id, salida, inicio, hora, yoId: yo.id, llegadaPrevia: anterior ? anterior.llegada : 0,
     alCambiar(f) { oyentes.push(f); if (ultima) f(ultima); },
     alCerrarse(f) { alCerrar = f; },
+    /* Aviso corto de este jugador para los demás (les llega en su próxima lectura, en s.ev). Falla en silencio: devuelve si salió */
+    async evento(txt) { if (fuera || !ultima || ultima.estado !== 'jugando') return false; try { await conLimite(Store.saveSalaCampo('ev/' + yo.id, txt), 5000); return true; } catch (err) { return false; } },
     /* f(jugadores, yo) al terminar la carrera o cerrarse la sala, también si este jugador ya había acabado (mientras use seguir) */
     alPodio(f) { alPodio = f; },
     /* siempre: espera(ms) que no se frena con la pestaña oculta, para los juegos que siguen corriendo sin verse */

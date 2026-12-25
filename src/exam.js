@@ -6,6 +6,7 @@
    · ?ada=original: fuerza el banco original aunque haya un tema activo.
    · ?ada=<código>: banco Aiken que el docente subió desde el panel (se guarda
      en Supabase como una fila especial con exam_id "kartbanco-<código>").
+   · ?ada=tarea-xxxxxx: una tarea para la casa, con su plazo y su copia del banco (tareas/tareas.js).
    · #k=<datos>: banco Aiken comprimido dentro del propio enlace (no necesita
      servidor; sirve de respaldo si la subida falla).
    Las notas de cada ADA se guardan con exam_id "kart-<código>".
@@ -15,6 +16,7 @@ import { EXAM_ID, LS_KEY } from './config.js';
 import { QUESTION_BANK } from './bank.js';
 import * as L from './ui/logic.js';
 import * as Store from './ui/store.js';
+import { esTarea } from './tareas/tareas.js';
 
 export const LEVELS = ['1BGU', '2BGU', '3BGU'];
 export const RESULT_PREFIX = 'kart-';
@@ -103,6 +105,7 @@ async function resolve() {
   const qa = params.get('shot') != null;
   const original = async () => Object.assign({}, DEFAULT, { settings: qa ? Object.assign({}, Store.DEFAULT_SETTINGS) : await loadSettings(EXAM_ID) });
   if (ada && L.slugify(ada) === ORIGINAL_CODE) return original();
+  if (ada && !hash && esTarea(ada)) return resolverTarea(ada);
   /* Sin enlace de ADA: el tema activo del panel. Si no se puede leer, se bloquea:
      nunca se cae al banco original, para que nadie rinda el tema equivocado. */
   if (!ada && !hash && !qa && Store.STORE_CONFIGURED) {
@@ -143,6 +146,16 @@ async function resolve() {
       blocked: true
     });
   }
+}
+
+async function resolverTarea(id) {
+  const no = error => Object.assign({}, DEFAULT, { settings: Object.assign({}, Store.DEFAULT_SETTINGS), blocked: true, error });
+  try {
+    const hint = document.getElementById('startHint'); if (hint) hint.textContent = 'Cargando la tarea…';
+    const [t, questions] = await Promise.race([Promise.all([Store.getTarea(id), Store.getTareaBanco(id)]), new Promise((_, rej) => setTimeout(() => rej(new Error('tiempo de espera agotado')), 12000))]);
+    if (!t || !questions.length) return no('Esta tarea ya no está disponible. Pídele a tu docente el enlace correcto.');
+    return Object.assign(examFromPayload({ title: 'Tarea · ' + t.titulo, code: id, level: t.nivel, questions }, Object.assign({}, await loadSettings(RESULT_PREFIX + id), { questions: t.cuantas, open: true })), { tarea: t });
+  } catch (e) { console.warn('[tarea]', e); return no('No se pudo cargar la tarea (sin conexión con el servidor). Revisa tu internet y recarga la página.'); }
 }
 
 async function resolveCode(ada) {
