@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Libreta del curso</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="libreta.css">
+</head>
+<body>
+<main>
+  <h1>Libreta del curso</h1>
+  <form id="entrada" autocomplete="off"><label>Clave del docente <input type="password" id="clave"></label> <button class="b azul">INGRESAR</button><p id="errClave" class="mal" role="alert"></p></form>
+  <div id="cuerpo" hidden>
+    <nav role="tablist"><button type="button" role="tab" data-ver="libreta" aria-selected="true">LIBRETA</button><button type="button" role="tab" data-ver="papelera" aria-selected="false">PAPELERA <span id="nPap"></span></button><button type="button" role="tab" data-ver="respaldo" aria-selected="false">RESPALDO</button></nav>
+    <p id="aviso" role="status" aria-live="polite"></p>
+    <section id="v-libreta">
+      <div class="barra">
+        <label>Curso <select id="curso"></select></label>
+        <label>Mostrar <select id="tipo"><option value="">Tareas y clase</option><option value="tarea">Solo tareas</option><option value="clase">Solo clase</option></select></label>
+        <label class="si"><input type="checkbox" id="cero"> Contar como 0 las tareas no entregadas</label>
+        <label class="si"><input type="checkbox" id="atencion"> Solo quienes necesitan atención</label>
+        <button type="button" class="b" id="actualizar">ACTUALIZAR</button><button type="button" class="b verde" id="excel">DESCARGAR EXCEL</button>
+      </div>
+      <p id="resumen"></p>
+      <div class="tabla" id="tabla"></div>
+      <p class="nota">El promedio usa solo las columnas marcadas. Quien no rindió una evaluación de clase no pierde puntos por eso: su casilla queda en blanco.</p>
+    </section>
+    <section id="v-papelera" hidden><p class="nota">Las notas que borras en cualquiera de los cinco juegos quedan aquí 30 días. Después se eliminan solas. Los intentos a medias no pasan por la papelera.</p><div class="tabla" id="tPapelera"></div></section>
+    <section id="v-respaldo" hidden>
+      <h2>Descargar respaldo</h2><p>Guarda en un archivo las notas, tareas, nóminas, bancos de preguntas y ajustes de los cinco juegos. Contiene nombres y notas: guárdalo en un lugar privado.</p><button type="button" class="b verde" id="bajar">DESCARGAR RESPALDO</button>
+      <h2>Recuperar notas de un respaldo</h2><p>Compara el archivo con lo que hay en línea y te muestra solo las notas que faltan. No cambia ninguna nota existente.</p><input type="file" id="archivo" accept=".json,application/json" aria-label="Archivo de respaldo"><div class="tabla" id="tRespaldo"></div>
+    </section>
+  </div>
+</main>
+<script type="module" src="libreta.js"></script>
+</body>
+</html>

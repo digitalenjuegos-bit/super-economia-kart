@@ -14,6 +14,7 @@ import { ROSTER as ROSTER_BUILTIN } from '../roster.js';
 let ROSTER = ROSTER_START;   /* se actualiza al cambiar el periodo activo desde la pestaña NÓMINAS */
 import { getSala } from '../sala/store.js';
 import { iniciarTareas } from '../tareas/tareas-panel.js';
+import { enlazarLibreta } from '../resguardo.js';
 import { fmtFecha } from '../tareas/tareas.js';
 import { ORIGINAL } from '../tareas/store.js';
 import { cuidarSala } from '../sala/olvido.js';
@@ -256,6 +257,7 @@ async function cambiarEstado(activo) {
   try { estado = await Store.activarJuego(activo); pintarEstado(); toastT(activo ? 'Juego activado por 45 minutos.' : 'Juego desactivado.'); }
   catch (e) { toastT('No se pudo cambiar el estado: ' + e.message); }
 }
+enlazarLibreta($('lnkLibreta'), true);
 if ($('estBar')) {
   $('estOn').addEventListener('click', () => cambiarEstado(true));
   $('estOff').addEventListener('click', () => cambiarEstado(false));
@@ -384,7 +386,7 @@ async function clearEvery() {
   try {
     const n = await Store.countEveryResult();
     if (!n) { toastT('No hay notas guardadas en ninguna evaluación.'); return; }
-    const ok = prompt('Se borrarán ' + n + ' nota' + (n === 1 ? '' : 's') + ' de TODAS las evaluaciones y cursos. No se puede deshacer.\n\nExporta antes el Excel si lo necesitas. Para confirmar, escribe BORRAR:');
+    const ok = prompt('Se borrarán ' + n + ' nota' + (n === 1 ? '' : 's') + ' de TODAS las evaluaciones y cursos. Quedarán 30 días en la papelera de LIBRETA Y RESPALDO.\n\nExporta antes el Excel si lo necesitas. Para confirmar, escribe BORRAR:');
     if ((ok || '').trim().toUpperCase() !== 'BORRAR') { toastT('No se borró nada.'); return; }
     await Store.deleteEveryResult();
     toastT('✔ Se borraron ' + n + ' notas de todas las evaluaciones.');

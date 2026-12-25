@@ -12,6 +12,7 @@
 import { BACKEND, FIREBASE_DB_URL, FIREBASE_ROOT } from '../config.js';
 import { SUPABASE_CONFIGURED, supabaseGetWithRetry, supabaseSend } from './supabase.js';
 import { slugify } from './logic.js';
+import { aPapelera } from '../resguardo.js';
 import { ajustarHora, leerEstado, nuevoEstado, nuevoSorteo, estaActivo } from '../candado.js';
 
 export const STORE_KIND = BACKEND === 'supabase' ? 'supabase' : 'firebase';
@@ -69,14 +70,15 @@ export async function saveResult(row) {
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return true;
 }
-export async function deleteResults(examId, ids) {
+export async function deleteResults(examId, ids) {   /* antes, copia en la papelera */
+  if (STORE_KIND === 'firebase') { const filas = {}; for (const id of ids) filas[fbKey(id)] = await fbRetry('notas/' + fbKey(examId) + '/' + fbKey(id)); await aPapelera(fb, 'kart', fbKey(examId), filas); }
   for (const id of ids) {
     if (STORE_KIND === 'firebase') { await fb('notas/' + fbKey(examId) + '/' + fbKey(id), 'DELETE'); await deleteAvance(examId, id); }
     else { const r = await supabaseSend('quiz_results?id=eq.' + encodeURIComponent(id) + '&exam_id=eq.' + encodeURIComponent(examId), 'DELETE'); if (!r.ok) throw new Error('HTTP ' + r.status); }
   }
 }
 export async function deleteAllResults(examId) {
-  if (STORE_KIND === 'firebase') { for (const n of ['notas/', 'avances/', 'reinicios/', 'extra/']) await fb(n + fbKey(examId), 'DELETE'); return; }
+  if (STORE_KIND === 'firebase') { await aPapelera(fb, 'kart', fbKey(examId), await fbRetry('notas/' + fbKey(examId))); for (const n of ['notas/', 'avances/', 'reinicios/', 'extra/']) await fb(n + fbKey(examId), 'DELETE'); return; }
   const r = await supabaseSend('quiz_results?exam_id=eq.' + encodeURIComponent(examId), 'DELETE');
   if (!r.ok) throw new Error('HTTP ' + r.status);
 }
@@ -89,6 +91,7 @@ export async function countEveryResult() {
 }
 export async function deleteEveryResult() {
   if (STORE_KIND !== 'firebase') throw new Error('solo disponible con Firebase');
+  for (const [ex, filas] of Object.entries((await fbRetry('notas')) || {})) await aPapelera(fb, 'kart', ex, filas);
   for (const n of ['notas', 'avances', 'reinicios', 'extra']) await fb(n, 'DELETE');
 }
 
