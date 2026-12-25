@@ -739,6 +739,7 @@ function fallbackCopy(text, done) {
 /* ══════════ Nueva ADA desde Aiken ══════════ */
 let parsed = null;
 function setTab(which) {
+  if ($('estBar')) $('estBar').hidden = which === 'tareas';   /* las tareas no dependen de ACTIVAR 45 MIN */
   [['notas', 'tabNotas', 'paneNotas'], ['tareas', 'tabTareas', 'pTareas'], ['aiken', 'tabAiken', 'paneAiken'], ['nominas', 'tabNominas', 'paneNominas'], ['clave', 'tabClave', 'paneClave']].forEach(([k, t, p]) => {
     if (!$(t)) return;
     const on = k === which;

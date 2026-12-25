@@ -38,8 +38,8 @@ export function estilos() {
 /* Se acabó el plazo a media partida */
 export function avisoPlazo(hechas, total) {
   const ov = document.createElement('div'); ov.className = 'ev-overlay sala-cerrada'; ov.setAttribute('role', 'alertdialog'); ov.setAttribute('aria-modal', 'true');
-  ov.innerHTML = '<div class="ev-card"><h2>LA TAREA SE CERRÓ</h2><p></p><div class="ev-row"><button class="ev-btn azul" type="button">VOLVER AL INICIO</button></div></div>';
-  ov.querySelector('p').textContent = 'Terminó el plazo de la tarea. Quedó guardado lo que respondiste: ' + hechas + ' de ' + total + ' preguntas. Tu docente decidirá la nota de lo que alcanzaste a hacer.';
+  ov.innerHTML = '<div class="ev-card"><h2>EL TIEMPO TERMINÓ</h2><p></p><div class="ev-row"><button class="ev-btn azul" type="button">VOLVER AL INICIO</button></div></div>';
+  ov.querySelector('p').textContent = 'Terminó el plazo de la tarea. Quedó guardado lo que respondiste: ' + hechas + ' de ' + total + ' preguntas. Ponte en contacto con tu docente para saber cómo seguir.';
   ov.querySelector('button').addEventListener('click', () => location.reload());
   document.body.append(ov); ov.querySelector('button').focus();
 }

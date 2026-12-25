@@ -549,7 +549,7 @@ async function entrarTarea(fullName, course) {
   Object.assign(TAREA, t);
   const pn = L.parseName(fullName), res = await checkExistingAttempt(fullName, course), fin = Tareas.plazoDe(TAREA, Store.studentKey({ course, student_lastname: pn.lastname, student_name: pn.name }));
   if (res.blocked) return res;
-  if (ahora() >= fin) { const n = res.rec ? (res.rec.answered || []).length : 0; return { aviso: 'La tarea se cerró el ' + L.escapeHtml(Tareas.fmtFecha(fin)) + '. ' + (n ? 'Respondiste ' + n + ' de ' + TOTAL_QUESTIONS + ' preguntas: tu docente decidirá la nota de lo que alcanzaste a hacer.' : 'No la empezaste. Habla con tu docente.') }; }
+  if (ahora() >= fin) { const n = res.rec ? (res.rec.answered || []).length : 0; return { aviso: 'El tiempo para esta tarea terminó el ' + L.escapeHtml(Tareas.fmtFecha(fin)) + '. ' + (n ? 'Quedó guardado lo que respondiste: ' + n + ' de ' + TOTAL_QUESTIONS + ' preguntas. Ponte en contacto con tu docente para saber cómo seguir.' : 'No tenemos respuestas tuyas. Ponte en contacto con tu docente para conversarlo.') }; }
   /* Sin saber qué hay en el servidor no se empieza: en casa permitiría jugar varias veces */
   if (res.reason === 'sin-conexion-permitido') return { aviso: 'No se pudo verificar tu intento. Revisa tu internet e inténtalo otra vez.' };
   return Object.assign(res, { plazo: fin });
@@ -1674,7 +1674,7 @@ function loadSettings() {
     refreshRankingButtons();
     if (TAREA && !EXAM.blocked) {
       const h = ahora(), p = document.createElement('div'); p.className = 'msg msg-warn show'; p.id = 'tareaPlazo';
-      p.innerHTML = h < TAREA.fin ? '<b>Tarea para la casa.</b> Se cierra el <b>' + L.escapeHtml(Tareas.fmtFecha(TAREA.fin)) + '</b>. Tienes un solo intento.' : '<b>Esta tarea se cerró</b> el ' + L.escapeHtml(Tareas.fmtFecha(TAREA.fin)) + '. Entra para ver tu nota.';
+      p.innerHTML = h < TAREA.fin ? '<b>Tarea para la casa.</b> Se cierra el <b>' + L.escapeHtml(Tareas.fmtFecha(TAREA.fin)) + '</b>. Tienes un solo intento.' : '<b>El tiempo para esta tarea terminó</b> el ' + L.escapeHtml(Tareas.fmtFecha(TAREA.fin)) + '. Si ya la hiciste, elige tu nombre para ver tu nota. Si no alcanzaste a hacerla, ponte en contacto con tu docente.';
       $('nameError').before(p);
       if (h < TAREA.inicio && !TEST_MODE) { S.msgCierre = 'Esta tarea se abre el <b>' + L.escapeHtml(Tareas.fmtFecha(TAREA.inicio)) + '</b> y se cierra el <b>' + L.escapeHtml(Tareas.fmtFecha(TAREA.fin)) + '</b>. Vuelve a entrar con este mismo enlace.'; p.hidden = true; showNameError(S.msgCierre, true); $('btnStart').dataset.closed = '1'; $('btnStart').disabled = true; }
     } else if (!EXAM.blocked) Store.getEstado().then(e => { if (!Store.estaActivo(e) && !TEST_MODE) cerrarPorInactivo(); }).catch(() => {});

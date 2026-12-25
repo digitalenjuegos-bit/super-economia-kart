@@ -8,7 +8,7 @@ import * as I from './intentos.js';
 import { ahora } from './candado.js';
 import { RESULT_PREFIX, shortLink } from './exam.js';
 
-const esc = L.escapeHtml, HORA = 3600000, DIA = 24 * HORA;
+const esc = L.escapeHtml, DIA = 24 * 3600000;
 const ETAPA = { programada: 'PROGRAMADA', abierta: 'ABIERTA', ampliada: 'ABIERTA SOLO CON PLAZO AMPLIADO', cerrada: 'CERRADA' };
 
 /* ctx.anclas (opcional) = { pestana, panel, clase }: dónde colocar la pestaña en un panel con otra estructura.
@@ -17,9 +17,9 @@ export function iniciarTareas(ctx) {
   T.estilos(); const an = ctx.anclas || { pestana: '.ev-tab[data-tab="notas"]', panel: '[data-pane="notas"]', clase: 'ev-tab' };
   document.querySelector(an.pestana).insertAdjacentHTML('afterend', '<button class="' + an.clase + '" data-tab="tareas" id="tabTareas" type="button">TAREAS</button>');
   document.querySelector(an.panel).insertAdjacentHTML('afterend', '<section data-pane="tareas" id="pTareas" hidden>' +
-    '<p class="ev-help">Una tarea se hace <b>fuera de clase</b>, con fecha de inicio y de fin y <b>un solo intento</b>. El estudiante solo necesita el enlace: entra y elige su nombre. No hace falta activar el juego ni abrir la sala, y su nota queda aparte de la nota de clase. Las horas son de Ecuador.</p>' +
+    '<p class="ev-help">Una tarea se hace <b>fuera de clase</b>, con fecha de inicio y de fin y <b>un solo intento</b>. El estudiante solo necesita el enlace: entra y elige su nombre. <b>No hace falta ACTIVAR 45 MIN</b> ni abrir la sala: manda solo su plazo, y su nota queda aparte de la nota de clase. Las horas son de Ecuador.</p>' +
     '<h3>Nueva tarea</h3><div class="ev-form"><label>Tema<select id="tarTema"></select></label><label>Preguntas por estudiante<input type="number" id="tarCuantas" min="1" step="1"></label><label>Se abre<input type="datetime-local" id="tarIni"></label><label>Se cierra<input type="datetime-local" id="tarFin"></label></div>' +
-    '<div class="tar-cursos" id="tarCursos" role="group" aria-label="Cursos"></div>' +
+    '<div class="tar-cursos" id="tarCursos" role="group" aria-label="Cursos"></div><p class="ev-help">«Se abre» empieza a las 00:00 del día (algunos navegadores lo muestran como 12:00 AM). Si esa hora ya pasó, la tarea queda abierta apenas la creas.</p>' +
     '<div class="ev-row"><button class="ev-btn verde" id="tarCrear" type="button">CREAR TAREA</button></div><div id="tarMsg" role="status"></div>' +
     '<h3>Tareas creadas</h3><div id="tarLista"></div></section>');
   const $ = id => document.getElementById(id), nota = (html, mal) => { $('tarMsg').innerHTML = '<p class="' + (mal ? 'ev-bad' : 'ev-good') + '">' + html + '</p>'; };
@@ -34,7 +34,7 @@ export function iniciarTareas(ctx) {
     const max = Math.min(JUEGO.maxPreguntas, (b && b.total) || JUEGO.maxPreguntas); $('tarCuantas').max = String(max); if (!$('tarCuantas').value || +$('tarCuantas').value > max) $('tarCuantas').value = String(Math.min(15, max)); }
   function formulario() {
     const v = $('tarTema').value; $('tarTema').innerHTML = ctx.bancos().map(b => '<option value="' + esc(b.code) + '">' + esc((b.level ? b.level + ' · ' : '') + b.title) + '</option>').join(''); if (v) $('tarTema').value = v;
-    if (!$('tarIni').value) { const h = Math.ceil(ahora() / HORA) * HORA; $('tarIni').value = T.aCampo(h); $('tarFin').value = T.aCampo(h + 3 * DIA).slice(0, 11) + '23:59'; }
+    if (!$('tarIni').value) { const h = ahora(); $('tarIni').value = T.aCampo(h).slice(0, 11) + '00:00'; $('tarFin').value = T.aCampo(h + 3 * DIA).slice(0, 11) + '23:59'; }   /* desde las 00:00 de hoy: la tarea nace abierta */
     cursosDelTema();
   }
   async function crear() {
@@ -63,11 +63,12 @@ export function iniciarTareas(ctx) {
       d.className = 'tar-item ' + e; d.dataset.tarea = t.id;
       d.innerHTML = '<h4>' + esc(t.titulo) + '<span class="tar-est">' + ETAPA[e] + '</span></h4><p>' + esc(t.cursos.join(', ')) + ' · ' + t.cuantas + ' preguntas</p><p>Del <b>' + esc(T.fmtFecha(t.inicio)) + '</b> al <b>' + esc(T.fmtFecha(t.fin)) + '</b></p><p data-n>Contando…</p>' +
         (amp.length ? '<p>Plazo ampliado: ' + amp.map(x => esc(x.a ? x.a.nombre : x.k) + ', hasta el ' + esc(T.fmtFecha(x.ms)) + ' <button class="ev-link" type="button" data-quitar="' + esc(x.k) + '">quitar</button>').join(' · ') + '</p>' : '') +
-        '<div class="tar-btns"><button class="ev-btn azul xs" data-a="copiar" type="button">COPIAR ENLACE</button><button class="ev-btn verde xs" data-a="res" type="button">VER RESULTADOS</button></div><details class="tar-mas"><summary>Más opciones</summary><div class="tar-btns"><button class="ev-btn gris xs" data-a="ver" type="button">NOTAS, EXCEL E IDUKAY</button><button class="ev-btn amarillo xs" data-a="fechas" type="button">CAMBIAR FECHAS</button><button class="ev-btn amarillo xs" data-a="ampliar" type="button">AMPLIAR A UN ESTUDIANTE</button>' +
+        '<div class="tar-btns"><button class="ev-btn azul xs" data-a="copiar" type="button">COPIAR ENLACE</button><button class="ev-btn verde xs" data-a="res" type="button">VER RESULTADOS</button>' + (e === 'programada' ? '<button class="ev-btn amarillo xs" data-a="abrir" type="button">ABRIR AHORA</button>' : '') + '</div><details class="tar-mas"><summary>Más opciones</summary><div class="tar-btns"><button class="ev-btn gris xs" data-a="ver" type="button">NOTAS, EXCEL E IDUKAY</button><button class="ev-btn amarillo xs" data-a="fechas" type="button">CAMBIAR FECHAS</button><button class="ev-btn amarillo xs" data-a="ampliar" type="button">AMPLIAR A UN ESTUDIANTE</button>' +
         (e === 'cerrada' ? '' : '<button class="ev-btn rojo xs" data-a="cerrar" type="button">CERRAR AHORA</button>') + '</div><div class="tar-sub" hidden></div></details>';
       $('tarLista').append(d);
       const b = a => d.querySelector('[data-a=' + a + ']'), sub = d.querySelector('.tar-sub'), listo = m => { ctx.avisar(m); return ctx.refrescar().then(lista); };
       b('copiar').addEventListener('click', ev => ctx.copy(shortLink(t.id), ev.currentTarget));
+      if (b('abrir')) b('abrir').addEventListener('click', async () => { try { await Store.saveTareaCampo(t.id, 'inicio', Math.floor(ahora()) - 60000); await listo('✔ La tarea ya está abierta.'); } catch (x) { falla(x); } });
       b('res').addEventListener('click', () => resultados(t));
       b('ver').addEventListener('click', () => ctx.ver(t.id));
       if (b('cerrar')) b('cerrar').addEventListener('click', ev => ctx.arm(ev.currentTarget, async () => { try { const h = Math.floor(ahora()); await Store.saveTareaCampo(t.id, 'plazos', null); if (t.inicio >= h) await Store.saveTareaCampo(t.id, 'inicio', h - 1000); await Store.saveTareaCampo(t.id, 'fin', h); await listo('Tarea cerrada para todos.'); } catch (x) { falla(x); } }));
