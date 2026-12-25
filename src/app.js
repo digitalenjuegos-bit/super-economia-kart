@@ -29,9 +29,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* ─── Banco ─── */
 /* EXAM decide el banco: el original de 1BGU o una ADA en Aiken (?ada=código o #k=...) */
 const EXAM_ID = EXAM.examId, LS_KEY = EXAM.lsKey;
-/* Tarea para la casa: manda su plazo (no el candado de clase ni la sala) y las respuestas correctas se ven cuando se cierra */
+/* Tarea para la casa: manda su plazo (no el candado de clase ni la sala) */
 const TAREA = EXAM.tarea || null;
-const verDesde = () => 'desde el ' + Tareas.fmtFecha(Tareas.cierreFinal(TAREA)) + ', entrando con el mismo enlace.';
 const BANK = L.normalizeBank(EXAM.bank);
 const WORLDS = BANK.worlds;
 const TOTAL_QUESTIONS = L.totalQuestions(WORLDS);
@@ -556,14 +555,14 @@ async function entrarTarea(fullName, course) {
   if (res.reason === 'sin-conexion-permitido') return { aviso: 'No se pudo verificar tu intento. Revisa tu internet e inténtalo otra vez.' };
   return Object.assign(res, { plazo: fin });
 }
-/* Tarea ya hecha: volver a bajar el PDF y, cuando se cierra para todos, ver las respuestas */
+/* Tarea ya hecha: volver a bajar el PDF y ver las respuestas */
 function botonesTarea(rec) {
   if (!rec.answers) return;
-  const ver = Tareas.respuestasVisibles(TAREA), preguntas = WORLDS.flatMap(w => w.questions), d = document.createElement('div'); d.className = 'modal-actions';
-  d.innerHTML = '<button class="mk-btn mk-green mk-xs" id="tarPdf" type="button">DESCARGAR MI PDF</button>' + (ver ? '<button class="mk-btn mk-blue mk-xs" id="tarRev" type="button">VER LAS RESPUESTAS</button>' : '');
+  const preguntas = WORLDS.flatMap(w => w.questions), d = document.createElement('div'); d.className = 'modal-actions';
+  d.innerHTML = '<button class="mk-btn mk-green mk-xs" id="tarPdf" type="button">DESCARGAR MI PDF</button><button class="mk-btn mk-blue mk-xs" id="tarRev" type="button">VER LAS RESPUESTAS</button>';
   $('nameError').append(d);
-  $('tarPdf').addEventListener('click', async ev => { const b = ev.currentTarget, x = b.textContent; b.disabled = true; b.textContent = 'PREPARANDO…'; try { await Tareas.pdfDeNota(rec, TAREA, preguntas, !ver); b.textContent = '✔ PDF DESCARGADO'; } catch (e) { b.textContent = 'NO SE PUDO, INTÉNTALO OTRA VEZ'; } setTimeout(() => { b.disabled = false; b.textContent = x; }, 3000); });
-  if (ver) $('tarRev').addEventListener('click', () => Tareas.mostrarRevision(rec, preguntas, { esc: L.escapeHtml, explicar: L.renderExplanation }));
+  $('tarPdf').addEventListener('click', async ev => { const b = ev.currentTarget, x = b.textContent; b.disabled = true; b.textContent = 'PREPARANDO…'; try { await Tareas.pdfDeNota(rec, TAREA, preguntas); b.textContent = '✔ PDF DESCARGADO'; } catch (e) { b.textContent = 'NO SE PUDO, INTÉNTALO OTRA VEZ'; } setTimeout(() => { b.disabled = false; b.textContent = x; }, 3000); });
+  $('tarRev').addEventListener('click', () => Tareas.mostrarRevision(rec, preguntas, { esc: L.escapeHtml, explicar: L.renderExplanation }));
 }
 function onStartClick() {
   initAudio();
@@ -600,7 +599,7 @@ function onStartClick() {
       showNameError('Ya completaste esta evaluación. Tu nota ' + (rec.intento2 ? 'final ' : '') + 'es <strong>' + nota + '</strong> sobre 10' + (rec.intento2
         ? ' (primer intento ' + I.fmtNota(I.nota1(rec)) + ', carrera extra ' + I.fmtNota(I.nota2(rec)) + ').'
         : ' (' + aciertos + ' de ' + total + ' aciertos), registrada el ' + fecha + '.') + (I.conDescuento(rec) ? ' Incluye 1 punto menos por cambiar de pestaña.' : '') +
-        (res.enCola || res.sinRed ? ' No hay conexión con el servidor: revisa tu internet.' : '') + (TAREA && !Tareas.respuestasVisibles(TAREA) ? ' Verás las respuestas correctas ' + L.escapeHtml(verDesde()) : ''));
+        (res.enCola || res.sinRed ? ' No hay conexión con el servidor: revisa tu internet.' : ''));
       if (TAREA) botonesTarea(rec);
       Sound.sfx('wrong');
       return;
@@ -626,7 +625,7 @@ function openRulesModal(fullName, course) {
     $('rulesIntento').innerHTML = (a.intento === 2
       ? 'Tu docente te habilitó esta carrera, con otras preguntas del mismo tema. En la primera sacaste <strong>' + I.fmtNota(I.nota1(a.base)) + '</strong>. Si ahora sacas más, tu nota final será el <strong>promedio</strong> de los dos; si no, se queda la primera. El ranking cuenta solo el primero.'
       : '<strong>Solo hay un intento.</strong>') +
-      (TAREA ? (TEST_MODE ? '' : ' Vas a entrar como <strong>' + L.escapeHtml(fullName) + '</strong>: si no eres tú, pulsa MEJOR NO.') + ' Puedes hacerla por partes, también desde otro equipo, hasta el <strong>' + L.escapeHtml(Tareas.fmtFecha((S.pendingAttempt || {}).plazo || TAREA.fin)) + '</strong>: a esa hora se cierra, aunque estés jugando. Las respuestas correctas se ven después del cierre.'
+      (TAREA ? (TEST_MODE ? '' : ' Vas a entrar como <strong>' + L.escapeHtml(fullName) + '</strong>: si no eres tú, pulsa MEJOR NO.') + ' Puedes hacerla por partes, también desde otro equipo, hasta el <strong>' + L.escapeHtml(Tareas.fmtFecha((S.pendingAttempt || {}).plazo || TAREA.fin)) + '</strong>: a esa hora se cierra, aunque estés jugando. Al fallar verás cuál era la respuesta correcta.'
         : ' Si se cierra la página, vuelve a entrar con tu nombre y continúas donde ibas, también desde otro equipo.') +
       (hechas ? ' <strong>Ahora continúas con ' + hechas + ' de ' + TOTAL_QUESTIONS + ' portales respondidos.</strong>' : ''); }
   { const n = $('notaSalidas'); if (n && TAREA) n.innerHTML = '👀 <b>No cambies de pestaña mientras juegas.</b> La primera vez recibirás una advertencia; la segunda se te restará <b>1 punto</b> de la nota final. En celular también cuenta pasar a otra aplicación.'; }
@@ -1052,11 +1051,11 @@ function onQuestionAnswer(wi, slot, lane) {
 let resultTimer = 0;
 function showResultToast(ctx, selectedIdx, ok) {
   const { view } = ctx, c = view.answerIdx, el = $('qResult');
-  const tapar = !!TAREA && !ok, exp = view.explanation && !tapar ? String(view.explanation).split('\n').map(s => s.trim()).filter(Boolean).join(' ') : '';
+  const exp = view.explanation ? String(view.explanation).split('\n').map(s => s.trim()).filter(Boolean).join(' ') : '';
   el.className = ok ? 'ok' : 'bad';
   el.innerHTML = '<div class="qr-head"><b>' + (ok ? '¡CORRECTO!' : '¡INCORRECTO!') + '</b><span>' +
     (ok ? 'Mega turbo y 3 monedas' : 'Elegiste ' + LETTERS[selectedIdx]) + '</span></div>' +
-    (ok ? '' : tapar ? '<div class="qr-line">Verás la correcta cuando se cierre la tarea.</div>' : '<div class="qr-line">La correcta era la <b>' + LETTERS[c] + '</b>: ' + L.escapeHtml(view.options[c]) + '</div>') +
+    (ok ? '' : '<div class="qr-line">La correcta era la <b>' + LETTERS[c] + '</b>: ' + L.escapeHtml(view.options[c]) + '</div>') +
     (exp ? '<div class="qr-exp">' + L.escapeHtml(exp) + '</div>' : '');
   el.hidden = false;
   el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
@@ -1149,20 +1148,20 @@ function openCard(kind, ctx, selectedIdx) {
 }
 function showFeedback(selectedIdx) {
   const { view } = card.ctx;
-  const correctIdx = view.answerIdx, ok = selectedIdx === correctIdx, tapar = !!TAREA && !ok;
+  const correctIdx = view.answerIdx, ok = selectedIdx === correctIdx;
   card.answered = true;
   $('qOptions').querySelectorAll('.opt').forEach((b, i) => {
     if (b.tagName === 'BUTTON') b.disabled = true;
-    if (i === correctIdx && !tapar) { b.classList.add('correct'); b.insertAdjacentHTML('beforeend', '<span class="mark" aria-hidden="true">✔</span>'); }
+    if (i === correctIdx) { b.classList.add('correct'); b.insertAdjacentHTML('beforeend', '<span class="mark" aria-hidden="true">✔</span>'); }
     else if (i === selectedIdx) { b.classList.add('wrong'); b.insertAdjacentHTML('beforeend', '<span class="mark" aria-hidden="true">✖</span>'); }
     else b.classList.add('dim');
   });
   const fb = $('qFeedback');
   fb.className = 'q-feedback ' + (ok ? 'ok' : 'bad');
   fb.innerHTML = '<div class="fb-title">' + (ok ? '¡CORRECTO!' : '¡INCORRECTO!') +
-    '<span class="fb-sub">' + (ok ? '¡Mega turbo y 3 monedas!' : tapar ? 'Verás la correcta cuando se cierre la tarea' : 'La correcta era la ' + LETTERS[correctIdx]) + '</span></div>' +
+    '<span class="fb-sub">' + (ok ? '¡Mega turbo y 3 monedas!' : 'La correcta era la ' + LETTERS[correctIdx]) + '</span></div>' +
     '<div class="fb-pick">Elegiste el carril <b>' + LETTERS[selectedIdx] + '</b>: ' + L.escapeHtml(view.options[selectedIdx]) + '</div>' +
-    (tapar ? '' : '<div class="exp-block"><span class="exp-head">EXPLICACIÓN</span>' + L.renderExplanation(view.explanation) + '</div>');
+    '<div class="exp-block"><span class="exp-head">EXPLICACIÓN</span>' + L.renderExplanation(view.explanation) + '</div>';
   fb.hidden = false;
   $('qInstr').hidden = true; $('btnGo').hidden = true;
   Sound.sfx(ok ? 'correct' : 'wrong');
@@ -1326,7 +1325,6 @@ function endGame() {
   const nota = L.computeGrade(correct, TOTAL_QUESTIONS);
   const menos = I.descuentoDe(EXAM_ID, Salidas.volver(Salidas.leer(S.salidas), Date.now(), false)), neta = I.restar(nota, menos);
   const dos = S.intento === 2, n1 = dos ? I.nota1(S.base) : neta;
-  S.ocultar = !!TAREA;
   renderFinal({ nota: neta, bruta: nota, descuento: menos, intento: S.intento, nota1: n1, notaFinal: dos ? I.promediar(n1, neta) : neta, correct, total: TOTAL_QUESTIONS, worlds: S.clearedWorlds.length, points: gpPoints(), coins: S.carry.coins, completedAll: S.clearedWorlds.length >= WORLDS.length });
   buildReview(S.answered);
   Sound.playMusic('results');
@@ -1353,7 +1351,7 @@ function renderFinal(d) {
   const gpRows = { answers: { races: S.gp } };
   $('finPoints').textContent = L.fmtMs(L.raceTimeMs(gpRows));
   $('finCoins').textContent = L.fmtMs(L.bestLapMs(gpRows));
-  const t = textosRetro({ nota: d.nota, bruta: d.bruta, total: d.total, respondidas: S.answered, ocultar: !!S.ocultar, verDesde: TAREA ? verDesde() : '' });
+  const t = textosRetro({ nota: d.nota, bruta: d.bruta, total: d.total, respondidas: S.answered });
   $('finFrase').textContent = t.frase;
   $('finBien').innerHTML = t.hiciste.map(x => '<li>' + L.escapeHtml(x) + '</li>').join('');
   $('finMejorar').innerHTML = t.mejorar.map(x => '<li>' + L.escapeHtml(x) + '</li>').join('');
@@ -1370,9 +1368,9 @@ function buildReview(answered) {
     '<div class="review-item ' + (a.ok ? 'ok' : 'bad') + '">' +
     '<div class="rq"><span class="rq-n">' + (a.ok ? '✔' : '✖') + ' ' + (i + 1) + ' · ' + 'P-' + (a.wi + 1) + '</span>' + L.escapeHtml(a.q) + '</div>' +
     '<div class="ra"><span class="tag yours">Tu respuesta (' + LETTERS[a.selectedIdx] + '): </span>' + L.escapeHtml(a.options[a.selectedIdx]) + '</div>' +
-    (S.ocultar ? '' : '<div class="ra"><span class="tag right">Respuesta correcta (' + LETTERS[a.correctIdx] + '): </span>' + L.escapeHtml(a.options[a.correctIdx]) + '</div>') +
+    ('<div class="ra"><span class="tag right">Respuesta correcta (' + LETTERS[a.correctIdx] + '): </span>' + L.escapeHtml(a.options[a.correctIdx]) + '</div>') +
     (a.subtopic ? '<div class="ra" style="color:#4a5a86">Tema: ' + L.escapeHtml(a.subtopic) + '</div>' : '') +
-    (a.explanation && !S.ocultar ? '<div class="exp-block"><span class="exp-head">EXPLICACIÓN</span>' + L.renderExplanation(a.explanation) + '</div>' : '') +
+    (a.explanation ? '<div class="exp-block"><span class="exp-head">EXPLICACIÓN</span>' + L.renderExplanation(a.explanation) + '</div>' : '') +
     '</div>').join('');
 }
 function saveResult(nota) {
@@ -1555,7 +1553,7 @@ function bindEvents() {
     b.disabled = true; b.textContent = 'Preparando el PDF…';
     const gpRows = { answers: { races: S.gp } };
     try {
-      await descargarPDF({ nota: d.nota, bruta: d.bruta, descuento: d.descuento, intento: d.intento, nota1: d.nota1, notaFinal: d.notaFinal, ocultar: !!TAREA, verDesde: TAREA ? verDesde() : '', correctas: d.correct, total: d.total, respondidas: S.answered }, {
+      await descargarPDF({ nota: d.nota, bruta: d.bruta, descuento: d.descuento, intento: d.intento, nota1: d.nota1, notaFinal: d.notaFinal, correctas: d.correct, total: d.total, respondidas: S.answered }, {
         juego: 'Super Economía Kart', estudiante: { nombre: S.name, apellido: S.lastname, curso: S.course }, examen: { titulo: EXAM.title }, preguntas: [], prueba: TEST_MODE,
         extras: [['Pistas', d.worlds + ' de ' + WORLDS.length], ['Tiempo total', L.fmtMs(L.raceTimeMs(gpRows))], ['Mejor vuelta', L.fmtMs(L.bestLapMs(gpRows))], ['Personaje', (charById(S.characterId) || {}).name || '']]
       });

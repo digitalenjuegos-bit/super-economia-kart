@@ -7,7 +7,7 @@
    · Lleva copia del banco y su propio sorteo: editar el banco a media semana no reinicia intentos.
    · Se entra con el enlace y el nombre, sin códigos (decisión del docente, dic 2026: gestión simple). Si alguien
      entra como otro, el docente le devuelve el intento en VER RESULTADOS.
-   · Las respuestas correctas se ven cuando la tarea cerró para todos, incluidos los plazos ampliados.
+   · Al fallar se muestra la respuesta correcta, igual que en clase (decisión del docente).
 
    juegos/<id>/tareas/<tarea>  { titulo, ada, nivel, cursos, cuantas, total, inicio, fin, sorteo, creada, plazos: { <estudiante>: ms } }
    juegos/<id>/tareas_banco/<tarea>  [preguntas]
@@ -28,7 +28,6 @@ export const deCampo = v => { const t = Date.parse(v + ':00-05:00'); return t > 
 export const plazoDe = (t, key) => Math.max(Number(t.fin) || 0, Number((t.plazos || {})[key]) || 0);
 export const cierreFinal = t => Math.max(Number(t.fin) || 0, ...Object.values(t.plazos || {}).map(Number));
 export const etapa = (t, h = ahora()) => h < t.inicio ? 'programada' : h < t.fin ? 'abierta' : h < cierreFinal(t) ? 'ampliada' : 'cerrada';
-export const respuestasVisibles = t => ahora() >= cierreFinal(t);
 
 /* ─── Pantallas del estudiante ─── */
 export function estilos() {
@@ -66,11 +65,11 @@ export function avisoPestana(veces, { parar, seguir } = {}) {
     : 'Cambiaste de pestaña durante la tarea. Por esta vez no pierdes nada, pero si vuelves a hacerlo se te restará 1 punto de la nota final.';
   setTimeout(() => ov.querySelector('button').focus(), 80);
 }
-/* PDF de retroalimentación hecho con la nota guardada: sirve otro día, en otro equipo o desde el panel. ocultar = sin las respuestas correctas */
-export function pdfDeNota(fila, t, preguntas, ocultar) {
+/* PDF de retroalimentación hecho con la nota guardada: sirve otro día, en otro equipo o desde el panel. */
+export function pdfDeNota(fila, t, preguntas) {
   const dos = !!fila.intento2, u = dos ? fila.intento2 : fila, a = u.answers || {}, texto = x => String(x || '').trim();
   const respondidas = (a.items || []).map((x, pos) => ({ pos, q: x.question, options: x.options || [], correctIdx: x.correct, selectedIdx: x.selected, ok: !!x.ok, subtopic: x.topic || '', explanation: (preguntas.find(q => texto(q.q) === texto(x.question)) || {}).explanation || '' }));
-  return descargarPDF({ nota: dos ? I.nota2(fila) : I.nota1(fila), bruta: Number(u.grade) || 0, descuento: I.restado(u), correctas: u.score || 0, total: u.total || 0, respondidas, intento: dos ? 2 : 1, nota1: I.nota1(fila), notaFinal: I.notaFinal(fila), ocultar, verDesde: 'desde el ' + fmtFecha(cierreFinal(t)) + ', entrando con el mismo enlace.' },
+  return descargarPDF({ nota: dos ? I.nota2(fila) : I.nota1(fila), bruta: Number(u.grade) || 0, descuento: I.restado(u), correctas: u.score || 0, total: u.total || 0, respondidas, intento: dos ? 2 : 1, nota1: I.nota1(fila), notaFinal: I.notaFinal(fila) },
     { estudiante: { nombre: fila.student_name, apellido: fila.student_lastname, curso: fila.course }, examen: { titulo: 'Tarea · ' + t.titulo }, extras: [], fecha: u.timestamp });
 }
 /* Respuestas correctas, ya cerrada la tarea. fila = nota guardada; preguntas = banco de la tarea (trae las explicaciones) */
