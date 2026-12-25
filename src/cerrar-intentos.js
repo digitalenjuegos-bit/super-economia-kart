@@ -11,7 +11,7 @@ const CSS_ = '.ci-caja{margin:12px 0;padding:14px;border:3px solid #14203c;borde
   '.ci-lista label{display:grid;grid-template-columns:24px minmax(0,1.4fr) minmax(0,1.6fr) 64px;gap:4px 10px;align-items:center;padding:7px 4px;border-top:1px solid #d5dbe8}.ci-lista label.ci-ojo{background:#fff4cf}.ci-lista strong{text-align:right}.ci-lista small{display:block}.ci-bot{display:flex;flex-wrap:wrap;gap:10px}';
 
 /* clases: {ok, no, abrir} · curso: el filtro del panel · nota(aciertos, total) · calificar(avance, sobre) · borrar(avance) · releer() → avances de ahora · permiso(avance) → bool · alTerminar(mensaje) */
-export function botonCerrarIntentos({ caja, lista, curso = '', clases, esc, nota, releer, calificar, borrar, permiso = () => false, alTerminar }) {
+export function botonCerrarIntentos({ caja, lista, curso = '', examId = '', clases, esc, nota, releer, calificar, borrar, permiso = () => false, alTerminar }) {
   if (!lista.length) return;
   if (!document.getElementById('ci-css')) { const s = document.createElement('style'); s.id = 'ci-css'; s.textContent = CSS_; document.head.append(s); }
   const abrir = document.createElement('button'); abrir.type = 'button'; abrir.id = 'ciAbrir'; abrir.className = clases.abrir; abrir.textContent = 'CERRAR INTENTOS';
@@ -19,10 +19,10 @@ export function botonCerrarIntentos({ caja, lista, curso = '', clases, esc, nota
   const todos = lista.map(a => {
     const r = respuestas(a), n = r.length, total = Number(a.total) || n;
     const hace = Date.now() - Date.parse(a.actualizado || 0), porque = permiso(a) ? 'tiene tu permiso para terminar' : hace < RECIENTE ? 'puede estar jugando ahora' : !n ? 'no respondió nada' : n * 2 < total ? 'respondió menos de la mitad' : '';
-    return { a, id: a.id, nombre: ((a.student_lastname || '') + ' ' + (a.student_name || '')).trim(), curso: a.course || '', intento: a.intento || 1, n, total, ok: r.filter(x => x.ok).length, porque, va: !porque };
+    return { a, id: a.id, nombre: ((a.student_lastname || '') + ' ' + (a.student_name || '')).trim(), curso: a.course || '', intento: a.intento || 1, n, total, ok: r.filter(x => x.ok).length, menos: I.descuentoDe(examId, (I.desempaquetar(a) || {}).salidas), porque, va: !porque };
   }).sort((x, y) => x.curso.localeCompare(y.curso) || x.nombre.localeCompare(y.nombre));
   const cursos = [...new Set(todos.map(x => x.curso))]; let de = cursos.includes(curso) ? curso : '', sobre = 'respondidas', armado = 0, ocupado = false;
-  const lleva = x => x.n ? nota(x.ok, sobre === 'respondidas' ? x.n : x.total) : null, vista = () => todos.filter(x => !de || x.curso === de), van = () => vista().filter(x => x.va);
+  const lleva = x => x.n ? I.restar(nota(x.ok, sobre === 'respondidas' ? x.n : x.total), x.menos) : null, vista = () => todos.filter(x => !de || x.curso === de), van = () => vista().filter(x => x.va);
   c.innerHTML = '<h3>Cerrar intentos</h3><p>Se registra la nota de los estudiantes marcados y ya no podrán continuar ese intento. A quien no marques, su avance le queda guardado.</p>' +
     '<div class="ci-op"><label>Curso <select data-ci="curso"><option value="">Todos</option>' + cursos.map(k => '<option' + (k === de ? ' selected' : '') + '>' + esc(k) + '</option>').join('') + '</select></label>' +
     '<label>Nota <select data-ci="sobre"><option value="respondidas">Aciertos entre preguntas respondidas</option><option value="total">Aciertos entre todas las preguntas</option></select></label></div>' +

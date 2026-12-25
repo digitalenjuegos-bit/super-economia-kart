@@ -15,8 +15,15 @@
 export const NOTA_MINIMA = 7;
 
 const r2 = n => Math.round(n * 100 + 1e-6) / 100;
-export const nota1 = fila => Number((fila && fila.grade) || 0);
-export const nota2 = fila => (fila && fila.intento2 ? Number(fila.intento2.grade || 0) : null);
+/* Tareas: el segundo cambio de pestaña resta 1 punto, una sola vez por intento. grade guarda la nota por aciertos y
+   descuento lo que se resta: así el docente puede quitarlo. En clase no hay descuento, aunque haya salidas. */
+export const CAMBIOS_MAX = 2, RESTA = 1;
+export const descuentoDe = (examId, salidas) => /(^|-)tarea-[a-z0-9]{6}$/.test(String(examId || '')) && salidas && Number(salidas.v) >= CAMBIOS_MAX ? RESTA : 0;
+export const restado = f => Number(f && (f.descuento != null ? f.descuento : f.answers && f.answers.descuento)) || 0;
+export const restar = (nota, d) => Math.max(0, r2(Number(nota || 0) - d));
+export const conDescuento = f => restado(f) + restado(f && f.intento2) > 0;
+export const nota1 = fila => restar(fila && fila.grade, restado(fila));
+export const nota2 = fila => (fila && fila.intento2 ? restar(fila.intento2.grade, restado(fila.intento2)) : null);
 export function promediar(a, b) { return b != null && b > a ? r2((a + b) / 2) : a; }
 export const notaFinal = fila => promediar(nota1(fila), nota2(fila));
 /* 7 → «7.0» · 6.25 → «6.25» */

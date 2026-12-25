@@ -597,7 +597,7 @@ function onStartClick() {
       const fecha = ts ? new Date(ts).toLocaleString('es-EC') : 'fecha desconocida';
       showNameError('Ya completaste esta evaluación. Tu nota ' + (rec.intento2 ? 'final ' : '') + 'es <strong>' + nota + '</strong> sobre 10' + (rec.intento2
         ? ' (primer intento ' + I.fmtNota(I.nota1(rec)) + ', carrera extra ' + I.fmtNota(I.nota2(rec)) + ').'
-        : ' (' + aciertos + ' de ' + total + ' aciertos), registrada el ' + fecha + '.') +
+        : ' (' + aciertos + ' de ' + total + ' aciertos), registrada el ' + fecha + '.') + (I.conDescuento(rec) ? ' Incluye 1 punto menos por cambiar de pestaña.' : '') +
         (res.enCola || res.sinRed ? ' No hay conexión con el servidor: revisa tu internet.' : '') + (TAREA && !Tareas.respuestasVisibles(TAREA) ? ' Verás las respuestas correctas ' + L.escapeHtml(verDesde()) : ''));
       if (TAREA) botonesTarea(rec);
       Sound.sfx('wrong');
@@ -627,11 +627,13 @@ function openRulesModal(fullName, course) {
       (TAREA ? (TEST_MODE ? '' : ' Vas a entrar como <strong>' + L.escapeHtml(fullName) + '</strong>: si no eres tú, pulsa MEJOR NO.') + ' Puedes hacerla por partes, también desde otro equipo, hasta el <strong>' + L.escapeHtml(Tareas.fmtFecha((S.pendingAttempt || {}).plazo || TAREA.fin)) + '</strong>: a esa hora se cierra, aunque estés jugando. Las respuestas correctas se ven después del cierre.'
         : ' Si se cierra la página, vuelve a entrar con tu nombre y continúas donde ibas, también desde otro equipo.') +
       (hechas ? ' <strong>Ahora continúas con ' + hechas + ' de ' + TOTAL_QUESTIONS + ' portales respondidos.</strong>' : ''); }
+  { const n = $('notaSalidas'); if (n && TAREA) n.innerHTML = '👀 <b>No cambies de pestaña mientras juegas.</b> La primera vez recibirás una advertencia; la segunda se te restará <b>1 punto</b> de la nota final. En celular también cuenta pasar a otra aplicación.'; }
+  if (TAREA && !document.querySelector('#modal-rules .tar-regla')) { Tareas.estilos(); $('rulesBody').insertAdjacentHTML('beforebegin', Tareas.REGLA_PESTANA); }
   $('rulesCheck').checked = false;
   $('btnAcceptRules').disabled = true;
   $('modal-rules').hidden = false;
   $('btnStart').disabled = true;
-  setTimeout(() => $('rulesCheck').focus(), 60);
+  setTimeout(() => { $('rulesCheck').focus({ preventScroll: !!TAREA }); if (TAREA) document.querySelector('#modal-rules .modal-card').scrollTop = $('modal-rules').scrollTop = 0; }, 60);   /* en una tarea se lee primero la regla de la pestaña */
 }
 function closeRulesModal() { $('modal-rules').hidden = true; $('btnStart').disabled = !$('studentSelect').value; }
 
@@ -1320,9 +1322,10 @@ function endGame() {
   pauseGame(); call('setTouchControls', false); hideBanner();
   const correct = correctCount();
   const nota = L.computeGrade(correct, TOTAL_QUESTIONS);
-  const dos = S.intento === 2, n1 = dos ? I.nota1(S.base) : nota;
+  const menos = I.descuentoDe(EXAM_ID, Salidas.volver(Salidas.leer(S.salidas), Date.now(), false)), neta = I.restar(nota, menos);
+  const dos = S.intento === 2, n1 = dos ? I.nota1(S.base) : neta;
   S.ocultar = !!TAREA;
-  renderFinal({ nota, intento: S.intento, nota1: n1, notaFinal: dos ? I.promediar(n1, nota) : nota, correct, total: TOTAL_QUESTIONS, worlds: S.clearedWorlds.length, points: gpPoints(), coins: S.carry.coins, completedAll: S.clearedWorlds.length >= WORLDS.length });
+  renderFinal({ nota: neta, bruta: nota, descuento: menos, intento: S.intento, nota1: n1, notaFinal: dos ? I.promediar(n1, neta) : neta, correct, total: TOTAL_QUESTIONS, worlds: S.clearedWorlds.length, points: gpPoints(), coins: S.carry.coins, completedAll: S.clearedWorlds.length >= WORLDS.length });
   buildReview(S.answered);
   Sound.playMusic('results');
   Sound.sfx('cheer');
@@ -1342,12 +1345,13 @@ function renderFinal(d) {
   $('finalGradeLbl').textContent = dos ? 'NOTA FINAL' : 'TU NOTA';
   fin.hidden = !dos;
   fin.innerHTML = dos ? 'Primera nota: <b>' + I.fmtNota(d.nota1) + '</b> · Carrera extra: <b>' + I.fmtNota(d.nota) + '</b>. ' + (d.nota > d.nota1 ? 'Mejoraste: tu nota final es el promedio de los dos.' : 'Se conserva tu primera nota.') : '';
+  if (d.descuento) { fin.hidden = false; fin.innerHTML += (dos ? '<br>' : '') + 'Por tus aciertos: <b>' + I.fmtNota(d.bruta) + '</b>. Se te restó <b>1 punto</b> por cambiar de pestaña dos veces.'; }
   $('finCorrect').textContent = d.correct + '/' + d.total;
   $('finWorlds').textContent = d.worlds + '/' + WORLDS.length;
   const gpRows = { answers: { races: S.gp } };
   $('finPoints').textContent = L.fmtMs(L.raceTimeMs(gpRows));
   $('finCoins').textContent = L.fmtMs(L.bestLapMs(gpRows));
-  const t = textosRetro({ nota: d.nota, total: d.total, respondidas: S.answered, ocultar: !!S.ocultar, verDesde: TAREA ? verDesde() : '' });
+  const t = textosRetro({ nota: d.nota, bruta: d.bruta, total: d.total, respondidas: S.answered, ocultar: !!S.ocultar, verDesde: TAREA ? verDesde() : '' });
   $('finFrase').textContent = t.frase;
   $('finBien').innerHTML = t.hiciste.map(x => '<li>' + L.escapeHtml(x) + '</li>').join('');
   $('finMejorar').innerHTML = t.mejorar.map(x => '<li>' + L.escapeHtml(x) + '</li>').join('');
@@ -1375,11 +1379,11 @@ function saveResult(nota) {
     studentName: S.name, studentLastname: S.lastname, course: S.course, examId: EXAM_ID,
     answered: S.answered, total: TOTAL_QUESTIONS, coins: S.carry.coins, scoreGame: gpPoints(),
     worlds: WORLDS, grade: nota,
-    extra: { game: 'kart', salidas: Salidas.volver(Salidas.leer(S.salidas), Date.now(), false), periodo: ROSTER_INFO.period || '', exam_title: EXAM.title, exam_code: EXAM.code || '', character: S.characterId, races: S.gp.map(r => ({ track: (track(r.w).code || ''), trackName: track(r.w).name, position: r.position, timeMs: r.timeMs, points: r.points, lapsMs: r.lapsMs || [] })), best_lap_ms: L.bestLapMs({ answers: { races: S.gp } }) }
+    extra: { game: 'kart', salidas: Salidas.volver(Salidas.leer(S.salidas), Date.now(), false), descuento: I.descuentoDe(EXAM_ID, Salidas.volver(Salidas.leer(S.salidas), Date.now(), false)) || undefined, periodo: ROSTER_INFO.period || '', exam_title: EXAM.title, exam_code: EXAM.code || '', character: S.characterId, races: S.gp.map(r => ({ track: (track(r.w).code || ''), trackName: track(r.w).name, position: r.position, timeMs: r.timeMs, points: r.points, lapsMs: r.lapsMs || [] })), best_lap_ms: L.bestLapMs({ answers: { races: S.gp } }) }
   });
   const sbRow = S.intento === 2 && S.base ? I.combinar(S.base, este) : este;   /* una sola fila por estudiante */
-  const localDone = () => saveLocalRecord({ full: S.full, course: S.course, completed: true, score: sbRow.score, total: sbRow.total, grade: sbRow.grade, timestamp: sbRow.timestamp,
-    intento2: sbRow.intento2 ? { grade: sbRow.intento2.grade, score: sbRow.intento2.score, total: sbRow.intento2.total } : null });
+  const localDone = () => saveLocalRecord({ full: S.full, course: S.course, completed: true, score: sbRow.score, total: sbRow.total, grade: sbRow.grade, descuento: I.restado(sbRow), timestamp: sbRow.timestamp,
+    intento2: sbRow.intento2 ? { grade: sbRow.intento2.grade, descuento: I.restado(sbRow.intento2), score: sbRow.intento2.score, total: sbRow.intento2.total } : null });
   function saveLocalFallback() {
     localDone();
     if (Store.STORE_CONFIGURED) addPending(sbRow);
@@ -1549,7 +1553,7 @@ function bindEvents() {
     b.disabled = true; b.textContent = 'Preparando el PDF…';
     const gpRows = { answers: { races: S.gp } };
     try {
-      await descargarPDF({ nota: d.nota, intento: d.intento, nota1: d.nota1, notaFinal: d.notaFinal, ocultar: !!TAREA, verDesde: TAREA ? verDesde() : '', correctas: d.correct, total: d.total, respondidas: S.answered }, {
+      await descargarPDF({ nota: d.nota, bruta: d.bruta, descuento: d.descuento, intento: d.intento, nota1: d.nota1, notaFinal: d.notaFinal, ocultar: !!TAREA, verDesde: TAREA ? verDesde() : '', correctas: d.correct, total: d.total, respondidas: S.answered }, {
         juego: 'Super Economía Kart', estudiante: { nombre: S.name, apellido: S.lastname, curso: S.course }, examen: { titulo: EXAM.title }, preguntas: [], prueba: TEST_MODE,
         extras: [['Pistas', d.worlds + ' de ' + WORLDS.length], ['Tiempo total', L.fmtMs(L.raceTimeMs(gpRows))], ['Mejor vuelta', L.fmtMs(L.bestLapMs(gpRows))], ['Personaje', (charById(S.characterId) || {}).name || '']]
       });
@@ -1566,9 +1570,10 @@ function bindEvents() {
     seFue = 0;
   });
   /* Salidas de la página: solo mientras se evalúa. Se registra antes de que el avance salga hacia el servidor */
-  Salidas.vigilar({ activa: () => mode === 'play' && !!S.full && !TEST_MODE && !NO_WRITE && !detenido(),
+  Salidas.vigilar({ activa: () => mode === 'play' && !!S.full && (!TEST_MODE || !!TAREA) && !NO_WRITE && !detenido(),
     pregunta: () => cardOpen && card && card.kind !== 'feedback' && !card.answered ? card.ctx.number : enCamino,
-    tomar: () => S.salidas || Salidas.vacias(), poner: s => { S.salidas = s; }, avisar: () => { if (!detenido()) saveProgress(true); } });
+    tomar: () => S.salidas || Salidas.vacias(), poner: s => { S.salidas = s; }, avisar: () => { if (!detenido()) saveProgress(true); },
+    alCambiar: TAREA ? v => Tareas.avisoPestana(v, { parar: () => togglePause(true) }) : null });
 }
 
 /* ══════════ MODOS DE CAPTURA ══════════ */

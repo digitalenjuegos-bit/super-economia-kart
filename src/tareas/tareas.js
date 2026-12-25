@@ -37,17 +37,40 @@ export function estilos() {
 }
 /* Se acabó el plazo a media partida */
 export function avisoPlazo(hechas, total) {
+  const p = document.getElementById('tarPestana'); if (p) p.querySelector('button').click();
   const ov = document.createElement('div'); ov.className = 'ev-overlay sala-cerrada'; ov.setAttribute('role', 'alertdialog'); ov.setAttribute('aria-modal', 'true');
   ov.innerHTML = '<div class="ev-card"><h2>EL TIEMPO TERMINÓ</h2><p></p><div class="ev-row"><button class="ev-btn azul" type="button">VOLVER AL INICIO</button></div></div>';
   ov.querySelector('p').textContent = 'Terminó el plazo de la tarea. Quedó guardado lo que respondiste: ' + hechas + ' de ' + total + ' preguntas. Ponte en contacto con tu docente para saber cómo seguir.';
   ov.querySelector('button').addEventListener('click', () => location.reload());
   document.body.append(ov); ov.querySelector('button').focus();
 }
+/* Lo primero que se lee en las reglas de una tarea */
+export const REGLA_PESTANA = '<p class="tar-regla"><strong>⚠ No cambies de pestaña mientras juegas.</strong> La primera vez recibirás una advertencia. La segunda vez se te restará <strong>1 punto</strong> de la nota final. En celular también cuenta pasar a otra aplicación.</p>';
+/* Cambió de pestaña: la primera vez se advierte, la segunda se anuncia el punto menos. Después ya no interrumpe.
+   parar/seguir = pausa del juego mientras lee */
+export function avisoPestana(veces, { parar, seguir } = {}) {
+  if (veces > I.CAMBIOS_MAX) return;
+  estilos();
+  const resta = veces === I.CAMBIOS_MAX; let ov = document.getElementById('tarPestana');
+  if (!ov) {
+    ov = document.createElement('div'); ov.className = 'ev-overlay tar-pestana'; ov.id = 'tarPestana'; ov.setAttribute('role', 'alertdialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'tarPestanaT');
+    ov.innerHTML = '<div class="ev-card"><h2 id="tarPestanaT"></h2><p></p><div class="ev-row"><button class="ev-btn azul" type="button">ENTENDIDO</button></div></div>';
+    const b = ov.querySelector('button'), tecla = e => { e.stopImmediatePropagation(); if (e.key === 'Tab') { e.preventDefault(); b.focus(); } };   /* las teclas no llegan al juego */
+    addEventListener('keydown', tecla, true); if (parar) parar();
+    b.addEventListener('click', () => { removeEventListener('keydown', tecla, true); ov.remove(); if (seguir) seguir(); });
+    document.body.append(ov);
+  }
+  ov.classList.toggle('resta', resta);
+  ov.querySelector('h2').textContent = resta ? 'SE TE RESTÓ 1 PUNTO' : 'ADVERTENCIA';
+  ov.querySelector('p').textContent = resta ? 'Ya se te había advertido y cambiaste de pestaña por segunda vez: tu nota final tendrá 1 punto menos. Quédate en esta página hasta terminar.'
+    : 'Cambiaste de pestaña durante la tarea. Por esta vez no pierdes nada, pero si vuelves a hacerlo se te restará 1 punto de la nota final.';
+  setTimeout(() => ov.querySelector('button').focus(), 80);
+}
 /* PDF de retroalimentación hecho con la nota guardada: sirve otro día, en otro equipo o desde el panel. ocultar = sin las respuestas correctas */
 export function pdfDeNota(fila, t, preguntas, ocultar) {
   const dos = !!fila.intento2, u = dos ? fila.intento2 : fila, a = u.answers || {}, texto = x => String(x || '').trim();
   const respondidas = (a.items || []).map((x, pos) => ({ pos, q: x.question, options: x.options || [], correctIdx: x.correct, selectedIdx: x.selected, ok: !!x.ok, subtopic: x.topic || '', explanation: (preguntas.find(q => texto(q.q) === texto(x.question)) || {}).explanation || '' }));
-  return descargarPDF({ nota: Number(u.grade) || 0, correctas: u.score || 0, total: u.total || 0, respondidas, intento: dos ? 2 : 1, nota1: I.nota1(fila), notaFinal: I.notaFinal(fila), ocultar, verDesde: 'desde el ' + fmtFecha(cierreFinal(t)) + ', entrando con el mismo enlace.' },
+  return descargarPDF({ nota: dos ? I.nota2(fila) : I.nota1(fila), bruta: Number(u.grade) || 0, descuento: I.restado(u), correctas: u.score || 0, total: u.total || 0, respondidas, intento: dos ? 2 : 1, nota1: I.nota1(fila), notaFinal: I.notaFinal(fila), ocultar, verDesde: 'desde el ' + fmtFecha(cierreFinal(t)) + ', entrando con el mismo enlace.' },
     { estudiante: { nombre: fila.student_name, apellido: fila.student_lastname, curso: fila.course }, examen: { titulo: 'Tarea · ' + t.titulo }, extras: [], fecha: u.timestamp });
 }
 /* Respuestas correctas, ya cerrada la tarea. fila = nota guardada; preguntas = banco de la tarea (trae las explicaciones) */

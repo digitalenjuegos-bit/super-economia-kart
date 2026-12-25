@@ -64,7 +64,7 @@ function renderAverages() {
   const box = $('teacherAverages');
   const avgs = courseAverages(allRows);
   if (!avgs.length) { box.innerHTML = ''; return; }
-  const total = allRows.reduce((s, r) => s + Number(r.grade || 0), 0) / allRows.length;
+  const total = allRows.reduce((s, r) => s + I.nota1(r), 0) / allRows.length;
   box.innerHTML = avgs.map(a =>
     '<div class="avg-chip"><span class="avg-c">' + escapeHtml(a.course) + '</span><span class="avg-v">' + a.avg.toFixed(2) +
     '</span><span class="avg-n">' + a.n + ' nota' + (a.n === 1 ? '' : 's') + '</span></div>').join('') +
@@ -97,7 +97,7 @@ function renderTable() {
     const g = I.notaFinal(r), s2 = r.intento2;
     const cls = g >= 7 ? 'g-ok' : (g >= 5 ? 'g-mid' : 'g-low');
     html += '<tr><td class="c-name">' + escapeHtml(r.student_name || '') + '</td><td class="c-last">' + escapeHtml(r.student_lastname || '') + '</td>' +
-      '<td class="c-grade"><strong class="grade-pill ' + cls + '">' + I.fmtNota(g) + '</strong></td><td class="c-extra">' + I.fmtNota(I.nota1(r)) + '</td><td class="c-extra">' + (s2 ? I.fmtNota(I.nota2(r)) : I.puedeRepetir(r, extras[Store.studentKey(r)]) ? '<span class="t-good">✔ Habilitada</span> <button class="mk-btn mk-ghost mk-xs" data-extra-no="' + escapeHtml(String(r.id)) + '">QUITAR</button>' : '<button class="mk-btn mk-blue mk-xs" data-extra-si="' + escapeHtml(String(r.id)) + '" title="Este estudiante podrá jugar una vez más, con otras preguntas del mismo tema">HABILITAR</button>') + '</td>' +
+      '<td class="c-grade"><strong class="grade-pill ' + cls + '">' + I.fmtNota(g) + '</strong>' + (I.conDescuento(r) ? '<small class="tar-menos">−1 por cambiar de pestaña</small>' : '') + '</td><td class="c-extra">' + I.fmtNota(I.nota1(r)) + '</td><td class="c-extra">' + (s2 ? I.fmtNota(I.nota2(r)) : I.puedeRepetir(r, extras[Store.studentKey(r)]) ? '<span class="t-good">✔ Habilitada</span> <button class="mk-btn mk-ghost mk-xs" data-extra-no="' + escapeHtml(String(r.id)) + '">QUITAR</button>' : '<button class="mk-btn mk-blue mk-xs" data-extra-si="' + escapeHtml(String(r.id)) + '" title="Este estudiante podrá jugar una vez más, con otras preguntas del mismo tema">HABILITAR</button>') + '</td>' +
       '<td class="c-extra">' + escapeHtml(r.course || '1BGU') + '</td><td class="c-extra c-hide-m">' + (r.score || 0) + (s2 ? ' · ' + (s2.score || 0) : '') + '</td><td class="c-extra c-hide-m">' + (r.total || 0) + (r.answers && r.answers.incompleto ? '<br><small title="Calificada por el docente con lo respondido">incompleta · ' + (r.answers.respondidas || 0) + ' resp.</small>' : '') + '</td>' +
       '<td class="c-extra">' + (place.get(r) || '—') + '</td>' +
       '<td class="c-extra nowrap">' + fmtMs(raceTimeMs(r)) + '</td><td class="c-extra c-hide-m nowrap">' + fmtMs(bestLapMs(r)) + '</td>' +
@@ -214,7 +214,7 @@ async function loadEnCurso() {
         '<button class="mk-btn mk-red mk-xs" data-rei="' + escapeHtml(a.id) + '">REINICIAR INTENTO</button></td></tr>';
     }).join('') + '</tbody></table>';
   const porId = id => list.find(a => a.id === id);
-  botonCerrarIntentos({ caja: box, lista: list, curso: $('teacherFilter').value, clases: { abrir: 'mk-btn mk-red', ok: 'mk-btn mk-red', no: 'mk-btn mk-blue' }, esc: escapeHtml, nota: computeGrade, releer: () => Store.listAvances(ex), permiso: a => Store.permisoVigente(perm[a.id]),
+  botonCerrarIntentos({ caja: box, lista: list, curso: $('teacherFilter').value, examId: ex, clases: { abrir: 'mk-btn mk-red', ok: 'mk-btn mk-red', no: 'mk-btn mk-blue' }, esc: escapeHtml, nota: computeGrade, releer: () => Store.listAvances(ex), permiso: a => Store.permisoVigente(perm[a.id]),
     calificar: (a, sobre) => calificarComoEsta(ex, a, sobre), borrar: a => Store.reiniciarIntento(ex, a.id).then(() => Store.deletePermiso(ex, a.id).catch(() => {})), alTerminar: t => { avisoCierre = t; load(); } });
   if (avisoCierre) { const p = document.createElement('p'); p.id = 'ciHecho'; p.className = 't-help'; p.setAttribute('role', 'status'); p.textContent = avisoCierre; box.prepend(p); avisoCierre = ''; }
   box.querySelectorAll('[data-rei]').forEach(b => b.addEventListener('click', () => armButton(b, () => {
@@ -230,7 +230,7 @@ async function loadEnCurso() {
   }));
   box.querySelectorAll('[data-calif]').forEach(b => b.addEventListener('click', () => armButton(b, async () => {
     const a = porId(b.dataset.calif); if (!a) return;
-    try { const f = await calificarComoEsta(ex, a, b.dataset.sobre); toastT('✔ Nota registrada: ' + I.fmtNota(f.intento2 ? I.nota2(f) : f.grade) + ' (' + (a.respondidas || 0) + ' de ' + (a.total || 0) + ' respondidas).'); }
+    try { const f = await calificarComoEsta(ex, a, b.dataset.sobre); toastT('✔ Nota registrada: ' + I.fmtNota(f.intento2 ? I.nota2(f) : I.nota1(f)) + ' (' + (a.respondidas || 0) + ' de ' + (a.total || 0) + ' respondidas).'); }
     catch (e) { toastT('No se pudo calificar (' + e.message + ')'); }
     load();
   }, b.textContent)));
@@ -435,7 +435,7 @@ async function exportXLSX() {
     rowCourses.forEach(c => { if (!courses.includes(c)) courses.push(c); });
     if (f) courses = courses.filter(c => c === f);
     courses.sort();
-    const wb = XLSX.utils.book_new(), resumen = [], used = new Set();
+    const wb = XLSX.utils.book_new(), resumen = [], used = new Set(), esTarea = /-tarea-/.test(examId), mas = esTarea ? ['Descuento'] : [];
     const fecha = r => r && r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '';
     const place = new Map(rankRows([...byKey.values()]).map(x => [x.row, x.pos]));
     const tiempos = r => r ? [fmtMs(raceTimeMs(r)), fmtMs(bestLapMs(r)), place.get(r) || ''] : ['', '', ''];
@@ -446,12 +446,12 @@ async function exportXLSX() {
         if (!lista.some(s => Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }) === Store.studentKey(r)))
           lista.push({ lastname: r.student_lastname || '', name: r.student_name || '', extra: true });
       });
-      const aoa = [['Nº', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Tiempo total', 'Mejor vuelta', 'Lugar ranking', 'Intento 1', 'Intento 2', 'Correctas 2', 'Salidas', 'Tiempo fuera', 'Salidas con pregunta abierta']];
+      const aoa = [['Nº', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Tiempo total', 'Mejor vuelta', 'Lugar ranking', 'Intento 1', 'Intento 2', 'Correctas 2', 'Salidas', 'Tiempo fuera', 'Salidas con pregunta abierta'].concat(mas)];
       lista.forEach((s, i) => {
         const k = Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }), r = byKey.get(k);
         if (r) used.add(k);
         const row = [i + 1, s.lastname, s.name, r ? I.notaFinal(r) : '', r ? (r.score || 0) : '', r ? (r.total || 0) : '',
-          r ? 'Completado' : 'Sin intento', fecha(r)].concat(tiempos(r), r ? [I.nota1(r), r.intento2 ? I.nota2(r) : '', r.intento2 ? r.intento2.score || 0 : ''] : ['', '', ''], salidasExcel(r));
+          r ? 'Completado' : 'Sin intento', fecha(r)].concat(tiempos(r), r ? [I.nota1(r), r.intento2 ? I.nota2(r) : '', r.intento2 ? r.intento2.score || 0 : ''] : ['', '', ''], salidasExcel(r), esTarea ? [r ? -(I.restado(r) + I.restado(r.intento2)) || 0 : ''] : []);
         aoa.push(row);
         resumen.push([course].concat(row.slice(1)));
       });
@@ -461,7 +461,7 @@ async function exportXLSX() {
       XLSX.utils.book_append_sheet(wb, ws, course.slice(0, 31));
     });
     const head = [['Super Economía Kart · ' + info.title], ['Exportado: ' + new Date().toLocaleString('es-EC') + (f ? ' · ' + f : '') + (per ? ' · Periodo ' + per : '')], [],
-      ['Curso', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Tiempo total', 'Mejor vuelta', 'Lugar ranking', 'Intento 1', 'Intento 2', 'Correctas 2', 'Salidas', 'Tiempo fuera', 'Salidas con pregunta abierta']];
+      ['Curso', 'Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Tiempo total', 'Mejor vuelta', 'Lugar ranking', 'Intento 1', 'Intento 2', 'Correctas 2', 'Salidas', 'Tiempo fuera', 'Salidas con pregunta abierta'].concat(mas)];
     const wsR = XLSX.utils.aoa_to_sheet(head.concat(resumen));
     wsR['!cols'] = [{ wch: 9 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 12 }];
     for (let i = head.length; i < head.length + resumen.length; i++) for (const k of [3, 11, 12]) { const c = wsR[XLSX.utils.encode_cell({ r: i, c: k })]; if (c && c.t === 'n') c.z = '0.00'; }

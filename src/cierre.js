@@ -18,7 +18,7 @@ export async function calificarIntento({ examId, avance: a, titulo = '', periodo
   const fila = buildResultRow({
     studentName: a.student_name, studentLastname: a.student_lastname, course: a.course, examId, answered, total,
     coins: (rec.carry && rec.carry.coins) || 0, scoreGame: rec.gameScore || 0, worlds: [],
-    extra: { game: 'kart', salidas: rec.salidas ? volver(rec.salidas, Date.now(), true) : undefined, periodo, exam_title: titulo || code || 'Banco original', exam_code: code, character: rec.characterId || '',
+    extra: { game: 'kart', salidas: rec.salidas ? volver(rec.salidas, Date.now(), true) : undefined, descuento: I.descuentoDe(examId, rec.salidas && volver(rec.salidas, Date.now(), true)) || undefined, periodo, exam_title: titulo || code || 'Banco original', exam_code: code, character: rec.characterId || '',
       incompleto: answered.length < ada, respondidas: answered.length, preguntas_ada: ada, nota_sobre: sobre, calificado_por_docente: new Date().toISOString(),
       races: gp.map(r => ({ track: '', trackName: '', position: r.position, timeMs: r.timeMs, points: r.points, lapsMs: r.lapsMs || [] })), best_lap_ms: bestLapMs({ answers: { races: gp } }) }
   });

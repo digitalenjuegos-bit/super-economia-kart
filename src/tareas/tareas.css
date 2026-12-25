@@ -13,3 +13,6 @@
 .tar-sub label { display: flex; flex-direction: column; gap: 3px; font-weight: 700; } .tar-sub p { flex-basis: 100%; }
 .ev-overlay .ev-card.tar-res { width: min(1000px, 100%); text-align: left; } .tar-res [data-s] { font-size: 13px; }
 .tar-mas { margin-top: 8px; font-size: 13px; } .tar-mas summary { cursor: pointer; font-weight: 700; color: var(--ev-azul); }
+.tar-pestana { z-index: 100000; } .tar-pestana .ev-card { max-width: 460px; text-align: center; border-top: 8px solid #e0a100; } .tar-pestana.resta .ev-card { border-top-color: #c62828; } .tar-pestana p { font-size: 17px; line-height: 1.5; } .tar-pestana .ev-row { justify-content: center; }
+.tar-regla { margin: 0 0 14px; padding: 12px 14px; border: 2px solid #c62828; border-left-width: 8px; border-radius: 10px; background: #fff1f0; color: #5f1313; font-size: 15.5px; line-height: 1.45; text-align: left; }
+.tar-menos { display: block; color: #8a1c1c; font-size: 12px; white-space: nowrap; }

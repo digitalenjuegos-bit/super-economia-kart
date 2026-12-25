@@ -34,7 +34,7 @@ export function textosRetro(r) {
   const sub = {}; res.forEach(a => { if (!a.subtopic) return; const s = sub[a.subtopic] = sub[a.subtopic] || { ok: 0, n: 0 }; s.n++; if (a.ok) s.ok++; });
   const fuertes = Object.entries(sub).filter(([, s]) => s.ok / s.n >= 0.75).map(([k]) => k);
   const debiles = Object.entries(sub).filter(([, s]) => s.ok / s.n < 0.6).map(([k]) => k);
-  const b = banda(r.nota);
+  const b = banda(r.bruta ?? r.nota);   /* la frase habla de lo que sabe, sin el descuento */
   if (r.ocultar) b.frase = b.frase.replace(' Las explicaciones de abajo te ayudarán.', '');
   const hiciste = [];
   if (bien.length) hiciste.push('Acertaste ' + bien.length + ' de ' + r.total + ' preguntas.');
@@ -46,7 +46,7 @@ export function textosRetro(r) {
   else {
     mejorar.push('Revisa ' + (mal.length === 1 ? 'la pregunta que fallaste' : 'las ' + mal.length + ' preguntas que fallaste') + (r.ocultar ? ' y busca en tus apuntes por qué. Verás las respuestas correctas ' + (r.verDesde || 'cuando termines tu segundo intento.') : ': en el PDF tienes la respuesta correcta y su explicación.'));
     if (debiles.length) mejorar.push('Repasa especialmente ' + lista(debiles) + '.');
-    if (r.nota < 7) mejorar.push('Vuelve a leer tus apuntes del tema y practica con ejercicios parecidos antes de ' + (r.ocultar && !r.verDesde ? 'usar tu segundo intento.' : 'la próxima evaluación.'));
+    if ((r.bruta ?? r.nota) < 7) mejorar.push('Vuelve a leer tus apuntes del tema y practica con ejercicios parecidos antes de ' + (r.ocultar && !r.verDesde ? 'usar tu segundo intento.' : 'la próxima evaluación.'));
     else mejorar.push('Fíjate en los detalles de cada opción: varios errores suelen venir de leer muy rápido.');
   }
   return { ...b, hiciste, mejorar, bien, mal, mejorRacha: mejor };
@@ -93,6 +93,7 @@ export async function descargarPDF(r, datos) {
   const e = datos.estudiante, fecha = new Date(datos.fecha || Date.now()).toLocaleString('es-EC', { dateStyle: 'long', timeStyle: 'short' });
   const filas = [['Estudiante', limpio((e.apellido ? e.apellido + ', ' : '') + (e.nombre || ''))], ['Curso', e.curso || '—'], ['Fecha', fecha],
     ['Aciertos', r.correctas + ' de ' + r.total],
+    ...(r.descuento ? [['Descuento', '1 punto menos por cambiar de pestaña (' + fmtNota(r.bruta).replace('.', ',') + ' a ' + fmtNota(r.nota).replace('.', ',') + ')']] : []),
     ...(r.intento === 2 ? [['Primer intento', fmtNota(r.nota1).replace('.', ',')], ['Segundo intento', fmtNota(r.nota).replace('.', ',')]] : []), ...(datos.extras || []).map(([k, v]) => [k, String(v)])];
   doc.setDrawColor(215, 218, 230); doc.setFillColor(247, 248, 252); doc.roundedRect(M, y - 6, ancho, filas.length * 6.5 + 6, 3, 3, 'FD');
   filas.forEach(([k, v], i) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...gris); doc.text(k, M + 5, y + i * 6.5);
