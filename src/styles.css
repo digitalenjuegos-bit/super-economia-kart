@@ -925,3 +925,6 @@ body.live-page{ overflow:auto; min-height:100vh; color:#fff; background:radial-g
 .ct-carriles{ display:inline-flex; gap:4px; } .ct-carriles i{ width:30px; height:34px; border-radius:7px; display:grid; place-items:center; font:900 18px var(--mk); color:#fff; background:#e23b3b; } .ct-carriles i:nth-child(2){ background:#2272e0; } .ct-carriles i:nth-child(3){ background:#c98a00; } .ct-carriles i:nth-child(4){ background:#1f9a4a; }
 @media (max-height:620px){ #modal-controles .modal-card{ padding:12px 18px; } #modal-controles .howto-item{ padding:5px 10px; } #modal-controles .howto-note{ margin-top:8px; font-size:14px; } #modal-controles .modal-actions{ margin-top:8px; } }
 @media (max-width:760px) and (min-width:560px){ #modal-controles .howto-grid{ grid-template-columns:1fr 1fr; } }
+
+/* Celular vertical: monedas y vueltas en columna, y el puesto debajo de los portales, para que nada se tape */
+@media (max-width:700px) and (orientation:portrait){ .hud-bl{ flex-direction:column; align-items:flex-start; gap:6px; } body:not(.has-banner) .hud-br{ top:calc(142px + env(safe-area-inset-top)); } #minimap{ top:calc(214px + env(safe-area-inset-top)); } }
