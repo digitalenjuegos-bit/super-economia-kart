@@ -360,6 +360,7 @@ function buildRoster() {
   if (only) { csel.innerHTML = ''; const o = document.createElement('option'); o.value = only; o.textContent = only; csel.appendChild(o); csel.value = only; }
   fillStudents(only);
 }
+const claveAlumno = (full, course) => { const p = L.parseName(full); return Store.studentKey({ course, student_lastname: p.lastname, student_name: p.name }); };
 function fillStudents(course) {
   const sel = $('studentSelect');
   const cur = sel.value;
@@ -368,7 +369,7 @@ function fillStudents(course) {
     if (course && curso !== course) return;
     const og = document.createElement('optgroup');
     og.label = curso;
-    ROSTER[curso].forEach(nombre => { const op = document.createElement('option'); op.value = nombre; op.textContent = nombre; og.appendChild(op); });
+    ROSTER[curso].filter(n => !TAREA || TEST_MODE || Tareas.toca(TAREA, curso, claveAlumno(n, curso))).forEach(nombre => { const op = document.createElement('option'); op.value = nombre; op.textContent = nombre; og.appendChild(op); });
     sel.appendChild(og);
   });
   if (cur && [...sel.options].some(o => o.value === cur)) sel.value = cur;
@@ -548,7 +549,10 @@ async function entrarTarea(fullName, course) {
   let t; try { t = await Store.getTarea(TAREA.id); } catch (e) { return { aviso: 'Para entrar a la tarea necesitas internet. Revisa tu conexión e inténtalo otra vez.' }; }
   if (!t) return { aviso: 'Esta tarea ya no está disponible. Avísale a tu docente.' };
   Object.assign(TAREA, t);
-  const pn = L.parseName(fullName), res = await checkExistingAttempt(fullName, course), fin = Tareas.plazoDe(TAREA, Store.studentKey({ course, student_lastname: pn.lastname, student_name: pn.name }));
+  const key = claveAlumno(fullName, course); if (!Tareas.toca(TAREA, course, key)) return { aviso: 'Esta tarea no está asignada a tu nombre. Revisa que lo hayas elegido bien o ponte en contacto con tu docente.' };
+  /* el código, antes de leer su nota o su avance */
+  if (TAREA.codigo) { let mal; try { mal = await Tareas.revisarCodigo(Store, ROSTER_INFO.periodKey, key, fullName); } catch (e) { mal = 'Para entrar a la tarea necesitas internet. Revisa tu conexión e inténtalo otra vez.'; } if (mal) return { aviso: L.escapeHtml(mal) }; }
+  const res = await checkExistingAttempt(fullName, course), fin = Tareas.plazoDe(TAREA, key);
   if (res.blocked) return res;
   if (ahora() >= fin) { const n = res.rec ? (res.rec.answered || []).length : 0; return { aviso: 'El tiempo para esta tarea terminó el ' + L.escapeHtml(Tareas.fmtFecha(fin)) + '. ' + (n ? 'Quedó guardado lo que respondiste: ' + n + ' de ' + TOTAL_QUESTIONS + ' preguntas. Ponte en contacto con tu docente para saber cómo seguir.' : 'No tenemos respuestas tuyas. Ponte en contacto con tu docente para conversarlo.') }; }
   /* Sin saber qué hay en el servidor no se empieza: en casa permitiría jugar varias veces */
@@ -1492,7 +1496,7 @@ document.addEventListener('pointerdown', () => {
 /* ══════════ EVENTOS ══════════ */
 function bindEvents() {
   $('courseSelect').addEventListener('change', function () { fillStudents(this.value); Sound.sfx('select'); });
-  $('studentSelect').addEventListener('change', () => { onStudentChange(); Sound.sfx('coin'); });
+  $('studentSelect').addEventListener('change', () => { if ($('tarCodigo')) $('tarCodigo').value = ''; onStudentChange(); Sound.sfx('coin'); });
   $('btnStart').addEventListener('click', onStartClick);
   $('btnHowTo').addEventListener('click', () => { $('modal-howto').hidden = false; Sound.sfx('select'); setTimeout(() => $('btnHowToOk').focus(), 50); });
   const closeHow = () => { $('modal-howto').hidden = true; if (pauseOpen) $('btnPauseControls').focus(); };
@@ -1679,9 +1683,10 @@ function loadSettings() {
     refreshRankingButtons();
     if (TAREA && !EXAM.blocked) {
       const h = ahora(), p = document.createElement('div'); p.className = 'msg msg-warn show'; p.id = 'tareaPlazo';
-      p.innerHTML = h < TAREA.fin ? '<b>Tarea para la casa.</b> Se cierra el <b>' + L.escapeHtml(Tareas.fmtFecha(TAREA.fin)) + '</b>. Tienes un solo intento.' : '<b>El tiempo para esta tarea terminó</b> el ' + L.escapeHtml(Tareas.fmtFecha(TAREA.fin)) + '. Si ya la hiciste, elige tu nombre para ver tu nota. Si no alcanzaste a hacerla, ponte en contacto con tu docente.';
+      p.innerHTML = h < TAREA.fin ? '<b>Tarea para la casa.</b> Se cierra el <b>' + L.escapeHtml(Tareas.fmtFecha(TAREA.fin)) + '</b>. Tienes un solo intento.' : '<b>El tiempo para esta tarea terminó</b> el ' + L.escapeHtml(Tareas.fmtFecha(TAREA.fin)) + '. Si ya la hiciste, elige tu nombre para ver tu nota. Si no alcanzaste a hacerla, ponte en contacto con tu docente.' + (Tareas.etapa(TAREA) === 'ampliada' ? ' Si tu docente te la reabrió, elige tu nombre y empieza.' : '');
       $('nameError').before(p);
-      if (h < TAREA.inicio && !TEST_MODE) { S.msgCierre = 'Esta tarea se abre el <b>' + L.escapeHtml(Tareas.fmtFecha(TAREA.inicio)) + '</b> y se cierra el <b>' + L.escapeHtml(Tareas.fmtFecha(TAREA.fin)) + '</b>. Vuelve a entrar con este mismo enlace.'; p.hidden = true; showNameError(S.msgCierre, true); $('btnStart').dataset.closed = '1'; $('btnStart').disabled = true; }
+      if (TAREA.codigo && !TEST_MODE) { Tareas.estilos(); p.insertAdjacentHTML('afterend', Tareas.CAMPO_CODIGO); $('tarCodigo').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && !$('btnStart').disabled) onStartClick(); }); }
+      if (h < TAREA.inicio && !TEST_MODE) { S.msgCierre = 'Esta tarea se abre el <b>' + L.escapeHtml(Tareas.fmtFecha(TAREA.inicio)) + '</b> y se cierra el <b>' + L.escapeHtml(Tareas.fmtFecha(TAREA.fin)) + '</b>. Vuelve a entrar con este mismo enlace.'; p.hidden = true; if ($('tarCodigoWrap')) $('tarCodigoWrap').hidden = true; showNameError(S.msgCierre, true); $('btnStart').dataset.closed = '1'; $('btnStart').disabled = true; }
     } else if (!EXAM.blocked) Store.getEstado().then(e => { if (!Store.estaActivo(e) && !TEST_MODE) cerrarPorInactivo(); }).catch(() => {});
   }).catch(e => console.warn('[ajustes]', e));
 }

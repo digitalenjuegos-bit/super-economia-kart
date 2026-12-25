@@ -14,6 +14,7 @@ import { ROSTER as ROSTER_BUILTIN } from '../roster.js';
 let ROSTER = ROSTER_START;   /* se actualiza al cambiar el periodo activo desde la pestaña NÓMINAS */
 import { getSala } from '../sala/store.js';
 import { iniciarTareas } from '../tareas/tareas-panel.js';
+import { toca } from '../tareas/tareas.js';
 import { enlazarLibreta } from '../resguardo.js';
 import { puerta, salirGoogle } from '../acceso.js';
 import { fmtFecha } from '../tareas/tareas.js';
@@ -140,18 +141,18 @@ function cursosEvaluacion(rowsP) {
 }
 let aMedias = [];
 function listasCurso() {
-  const rowsP = filasPeriodo(), por = new Map(), medio = new Set(aMedias.map(a => a.id));
+  const tar = examInfo().tarea, rowsP = filasPeriodo(), por = new Map(), medio = new Set(aMedias.map(a => a.id));
   rowsP.forEach(r => { const k = Store.studentKey(r), p = por.get(k); if (!p || String(r.timestamp) > String(p.timestamp)) por.set(k, r); });
   return cursosEvaluacion(rowsP).map(course => {
     const vistos = new Set(), lista = (ROSTER[course] || []).map(full => { const p = L_parse(full), k = Store.studentKey({ course, student_lastname: p.lastname, student_name: p.name }), r = por.get(k); vistos.add(k);
-      return { nombre: p.lastname + ', ' + p.name, nota: r ? I.notaFinal(r) : null, estado: medio.has(k) ? 'A medias' : 'Sin intento' }; });
+      return { nombre: p.lastname + ', ' + p.name, nota: r ? I.notaFinal(r) : null, estado: medio.has(k) ? 'A medias' : tar && !toca(tar, course, k) ? 'No asignada' : 'Sin intento' }; });
     por.forEach((r, k) => { if ((r.course || '1BGU') === course && !vistos.has(k)) lista.push({ nombre: (r.student_lastname || '') + ', ' + (r.student_name || ''), nota: I.notaFinal(r), estado: '' }); });
     return { course, lista };
   });
 }
 function renderFaltan() {
   if (!$('faltanWrap')) return;
-  const f = $('teacherFilter').value, cs = listasCurso().filter(c => (!f || c.course === f) && (ROSTER[c.course] || []).length).map(c => ({ course: c.course, total: c.lista.length, l: c.lista.filter(x => x.nota == null) }));
+  const f = $('teacherFilter').value, cs = listasCurso().filter(c => (!f || c.course === f) && (ROSTER[c.course] || []).length).map(c => ({ course: c.course, lista: c.lista.filter(x => x.estado !== 'No asignada' || x.nota != null) })).map(c => ({ course: c.course, total: c.lista.length, l: c.lista.filter(x => x.nota == null) }));
   $('faltanCount').textContent = cs.length ? '(' + cs.reduce((n, c) => n + c.l.length, 0) + ')' : '';
   $('faltanWrap').innerHTML = !cs.length ? '<p class="t-msg">No hay una nómina cargada para esta evaluación.</p>' : cs.map(c => '<div class="fal-curso"><b>' + escapeHtml(c.course) + ' · ' + (c.l.length ? 'faltan ' + c.l.length + ' de ' + c.total : 'todos rindieron (' + c.total + ')') + '</b>' +
     c.l.map(x => '<span class="' + (x.estado === 'A medias' ? 'medio' : '') + '">' + escapeHtml(x.nombre) + (x.estado === 'A medias' ? ' · a medias' : '') + '</span>').join('') + '</div>').join('');
@@ -419,7 +420,7 @@ function exportCSV() {
 function examInfo() {
   if (examId === EXAM_ID) return { title: 'Banco original · Introducción a la Economía', level: '1BGU', file: 'kart_banco_original' };
   const code = examId.slice(RESULT_PREFIX.length), b = banks.find(x => x.code === code);
-  return { title: b ? b.title : code, cursos: b && b.tarea ? b.tarea.cursos : null, level: (b && b.level) || (EXAM.examId === examId ? EXAM.level : ''), file: 'kart_' + code };
+  return { title: b ? b.title : code, cursos: b && b.tarea ? b.tarea.cursos : null, tarea: (b && b.tarea) || null, level: (b && b.level) || (EXAM.examId === examId ? EXAM.level : ''), file: 'kart_' + code };
 }
 async function exportXLSX() {
   const btn = $('btnExportXlsx'), label = btn.textContent;
@@ -444,7 +445,7 @@ async function exportXLSX() {
     const place = new Map(rankRows([...byKey.values()]).map(x => [x.row, x.pos]));
     const tiempos = r => r ? [fmtMs(raceTimeMs(r)), fmtMs(bestLapMs(r)), place.get(r) || ''] : ['', '', ''];
     courses.forEach(course => {
-      const lista = (ROSTER[course] || []).map(full => { const p = L_parse(full); return { lastname: p.lastname, name: p.name }; });
+      const lista = (ROSTER[course] || []).map(full => { const p = L_parse(full); return { lastname: p.lastname, name: p.name }; }).filter(s => !info.tarea || toca(info.tarea, course, Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name })));
       /* estudiantes que jugaron pero no están en la lista del curso: al final */
       rowsP.filter(r => (r.course || '1BGU') === course).forEach(r => {
         if (!lista.some(s => Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }) === Store.studentKey(r)))
@@ -833,7 +834,7 @@ async function publishAiken() {
 function initAiken() {
   $('tabNotas').addEventListener('click', () => setTab('notas'));
   $('tabAiken').addEventListener('click', () => setTab('aiken'));
-  pestTareas = iniciarTareas({ anclas: { pestana: '#tabNotas', panel: '#paneNotas', clase: 't-tab' }, bancos: () => banks.filter(b => !b.tarea).concat(ORIGINAL), tareas: () => banks.filter(b => b.tarea).map(b => b.tarea), nomina: () => ({ roster: ROSTER }), refrescar: refreshBanks,
+  pestTareas = iniciarTareas({ anclas: { pestana: '#tabNotas', panel: '#paneNotas', clase: 't-tab' }, bancos: () => banks.filter(b => !b.tarea).concat(ORIGINAL), tareas: () => banks.filter(b => b.tarea).map(b => b.tarea), nomina: () => ({ roster: ROSTER, clave: ROSTER_INFO.periodKey }), refrescar: refreshBanks,
     arm: armButton, copy: copyText, avisar: toastT, ver: id => { setTab('notas'); examId = RESULT_PREFIX + id; $('teacherFilter').value = ''; renderExamOptions(); load(); } });
   $('tabTareas').addEventListener('click', () => { setTab('tareas'); pestTareas.abrir(); });
   if ($('tabClave')) $('tabClave').addEventListener('click', () => setTab('clave'));

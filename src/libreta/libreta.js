@@ -71,7 +71,7 @@ export function armar(curso, { tipo = '', cero = false } = {}) {
   cols.forEach(c => Object.entries(c.filas).forEach(([k, f]) => { if (f.course === curso && !est.has(k)) est.set(k, { nombre: nombreDe(f), extra: true }); }));
   const ahora = Date.now(), filas = [...est.entries()].map(([k, e]) => {
     const celdas = cols.map(c => { const f = c.filas[k]; if (f) return { nota: notaFinal(f), menos: conDescuento(f), inc: !!f.answers.incompleto };
-      if (!c.t || !Object.values(c.t.cursos || {}).includes(curso)) return { t: '' };
+      if (!c.t || !Object.values(c.t.cursos || {}).includes(curso) || (Object.values(c.t.parcial || {}).includes(curso) && !(c.t.solo || {})[k])) return { t: '' };
       const abierta = ahora < Math.max(c.t.fin, Number((c.t.plazos || {})[k]) || 0), medio = MEDIAS[c.id] && MEDIAS[c.id].has(k); return { t: medio ? 'A medias' : abierta ? 'Pendiente' : 'No entregó', falta: !abierta }; });
     const v = celdas.map((x, i) => !cols[i].cuenta ? null : x.nota != null ? x.nota : cero && x.t === 'No entregó' ? 0 : null).filter(x => x != null);
     const prom = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 100) / 100 : null, faltan = celdas.filter((x, i) => cols[i].cuenta && x.falta).length;
