@@ -33,7 +33,8 @@ export function iniciarTareas(ctx) {
     $('tarCursos').innerHTML = cs.length ? cs.map(c => '<label><input type="checkbox" value="' + esc(c) + '"' + (marcados.has(c) ? ' checked' : '') + '> ' + esc(c) + ' (' + r[c].length + ')</label>').join('') : 'Primero carga las nóminas.';
     const max = Math.min(JUEGO.maxPreguntas, (b && b.total) || JUEGO.maxPreguntas); $('tarCuantas').max = String(max); if (!$('tarCuantas').value || +$('tarCuantas').value > max) $('tarCuantas').value = String(Math.min(15, max)); }
   function formulario() {
-    const v = $('tarTema').value; $('tarTema').innerHTML = ctx.bancos().map(b => '<option value="' + esc(b.code) + '">' + esc((b.level ? b.level + ' · ' : '') + b.title) + '</option>').join(''); if (v) $('tarTema').value = v;
+    const v = $('tarTema').value; const bs = ctx.bancos();   /* por nivel; dentro de cada uno, primero lo último que se subió */
+    $('tarTema').innerHTML = [...new Set(bs.map(b => b.level || ''))].sort((a, b) => !a - !b || a.localeCompare(b)).map(n => '<optgroup label="' + esc(n || 'Sin nivel') + '">' + bs.filter(b => (b.level || '') === n).map(b => '<option value="' + esc(b.code) + '">' + esc((n ? n + ' · ' : '') + b.title) + '</option>').join('') + '</optgroup>').join(''); if (v) $('tarTema').value = v;
     if (!$('tarIni').value) { const h = ahora(); $('tarIni').value = T.aCampo(h).slice(0, 11) + '00:00'; $('tarFin').value = T.aCampo(h + 3 * DIA).slice(0, 11) + '23:59'; }   /* desde las 00:00 de hoy: la tarea nace abierta */
     cursosDelTema();
   }
