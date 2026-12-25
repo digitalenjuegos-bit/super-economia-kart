@@ -76,7 +76,7 @@ export function avisoPlazo(hechas, total) {
   document.body.append(ov); ov.querySelector('button').focus();
 }
 /* Lo primero que se lee en las reglas de una tarea */
-export const REGLA_PESTANA = '<p class="tar-regla"><strong>⚠ No cambies de pestaña ni uses otra ventana mientras juegas.</strong> También cuenta si la tienes abierta al lado del juego. La primera vez recibirás una advertencia. La segunda vez se te restará <strong>1 punto</strong> de la nota final. En celular también cuenta pasar a otra aplicación. Cada salida queda registrada con su hora y duración.</p>';
+export const REGLA_PESTANA = '<p class="tar-regla"><strong>⚠ No cambies de pestaña ni uses otra ventana mientras juegas.</strong> También cuenta si la tienes abierta al lado del juego. La primera vez recibirás una advertencia. La segunda vez se te restará <strong>1 punto</strong> de la nota final. En celular también cuenta pasar a otra aplicación. Cada salida queda registrada con su hora y duración. El texto de las preguntas no se puede copiar, y si lo intentas también queda registrado.</p>';
 /* Cambió de pestaña: la primera vez se advierte, la segunda se anuncia el punto menos. Después ya no interrumpe.
    parar/seguir = pausa del juego mientras lee */
 export function avisoPestana(veces, { parar, seguir, entendido } = {}) {
@@ -97,11 +97,22 @@ export function avisoPestana(veces, { parar, seguir, entendido } = {}) {
     : 'Saliste del juego durante la tarea (otra pestaña, ventana o aplicación). Por esta vez no pierdes nada, pero si vuelves a hacerlo se te restará 1 punto de la nota final.';
   setTimeout(() => ov.querySelector('button').focus(), 80);
 }
+/* ─── Texto de las preguntas: no se selecciona ni se copia mientras juega. Al terminar vuelve a la normalidad ───
+   Los campos para escribir siguen iguales. Una captura de pantalla o una foto no se pueden detectar. */
+const enCampo = e => e.target && e.target.closest && !!e.target.closest('input, textarea, select');
+export function protegerTexto(si) { estilos(); document.body.classList.toggle('tar-sin-copiar', !!si); if (si) try { getSelection().removeAllRanges(); } catch (e) {} }
+export function vigilarCopia(alCopiar) {
+  const on = e => document.body.classList.contains('tar-sin-copiar') && !enCampo(e); let ultima = -1e9;
+  ['selectstart', 'dragstart', 'contextmenu'].forEach(n => document.addEventListener(n, e => { if (on(e)) e.preventDefault(); }, true));
+  ['copy', 'cut'].forEach(n => document.addEventListener(n, e => { if (!on(e)) return; e.preventDefault(); const h = performance.now(); if (h - ultima < 2000) return; ultima = h; alCopiar(); }, true));
+}
+export const AVISO_COPIA = 'En las tareas no se puede copiar el texto. Este intento quedó registrado.';
+
 /* ─── Evidencia de las salidas ─── */
 const HORA_EC = ms => new Date(ms).toLocaleTimeString('es-EC', { timeZone: 'America/Guayaquil', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 const DIA_EC = ms => new Date(ms).toLocaleDateString('es-EC', { timeZone: 'America/Guayaquil', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const durar = s => s < 60 ? s + (s === 1 ? ' segundo' : ' segundos') : Math.floor(s / 60) + ' min ' + (s % 60) + ' s';
-export const haySalidas = s => !!(s && Array.isArray(s.l) && s.l.length);
+export const haySalidas = s => !!(s && ((Array.isArray(s.l) && s.l.length) || (s.cop && s.cop.length)));
 /* → [{ t, texto, fuerte }] en orden. Solo hechos: qué registró el juego, no por qué salió */
 export function lineaDeTiempo(s) {
   const x = []; let n = 0; const pone = (t, texto, fuerte) => x.push({ t, texto, fuerte: !!fuerte, i: x.length });
@@ -115,6 +126,7 @@ export function lineaDeTiempo(s) {
     if (e.r) pone(e.r.t, 'Primera respuesta al volver: pregunta ' + e.r.q + ', ' + (e.r.ok ? 'correcta' : 'incorrecta') + ', ' + durar(Math.max(0, Math.round((e.r.t - e.t) / 1000 - e.s))) + ' después.');
   });
   (s.ent || []).forEach(e => pone(e.t, e.v >= I.CAMBIOS_MAX ? 'Leyó el aviso del punto menos y pulsó ENTENDIDO.' : 'Leyó la advertencia y pulsó ENTENDIDO.'));
+  (s.cop || []).forEach(e => pone(e.t, 'Intentó copiar texto del juego' + (e.q ? ', con la pregunta ' + e.q + ' abierta' : '') + '. El juego lo impidió.'));
   return x.sort((a, b) => a.t - b.t || a.i - b.i);
 }
 /* PDF para mostrar al estudiante o a su representante. partes = [{ nombre, salidas, descuento }], una por intento; fila = nota o avance */
@@ -130,12 +142,12 @@ export async function pdfEvidencia({ fila, partes, nota, t, juego }) {
     .forEach(([k, v]) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(90, 93, 110); doc.text(k, M, y); escribe(v, { x: M + 38, despues: 1.5 }); });
   partes.forEach(p => {
     const l = lineaDeTiempo(p.salidas), cuentan = Number(p.salidas.v) || 0; titulo('Lo que registró el juego' + (p.nombre ? ' · ' + p.nombre : ''));
-    escribe('Salidas que cuentan: ' + cuentan + '. ' + (p.descuento ? 'Se restó 1 punto.' : cuentan >= I.CAMBIOS_MAX ? p.aMedias ? 'Al registrar su nota se restará 1 punto.' : 'El docente quitó el descuento.' : 'No hay descuento.'), { estilo: 'bold' });
+    escribe('Salidas que cuentan: ' + cuentan + '. ' + (p.salidas.cop && p.salidas.cop.length ? 'Intentos de copiar: ' + p.salidas.cop.length + '. ' : '') + (p.descuento ? 'Se restó 1 punto.' : cuentan >= I.CAMBIOS_MAX ? p.aMedias ? 'Al registrar su nota se restará 1 punto.' : 'El docente quitó el descuento.' : 'No hay descuento.'), { estilo: 'bold' });
     let dia = ''; l.forEach(e => { const d = DIA_EC(e.t); if (d !== dia) { dia = d; hoja(12); escribe(d, { estilo: 'italic', color: [90, 93, 110], despues: 1.5 }); }
       hoja(8); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(35, 36, 58); doc.text(HORA_EC(e.t), M, y); escribe(e.texto, { x: M + 22, estilo: e.fuerte ? 'bold' : 'normal', despues: 2 }); });
   });
   titulo('Cómo leer este registro');
-  escribe('Regla de la tarea: la primera salida recibe una advertencia y la segunda resta 1 punto. Cuenta ocultar el juego más de segundo y medio, o usar otra ventana 3 segundos o más aunque el juego siga a la vista. Las horas son de Ecuador.');
+  escribe('Regla de la tarea: la primera salida recibe una advertencia y la segunda resta 1 punto. Cuenta ocultar el juego más de segundo y medio, o usar otra ventana 3 segundos o más aunque el juego siga a la vista. Los intentos de copiar se anotan, pero no restan puntos. Las horas son de Ecuador.');
   escribe('El registro muestra cuándo salió del juego y por cuánto tiempo. No muestra qué hizo fuera, ni prueba por sí solo que haya copiado o usado inteligencia artificial. Una llamada o una notificación que se abre también puede contar.');
   hoja(30); y += 18; [['Estudiante o representante', M], ['Docente', 116]].forEach(([k, x]) => { doc.setDrawColor(120, 120, 130); doc.line(x, y, x + 78, y); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(90, 93, 110); doc.text(k, x, y + 5); });
   const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90, 93, 110); doc.text('Documento para uso del docente, el estudiante y su representante.', M, 290); doc.text('Página ' + i + ' de ' + n, W - M, 290, { align: 'right' }); }

@@ -842,6 +842,7 @@ async function launchGame(fullName, course) {
     S.raceClock = local.raceClock || null;
     resumed = S.answered.length > 0 || S.clearedWorlds.length > 0;
   }
+  if (TAREA) Tareas.protegerTexto(true);
   if (TAREA) S.salidas = Salidas.reglas(S.salidas, ahora());   /* acaba de aceptar las reglas */
   if (!S.plan) S.plan = L.buildPlan(WORLDS, Math.random, S.base ? I.preguntasVistas(S.base) : null,
     TEST_MODE || S.rei ? null : { turno: (ROSTER[S.course] || []).indexOf(S.full), semilla: ['kart', EXAM_ID, S.course, TAREA ? TAREA.sorteo : Store.sorteoActual()].join('|') });   /* prepareAllQuestions */
@@ -1380,6 +1381,7 @@ function buildReview(answered) {
     '</div>').join('');
 }
 function saveResult(nota) {
+  if (TAREA) Tareas.protegerTexto(false);
   const statusEl = $('saveStatus');
   const este = L.buildResultRow({
     studentName: S.name, studentLastname: S.lastname, course: S.course, examId: EXAM_ID,
@@ -1576,8 +1578,10 @@ function bindEvents() {
     seFue = 0;
   });
   /* Salidas de la página: solo mientras se evalúa. Se registra antes de que el avance salga hacia el servidor */
+  const preguntaAbierta = () => cardOpen && card && card.kind !== 'feedback' && !card.answered ? card.ctx.number : enCamino;
+  if (TAREA) Tareas.vigilarCopia(() => { if (!S.full || S.finished || S.completed || NO_WRITE || detenido()) return; S.salidas = Salidas.copio(S.salidas || Salidas.vacias(), ahora(), preguntaAbierta()); saveProgress(true); showToast(Tareas.AVISO_COPIA, 4000); });
   Salidas.vigilar({ activa: () => mode === 'play' && !!S.full && (!TEST_MODE || !!TAREA) && !NO_WRITE && !detenido(),
-    pregunta: () => cardOpen && card && card.kind !== 'feedback' && !card.answered ? card.ctx.number : enCamino,
+    pregunta: preguntaAbierta,
     tomar: () => S.salidas || Salidas.vacias(), poner: s => { S.salidas = s; }, avisar: () => { if (!detenido()) saveProgress(true); }, ahora,
     alCambiar: TAREA ? v => Tareas.avisoPestana(v, { parar: () => togglePause(true), entendido: n => { S.salidas = Salidas.entendido(S.salidas, ahora(), n); if (!detenido()) saveProgress(true); } }) : null });
 }
@@ -1761,6 +1765,7 @@ function enableTestMode() {
   sel.options[0].after(op);
   sel.value = TEST_NAME; $('courseSelect').disabled = true;
   delete $('btnStart').dataset.closed;
+  if ($('tarCodigoWrap')) $('tarCodigoWrap').remove();   /* el docente prueba la tarea sin código */
   const rib = document.createElement('div'); rib.className = 'test-ribbon';
   rib.textContent = 'MODO PRUEBA DEL DOCENTE · no se guarda nota ni se gastan intentos';
   document.body.appendChild(rib);

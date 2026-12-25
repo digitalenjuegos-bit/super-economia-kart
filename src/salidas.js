@@ -4,7 +4,8 @@
    minimizar, otra app) y usar otra ventana al lado del juego 3 s o más. Un clic breve fuera o cerrar la página no restan.
    { v: salidas que cuentan para el descuento, n: veces, ms: tiempo fuera, p: veces con una pregunta abierta, c: veces que cerró la página, l: últimas [{t, s, q, c, o, v, r}], f: fuera ahora {t, q} }
    o: 1 ocultó el juego, 0 usó otra ventana con el juego a la vista · v: 1 si contó · r: lo primero que respondió al volver {t, q, ok}
-   Evidencia de las tareas: reg = horas en que aceptó las reglas · ent = [{t, v}] cuándo pulsó ENTENDIDO en cada aviso */
+   Evidencia de las tareas: reg = horas en que aceptó las reglas · ent = [{t, v}] cuándo pulsó ENTENDIDO en cada aviso
+   cop = [{t, q}] intentos de copiar texto (se bloquean y no restan) */
 export const MINIMO = 1500;            /* un aviso del equipo que roba el foco un instante no cuenta */
 export const VENTANA = 3000;            /* el juego sigue a la vista, pero se usa otra ventana (una IA al lado, por ejemplo) */
 const GUARDAR = 20;
@@ -33,6 +34,7 @@ export function volver(s, ahora, cerro) {
 function recortar(l) { while (l.length > GUARDAR) { const i = l.findIndex(e => !e.v); l.splice(i < 0 ? 2 : i, 1); } return l; }
 export const reglas = (s, ahora) => Object.assign({}, s, { reg: (s.reg || []).concat(ahora).slice(0, 10) });
 export const entendido = (s, ahora, v) => Object.assign({}, s, { ent: (s.ent || []).concat({ t: ahora, v }).slice(0, 4) });
+export const copio = (s, ahora, q) => Object.assign({}, s, { cop: (s.cop || []).concat({ t: ahora, q: q || 0 }).slice(0, 15) });
 /* Primera respuesta después de volver: se anota junto a esa salida */
 export function respondio(s, ahora, q, ok) {
   const l = s.l || [], u = l[l.length - 1]; if (s.f || !u || u.c || u.r) return s;
