@@ -10,7 +10,7 @@
      juegos/<id>/sala/viva/eq = { <jid>: "arena|lugar|color" }   reparto en equipos (solo juegos con JUEGO.sala.equipos); lo escribe la página del docente
      juegos/<id>/sala/viva/ya = "…"   aviso de que todos respondieron (JUEGO.sala.listos); lo escribe la página del docente
      juegos/<id>/sala/arena/<n>/… = batalla en directo de cada arena, a cargo del juego (se borra con la sala)
-     juegos/<id>/sala/viva/dura = segundos que dura la partida (solo juegos con JUEGO.sala.duracion(ajustes, preguntas)): al llegar a cero termina para todos
+     juegos/<id>/sala/viva/dura = segundos que dura la partida (solo juegos con JUEGO.sala.duracion(ajustes, preguntas)): al llegar a cero termina para todos. El docente puede sumar o quitar minutos: cambia dura, y dura0 guarda la duración con la que empezó
      juegos/<id>/sala/quien  = { <jid>: "nombre|curso|personaje" }   (aparte: solo se pide si hay alguien nuevo)
    Cada posición es un texto corto (ver codificar) porque el plan gratuito de Firebase
    limita la descarga diaria y cada equipo pide la lista completa cada 2,5 s.
@@ -99,7 +99,7 @@ export function crearLector() {
         try { Object.entries((await conLimite(Store.getSalaQuien())) || {}).forEach(([k, v]) => quien.set(k, decodificarQuien(v))); } catch (e) {}
       }
       const jugadores = ids.filter(k => quien.has(k)).map(k => { const m = decodificar(viva.p[k]); if (!m) return null; vigia.ver(k, m.seq, ahora); return Object.assign({ id: k, activo: m.fin || vigia.vivo(k, ahora) }, conColor(quien.get(k), viva.eq && viva.eq[k]), m); }).filter(Boolean);
-      return { id: viva.id, ada: viva.ada, curso: viva.curso || '', estado: viva.estado, inicio: Number(viva.inicio) || 0, dura: Number(viva.dura) || 0, latido: viva.latido, sorteo: viva.sorteo || '', op: viva.op || {}, ev: viva.ev || {}, eq: viva.eq || {}, ya: viva.ya || '', jugadores: ordenar(jugadores) };
+      return { id: viva.id, ada: viva.ada, curso: viva.curso || '', estado: viva.estado, inicio: Number(viva.inicio) || 0, dura: Number(viva.dura) || 0, dura0: Number(viva.dura0) || Number(viva.dura) || 0, latido: viva.latido, sorteo: viva.sorteo || '', op: viva.op || {}, ev: viva.ev || {}, eq: viva.eq || {}, ya: viva.ya || '', jugadores: ordenar(jugadores) };
     }
   };
 }
@@ -220,7 +220,7 @@ export async function entrarSala({ sesion, personaje = '' }) {
     }
   }
   return {
-    id, salida, inicio, hora, dura: Number(viva.dura) || 0, yoId: yo.id, llegadaPrevia: anterior ? anterior.llegada : 0,
+    id, salida, inicio, hora, dura: Number(viva.dura) || 0, dura0: Number(viva.dura0) || Number(viva.dura) || 0, yoId: yo.id, llegadaPrevia: anterior ? anterior.llegada : 0,
     alCambiar(f) { oyentes.push(f); if (ultima) f(ultima); },
     alCerrarse(f) { alCerrar = f; },
     /* Aviso corto de este jugador para los demás (les llega en su próxima lectura, en s.ev). Falla en silencio: devuelve si salió */

@@ -206,11 +206,23 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     try { const v = await cerrarOlvidada(); if (v) avisoHecho('La sala anterior (' + nombreAda(v.ada) + (v.curso ? ' · ' + v.curso : '') + ') había quedado abierta y se cerró sola. Si alguien no terminó, está en el panel, en INTENTOS EN CURSO.', true); } catch (e) {}
     avisos(); lector = crearLector(); await vuelta(); pintarEnlace();
   }
+  /* Sumar o quitar minutos con la partida en marcha: llega a todos con la siguiente lectura de la sala */
+  function botonesMinutos(r) {
+    const m = document.createElement('div'); m.className = 'sala-minutos';
+    [[-1, '− 1 MIN'], [1, '+ 1 MIN']].forEach(([n, t]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ev-btn gris'; b.textContent = t; b.setAttribute('aria-label', n > 0 ? 'Aumentar un minuto a la partida' : 'Quitar un minuto a la partida');
+      b.addEventListener('click', accion(async () => {
+        if (!sala || sala.estado !== 'jugando' || !sala.dura) return; const queda = sala.dura - ((await hora)() - sala.inicio) / 1000; if (n < 0 ? queda <= 75 : queda <= 8) return;
+        const de = sala.dura, nueva = de + n * 60; if (!sala.conDura0) { await Store.saveSalaCampo('dura0', sala.dura0 || de); sala.conDura0 = true; } await Store.saveSalaCampo('dura', nueva); sala.dura = nueva;
+        if (estado && Store.estaActivo(estado) && estado.hasta - ahora() < (queda + n * 60) * 1000) avisoHecho('La partida ya dura más que el tiempo de la sala. Pulsa RENOVAR A ' + MINUTOS + ' MIN para que no se cierre antes.', true);
+      })); m.append(b); });
+    r.after(m); return m;
+  }
   /* Reloj de la carrera, el mismo que ven los estudiantes */
   if (hora) hora.then(h => setInterval(() => {
-    const e = sala && sala.inicio ? sala.estado : '', x = $('sResumen'); let r = x.previousElementSibling; if (!r || !r.classList.contains('sala-crono')) { r = document.createElement('p'); r.className = 'sala-crono'; x.before(r); }
+    const e = sala && sala.inicio ? sala.estado : '', x = $('sResumen'); let r = x.previousElementSibling; if (r && r.classList.contains('sala-minutos')) r = r.previousElementSibling; if (!r || !r.classList.contains('sala-crono')) { r = document.createElement('p'); r.className = 'sala-crono'; x.before(r); }
     if (e === 'fin') return; const s = Math.floor((h() - (sala ? sala.inicio : 0)) / 1000); r.hidden = e !== 'jugando';
     const q = sala && sala.dura ? Math.max(0, sala.dura - Math.max(0, s)) : -1; r.classList.toggle('poco', e === 'jugando' && q >= 0 && q <= 60);
+    let m = r.nextElementSibling; if (!m || !m.classList.contains('sala-minutos')) m = botonesMinutos(r); m.hidden = e !== 'jugando' || q <= 8; m.firstElementChild.disabled = q <= 75;
     if (!r.hidden) r.textContent = s < 0 ? 'Salida en ' + -s : q === 0 ? '⏳ 0:00 · ¡TIEMPO!' : q > 0 ? '⏳ ' + Math.floor(q / 60) + ':' + String(q % 60).padStart(2, '0') : '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   }, 250));
   $('sRenovar').addEventListener('click', accion(async () => { estado = await Store.activarJuego(true); estadoT = Date.now(); }));
