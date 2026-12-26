@@ -99,12 +99,32 @@ export function crearLector() {
         try { Object.entries((await conLimite(Store.getSalaQuien())) || {}).forEach(([k, v]) => quien.set(k, decodificarQuien(v))); } catch (e) {}
       }
       const jugadores = ids.filter(k => quien.has(k)).map(k => { const m = decodificar(viva.p[k]); if (!m) return null; vigia.ver(k, m.seq, ahora); return Object.assign({ id: k, activo: m.fin || vigia.vivo(k, ahora) }, conColor(quien.get(k), viva.eq && viva.eq[k]), m); }).filter(Boolean);
-      return { id: viva.id, ada: viva.ada, curso: viva.curso || '', estado: viva.estado, inicio: Number(viva.inicio) || 0, dura: Number(viva.dura) || 0, dura0: Number(viva.dura0) || Number(viva.dura) || 0, latido: viva.latido, sorteo: viva.sorteo || '', op: viva.op || {}, ev: viva.ev || {}, eq: viva.eq || {}, ya: viva.ya || '', jugadores: ordenar(jugadores) };
+      return { id: viva.id, de: viva.de || '', ada: viva.ada, curso: viva.curso || '', estado: viva.estado, inicio: Number(viva.inicio) || 0, dura: Number(viva.dura) || 0, dura0: Number(viva.dura0) || Number(viva.dura) || 0, final: Number(viva.final) || 0, latido: viva.latido, sorteo: viva.sorteo || '', op: viva.op || {}, ev: viva.ev || {}, eq: viva.eq || {}, ya: viva.ya || '', jugadores: ordenar(jugadores) };
     }
   };
 }
 
 /* ══════════ Estudiante ══════════ */
+/* Otra partida con los mismos participantes: la sala nueva dice de cuál viene (viva.de). Quien siga conectado a la anterior,
+   aunque ya vea su nota, pasa solo: la página se recarga y entra con el mismo nombre. Lo respondido ya está guardado. */
+export const PASAR = 'sala_pasar';
+let pasando = false;
+export function pasarA(viva, nombre, personaje = '') {
+  if (pasando) return; pasando = true; let s = 8;
+  try { sessionStorage.setItem(PASAR, JSON.stringify({ id: viva.id, nombre, personaje, t: Date.now() })); } catch (e) {}
+  const ov = document.createElement('div'); ov.className = 'ev-overlay sala-pasa'; ov.style.zIndex = 100000; ov.setAttribute('role', 'alertdialog'); ov.setAttribute('aria-modal', 'true');
+  ov.innerHTML = '<div class="ev-card"><h2>¡NUEVA PARTIDA!</h2><p>Tu docente abrió otra partida con los mismos participantes. Lo que ya respondiste quedó guardado.</p><p class="sala-pasa-n" aria-live="polite"></p><div class="ev-row"><button class="ev-btn verde" type="button">ENTRAR YA</button></div></div>';
+  document.body.append(ov); const n = ov.querySelector('.sala-pasa-n'), ir = () => location.reload();
+  n.textContent = 'Entras en ' + s + ' s.'; ov.querySelector('button').addEventListener('click', ir); ov.querySelector('button').focus();
+  const h = setInterval(() => { s--; n.textContent = 'Entras en ' + Math.max(0, s) + ' s.'; if (s <= 0) { clearInterval(h); ir(); } }, 1000);
+}
+export let personajePrevio = '';   /* el que usaba en la partida anterior: los juegos no lo vuelven a preguntar */
+/* Para la página de entrada: el nombre con que debe entrar solo, o '' (se usa una vez y caduca a los 2 minutos) */
+export function venia() { try { const v = JSON.parse(sessionStorage.getItem(PASAR) || 'null'); sessionStorage.removeItem(PASAR); if (!v || Date.now() - v.t >= 120000) return ''; personajePrevio = v.personaje || ''; return v.nombre; } catch (e) { return ''; } }
+/* Sigue mirando hasta que haya una sala que venga de esta, también después de cerrarla */
+function esperarOtra(id, nombre, personaje, ms = 5000) {
+  (async () => { while (!pasando) { await dormir(ms); try { const v = await conLimite(Store.getSalaId()); if (!v || v === id) continue; const viva = await conLimite(Store.getSala()); if (viva && viva.de === id) return pasarA(viva, nombre, personaje); if (viva && viva.id !== id) return; } catch (err) {} } })();
+}
 async function lateTodavia(viva) {
   const ov = document.createElement('div'); ov.className = 'ev-overlay sala-espera'; ov.innerHTML = '<div class="ev-card"><h2>BUSCANDO LA SALA…</h2><p>Un momento, por favor.</p></div>'; document.body.append(ov);
   try { for (let k = 0; k < 6; k++) { await dormir(2000); const v = await conLimite(Store.getSala(), 5000).catch(() => null); if (v && v.id === viva.id && v.latido !== viva.latido) return true; } return false; }
@@ -117,6 +137,7 @@ export async function entrarSala({ sesion, personaje = '' }) {
   let viva; const t0 = Date.now();
   for (;;) { try { viva = await conLimite(Store.getSala(), Math.max(1500, 8000 - (Date.now() - t0))); break; } catch (err) { if (Date.now() - t0 > 5000) return soloCierre(null, para); await dormir(700); } }
   /* Carrera ya terminada pero sala sin cerrar: juega por su cuenta, y el cierre también lo detiene */
+  if (salaPara(viva, para, ['fin'])) esperarOtra(viva.id, e.completo || '', personaje);
   if (salaPara(viva, para, ['fin'])) return Math.abs(Date.now() - Number(viva.latido || 0)) > 600000 ? null : soloCierre(viva.id);
   if (!salaPara(viva, para)) return null;
   /* Latido de hace más de 10 min: o es una sala olvidada o este equipo tiene mal la hora. Se comprueba si late de verdad */
@@ -125,7 +146,7 @@ export async function entrarSala({ sesion, personaje = '' }) {
   const azar = Math.random().toString(36).slice(2, 6);
   const yo = sesion.prueba ? { id: 'prueba' + azar, nombre: 'Docente ' + azar.toUpperCase(), curso: 'PRUEBA' }
     : { id: idJugador(e.curso, e.apellido, e.nombre), nombre: L.shortName({ student_name: e.nombre, student_lastname: e.apellido }), curso: e.curso };
-  const id = viva.id, lector = crearLector(), latido = crearVigia(SIN_DOCENTE);
+  const id = viva.id, lector = crearLector(), latido = crearVigia(SIN_DOCENTE); esperarOtra(id, e.completo || '', personaje);
   const anterior = decodificar((viva.p || {})[yo.id]);          /* al recargar la página sigue donde iba */
   let cerrada = false, seq = Date.now() % 100000, fuera = false, ultima = null, oyentes = [], leerPos = null, ultimoTxt = '', ultimoEnvio = 0, enVuelo = null, acabada = false, alCerrar = null, alPodio = null, podioDado = false;
   const pos = () => (leerPos && leerPos()) || anterior || { lugar: 0, dx: 0, dy: 0, puntos: 0, prog: 0, llegada: 0 };
@@ -138,6 +159,7 @@ export async function entrarSala({ sesion, personaje = '' }) {
   /* true = la sala sigue siendo la nuestra */
   async function mirar() {
     const s = await lector.leer(), ahora = Date.now();
+    if (s && s.id !== id && s.de === id) pasarA(s, e.completo || '', personaje);
     if (!s || s.id !== id) return false;
     latido.ver('d', s.latido, ahora);
     previos = s.jugadores; ultima = Object.assign(s, { yo: s.jugadores.find(j => j.id === yo.id) || null, yoId: yo.id, docente: latido.vivo('d', ahora) });
@@ -220,7 +242,7 @@ export async function entrarSala({ sesion, personaje = '' }) {
     }
   }
   return {
-    id, salida, inicio, hora, dura: Number(viva.dura) || 0, dura0: Number(viva.dura0) || Number(viva.dura) || 0, yoId: yo.id, llegadaPrevia: anterior ? anterior.llegada : 0,
+    id, salida, inicio, hora, dura: Number(viva.dura) || 0, dura0: Number(viva.dura0) || Number(viva.dura) || 0, final: Number(viva.final) || 0, yoId: yo.id, llegadaPrevia: anterior ? anterior.llegada : 0,
     alCambiar(f) { oyentes.push(f); if (ultima) f(ultima); },
     alCerrarse(f) { alCerrar = f; },
     /* Aviso corto de este jugador para los demás (les llega en su próxima lectura, en s.ev). Falla en silencio: devuelve si salió */

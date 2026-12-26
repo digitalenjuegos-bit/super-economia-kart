@@ -14,7 +14,8 @@ import * as I from './intentos.js';
 import * as Circuitos from './circuitos.js';
 import * as Salidas from './salidas.js';
 import { textosRetro, descargarPDF } from './retro.js';
-import { entrarSala, avisoCerrada } from './sala/sala.js';
+import { getSala } from './sala/store.js';
+import { entrarSala, avisoCerrada, venia, personajePrevio } from './sala/sala.js';
 import { transmitirCamara } from './sala/camara-envio.js';
 import { vigilar, avisoTiempo, ahora } from './candado.js';
 import * as Tareas from './tareas/tareas.js';
@@ -386,7 +387,7 @@ function selectedCourse() {
 function getLocalAll() { try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}'); } catch (e) { return {}; } }
 function getLocalRecord(fullName) { return getLocalAll()[L.normalizeName(fullName)] || null; }
 function saveLocalRecord(rec) {
-  if (NO_WRITE || TEST_MODE) return;
+  if (NO_WRITE || TEST_MODE || S.practica) return;
   const all = getLocalAll();
   all[L.normalizeName(rec.full)] = rec;
   try { localStorage.setItem(LS_KEY, JSON.stringify(all)); } catch (e) {}
@@ -450,7 +451,7 @@ function saveProgress(urgente) {
 function startSync() {
   if (S.sync) S.sync.cerrar();
   S.sync = null;
-  if (NO_WRITE || TEST_MODE || Store.STORE_KIND !== 'firebase') return;
+  if (NO_WRITE || TEST_MODE || S.practica || Store.STORE_KIND !== 'firebase') return;
   const key = Store.studentKey({ course: S.course, student_lastname: S.lastname, student_name: S.name });
   S.sync = I.sincronizar({ Store, examId: EXAM_ID, key,
     paquete: () => I.empaquetar(progressRecord(), { lsKey: LS_KEY, nombre: S.name, apellido: S.lastname, curso: S.course, total: TOTAL_QUESTIONS }),
@@ -538,6 +539,13 @@ async function esperarActivacion() {
     location.reload(); return;
   }
 }
+let entraSolo = false;
+/* Viene de otra partida de la misma sala: entra con el mismo nombre, sin volver a elegirlo */
+function entrarDePaso() {
+  const n = TAREA ? '' : venia(); if (!n || EXAM.blocked) return;
+  if (!TEST_MODE) { const o = [...$('studentSelect').options].find(x => x.value === n); if (!o) return; o.selected = true; onStudentChange(); }
+  setTimeout(() => { entraSolo = true; onStartClick(); }, 300);
+}
 function recuperarElegido() {
   let v = null; try { v = JSON.parse(sessionStorage.getItem(ELEGIDO) || 'null'); sessionStorage.removeItem(ELEGIDO); } catch (e) {}
   if (!v || !v[1]) return;
@@ -583,7 +591,10 @@ function onStartClick() {
   (TEST_MODE || NO_WRITE || permiso || TAREA ? Promise.resolve(true) : Store.getEstado().then(e => Store.estaActivo(e), () => true)).then(activo => {
     if (!activo) { S.starting = false; btn.textContent = 'COMENZAR CARRERA'; cerrarPorInactivo(); return { blocked: false, inactivo: true }; }
     return TAREA && !TEST_MODE ? entrarTarea(fullName, course) : checkExistingAttempt(fullName, course);
-  }).then(res => {
+  }).then(async res => {
+    /* Ya tiene nota, pero su docente abrió otra partida con los mismos participantes: corre sin que su nota cambie */
+    S.practica = false; const solo = entraSolo; entraSolo = false;
+    if (res.blocked && !TAREA && !res.enCola && Store.STORE_KIND === 'firebase') try { const v = await getSala(); if (v && v.de && v.ada === (EXAM.code || 'original') && (v.estado === 'espera' || v.estado === 'jugando') && (!v.curso || v.curso === course)) { S.practica = true; res = { blocked: false, reason: 'practica', intento: 1, base: null, vistas: res.record, rec: null }; } } catch (e) {}
     if (res.inactivo) return;
     S.starting = false;
     btn.textContent = 'COMENZAR CARRERA';
@@ -609,8 +620,10 @@ function onStartClick() {
       return;
     }
     Sound.sfx('select');
-    S.pendingAttempt = res;
+    S.pendingAttempt = res; S.vistas = res.vistas || null;
+    if (S.practica) showToast('Partida adicional: tu nota de este tema ya está guardada y no cambia.', 7000);
     openRulesModal(fullName, course);
+    if (solo || S.practica) { $('rulesCheck').checked = true; $('btnAcceptRules').disabled = false; $('btnAcceptRules').click(); }
   });
 }
 function openRulesModal(fullName, course) {
@@ -844,10 +857,10 @@ async function launchGame(fullName, course) {
   }
   if (TAREA) Tareas.protegerTexto(true);
   if (TAREA) S.salidas = Salidas.reglas(S.salidas, ahora());   /* acaba de aceptar las reglas */
-  if (!S.plan) S.plan = L.buildPlan(WORLDS, Math.random, S.base ? I.preguntasVistas(S.base) : null,
-    TEST_MODE || S.rei ? null : { turno: (ROSTER[S.course] || []).indexOf(S.full), semilla: ['kart', EXAM_ID, S.course, TAREA ? TAREA.sorteo : Store.sorteoActual()].join('|') });   /* prepareAllQuestions */
+  if (!S.plan) S.plan = L.buildPlan(WORLDS, Math.random, S.base || S.vistas ? I.preguntasVistas(S.base || S.vistas) : null,
+    TEST_MODE || S.practica || S.rei ? null : { turno: (ROSTER[S.course] || []).indexOf(S.full), semilla: ['kart', EXAM_ID, S.course, TAREA ? TAREA.sorteo : Store.sorteoActual()].join('|') });   /* prepareAllQuestions */
   initAudio();
-  const chosen = await showSelect(S.characterId);
+  const chosen = personajePrevio && !TAREA && chars().some(c => c.id === personajePrevio) ? personajePrevio : await showSelect(S.characterId);
   if (!chosen) return;
   S.characterId = chosen;
   startSync();
@@ -903,7 +916,7 @@ async function unirseASala() {
   mode = 'sala';
   if (NO_WRITE || TAREA || Store.STORE_KIND !== 'firebase') return;
   const avisar = setInterval(() => { if (document.querySelector('.sala-espera .sala-n')) { $('ctSala').hidden = false; clearInterval(avisar); } }, 300);
-  sala = await entrarSala({ personaje: S.characterId, sesion: { prueba: TEST_MODE, examen: { codigo: EXAM.code || 'original' }, estudiante: { curso: S.course, nombre: S.name, apellido: S.lastname } } });
+  sala = await entrarSala({ personaje: S.characterId, sesion: { prueba: TEST_MODE, examen: { codigo: EXAM.code || 'original' }, estudiante: { completo: S.full, curso: S.course, nombre: S.name, apellido: S.lastname } } });
   clearInterval(avisar); if (!sala || !sala.salida) $('ctSala').hidden = true;
   if (!sala) return;
   tablero = tableroSala(sala, { alTerminar: s => { call('setEnVivo', false); if (!S.finished) showToast(textoFin(s), 7000); } });
@@ -957,6 +970,7 @@ function alCerrarSala(porHora) {
 /* Carrera terminada por el docente: la nota que registre aparece sola en la pantalla del estudiante */
 async function esperarNota() {
   const fila = { exam_id: EXAM_ID, course: S.course, student_lastname: S.lastname, student_name: S.name }; if (NO_WRITE || TEST_MODE) return;
+  if (S.practica) { const a = document.querySelector('.sala-cerrada p'); if (a) a.textContent = 'Tu docente terminó la partida adicional. Tu nota de este tema ya estaba guardada y no cambia.'; return; }
   for (let k = 0; k < 90; k++) {
     await sleep(k < 30 ? 4000 : 10000); const p = document.querySelector('.sala-cerrada p'); if (!p) return;
     try { const r = await Store.getResult(fila), este = r && (S.intento === 2 ? r.intento2 : r); if (!este || !este.answers || este.answers.completed !== true) continue;
@@ -1402,6 +1416,7 @@ function saveResult(nota) {
   }
   if (NO_WRITE) { statusEl.className = 'save-status warn'; statusEl.textContent = 'Modo demostración: este resultado no se guarda.'; return; }
   if (TEST_MODE) { statusEl.className = 'save-status warn'; statusEl.textContent = 'Modo prueba del docente: esta nota no se guarda y ningún estudiante pierde su intento.'; return; }
+  if (S.practica) { statusEl.className = 'save-status warn'; statusEl.textContent = 'Partida adicional: sirve para competir y practicar. Tu nota de este tema ya estaba guardada y no cambia.'; return; }
   if (!Store.STORE_CONFIGURED) { saveLocalFallback(); return; }
   statusEl.className = 'save-status'; statusEl.textContent = 'Guardando tu resultado…';
   (S.sync ? S.sync.cerrar() : Promise.resolve()).then(() => Promise.race([enviarNota(sbRow), sleep(10000).then(() => { throw new Error('tiempo de espera agotado'); })]))
@@ -1798,6 +1813,7 @@ function enableTestMode() {
   if (SHOT != null) { try { await runShot(); } finally { window.__UI_READY = true; } return; }
   await startAttract();
   window.__UI_READY = true;
+  entrarDePaso();
 })();
 
 /* Depuración / QA */
