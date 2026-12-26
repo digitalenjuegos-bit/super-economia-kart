@@ -7,6 +7,9 @@
      juegos/<id>/sala/viva   = { id, ada, curso, estado: 'espera'|'jugando'|'fin', latido, p: { <jid>: "…" } }
      juegos/<id>/sala/viva/op = { <clave>: 'si' }   opciones que el docente prende para esta sala (JUEGO.sala.opciones)
      juegos/<id>/sala/viva/ev = { <jid>: "…" }     un aviso corto por jugador; el formato es de cada juego (sala.evento)
+     juegos/<id>/sala/viva/eq = { <jid>: "arena|lugar|color" }   reparto en equipos (solo juegos con JUEGO.sala.equipos); lo escribe la página del docente
+     juegos/<id>/sala/arena/<n>/… = batalla en directo de cada arena, a cargo del juego (se borra con la sala)
+     juegos/<id>/sala/viva/dura = segundos que dura la partida (solo juegos con JUEGO.sala.duracion(ajustes, preguntas)): al llegar a cero termina para todos
      juegos/<id>/sala/quien  = { <jid>: "nombre|curso|personaje" }   (aparte: solo se pide si hay alguien nuevo)
    Cada posición es un texto corto (ver codificar) porque el plan gratuito de Firebase
    limita la descarga diaria y cada equipo pide la lista completa cada 2,5 s.
@@ -81,6 +84,8 @@ export async function relojComun() {
 export const reglaDe = op => [(JUEGO.sala && JUEGO.sala.regla) || '', ...((JUEGO.sala && JUEGO.sala.opciones) || []).filter(o => op && op[o.clave] === 'si').map(o => o.regla || '')].filter(Boolean).join(' ');
 
 /* ══════════ Lectura común (estudiante y docente) ══════════ */
+/* Quien repite personaje lleva otro color: «kora» pasa a «kora-1» */
+const conColor = (q, lugar) => { const c = Number(String(lugar || '').split('|')[2]) || 0; return c > 0 && q.personaje ? Object.assign({}, q, { personaje: q.personaje + '-' + c }) : q; };
 export function crearLector() {
   const quien = new Map(), vigia = crearVigia(SIN_SENAL); let pedidoQuien = 0;
   return {
@@ -92,8 +97,8 @@ export function crearLector() {
         pedidoQuien = ahora;
         try { Object.entries((await conLimite(Store.getSalaQuien())) || {}).forEach(([k, v]) => quien.set(k, decodificarQuien(v))); } catch (e) {}
       }
-      const jugadores = ids.filter(k => quien.has(k)).map(k => { const m = decodificar(viva.p[k]); if (!m) return null; vigia.ver(k, m.seq, ahora); return Object.assign({ id: k, activo: m.fin || vigia.vivo(k, ahora) }, quien.get(k), m); }).filter(Boolean);
-      return { id: viva.id, ada: viva.ada, curso: viva.curso || '', estado: viva.estado, inicio: Number(viva.inicio) || 0, latido: viva.latido, sorteo: viva.sorteo || '', op: viva.op || {}, ev: viva.ev || {}, jugadores: ordenar(jugadores) };
+      const jugadores = ids.filter(k => quien.has(k)).map(k => { const m = decodificar(viva.p[k]); if (!m) return null; vigia.ver(k, m.seq, ahora); return Object.assign({ id: k, activo: m.fin || vigia.vivo(k, ahora) }, conColor(quien.get(k), viva.eq && viva.eq[k]), m); }).filter(Boolean);
+      return { id: viva.id, ada: viva.ada, curso: viva.curso || '', estado: viva.estado, inicio: Number(viva.inicio) || 0, dura: Number(viva.dura) || 0, latido: viva.latido, sorteo: viva.sorteo || '', op: viva.op || {}, ev: viva.ev || {}, eq: viva.eq || {}, jugadores: ordenar(jugadores) };
     }
   };
 }
@@ -214,7 +219,7 @@ export async function entrarSala({ sesion, personaje = '' }) {
     }
   }
   return {
-    id, salida, inicio, hora, yoId: yo.id, llegadaPrevia: anterior ? anterior.llegada : 0,
+    id, salida, inicio, hora, dura: Number(viva.dura) || 0, yoId: yo.id, llegadaPrevia: anterior ? anterior.llegada : 0,
     alCambiar(f) { oyentes.push(f); if (ultima) f(ultima); },
     alCerrarse(f) { alCerrar = f; },
     /* Aviso corto de este jugador para los demás (les llega en su próxima lectura, en s.ev). Falla en silencio: devuelve si salió */
