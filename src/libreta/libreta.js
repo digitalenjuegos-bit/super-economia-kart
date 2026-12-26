@@ -1,4 +1,4 @@
-/* Libreta del curso, papelera y respaldo: reúne las notas de los cinco juegos. Página del docente, con la misma clave de los paneles.
+/* Libreta del curso, papelera y respaldo: reúne las notas de todos los juegos. Página del docente, con la misma clave de los paneles.
    La tabla solo lee. Escribe en dos casos: restaurar una nota (nunca encima de otra) y vaciar de la papelera lo de más de 30 días. */
 import { FIREBASE_DB_URL, FIREBASE_ROOT, TEACHER_KEY_HASH } from '../config.js';
 import { fbKey } from '../ui/store.js';
@@ -8,7 +8,7 @@ import { DIAS } from '../resguardo.js';
 import { firmar, puerta } from '../acceso.js';
 
 const $ = id => document.getElementById(id), SESION = 'kart_docente_sesion', FUERA = 'libreta_fuera_v1';
-const JUEGOS = [['kart', 'Super Economía Kart', '', 'juegos/super-economia-kart/'], ['cumbre-crecimiento', 'Cumbre'], ['isla-productiva', 'Isla'], ['huerto-inflacion', 'Huerto'], ['carrera-inflacion', 'Carrera']]
+const JUEGOS = [['kart', 'Super Economía Kart', '', 'juegos/super-economia-kart/'], ['cumbre-crecimiento', 'Cumbre'], ['isla-productiva', 'Isla'], ['huerto-inflacion', 'Huerto'], ['carrera-inflacion', 'Carrera'], ['truekes', 'Truekes']]
   .map(([id, nombre, notas, tareas]) => ({ id, nombre: id === 'kart' ? 'Kart' : nombre, notas: notas ?? 'juegos/' + id + '/', tareas: tareas ?? 'juegos/' + id + '/' }));
 const juego = id => JUEGOS.find(j => j.id === id);
 async function fb(ruta, metodo = 'GET', cuerpo, q = '') {
@@ -34,7 +34,7 @@ async function abrir() { $('entrada').hidden = true; $('cuerpo').hidden = false;
 /* ══════════ Datos ══════════ */
 let NOTAS = {}, TAREAS = {}, MEDIAS = {}, CURSOS = [], PERIODO = '', PAPELERA = {};
 async function cargar() {
-  avisar('Cargando las notas de los cinco juegos…'); $('actualizar').disabled = $('excel').disabled = true;
+  avisar('Cargando las notas de todos los juegos…'); $('actualizar').disabled = $('excel').disabled = true;
   try {
     const per = await fb('nominas_activo');
     const [nom, pap, ...x] = await Promise.all([per ? fb('nominas/' + fbKey(per)) : null, fb('papelera'), ...JUEGOS.flatMap(j => [fb(j.notas + 'notas'), fb(j.tareas + 'tareas')])]);
