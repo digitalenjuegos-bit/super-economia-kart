@@ -162,6 +162,8 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
           if (sala && sala.estado === 'jugando' && sala.dura && sala.inicio && horaYa && horaYa() > sala.inicio + sala.dura * 1000 + 6000) { await Store.saveSalaCampo('estado', 'fin'); sala.estado = 'fin'; }
           todosT = fin ? todosT || Date.now() : 0; if (todosT && Date.now() - todosT > 4000) { todosT = 0; await Store.saveSalaCampo('estado', 'fin'); sala.estado = 'fin'; }
           if (!ocupado && sala && sala.estado === 'jugando') await repartirEquipos();
+          /* Todos respondieron (JUEGO.sala.listos(activos, segundos desde la salida) → «turno|…» o ''): se avisa una vez por turno */
+          if (!ocupado && sala && sala.estado === 'jugando' && sala.inicio && horaYa && JUEGO.sala.listos) { const x = JUEGO.sala.listos(sala.jugadores.filter(j => j.activo && !j.fin), (horaYa() - sala.inicio) / 1000); if (x && x.split('|')[0] !== sala.ya.split('|')[0]) { sala.ya = x; await Store.saveSalaCampo('ya', x); } }
           if (!ocupado && sala) await porTiempo();
           pintar(); }
         $('sRed').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-EC'); $('sRed').classList.remove('off');
