@@ -354,6 +354,21 @@ function courses() {
   if (only) return ROSTER[only] ? [only] : [];
   return Object.keys(ROSTER).sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));   /* sin curso habilitado: todos los cursos de todos los niveles */
 }
+/* Si el docente cambia el curso o el tema mientras esta portada está abierta, se actualiza sola (cada 10 s y al volver a la pestaña) */
+let temaAlEntrar, mirandoCambios = false;
+async function mirarCambios() {
+  if (mirandoCambios || document.hidden || TAREA || TEST_MODE || EXAM.blocked || mode !== 'title') return; mirandoCambios = true;
+  try {
+    const [c, tema] = await Promise.all([URL_COURSE ? null : Store.getActiveCourse(), new URLSearchParams(location.search).get('ada') ? '' : Store.getActive()]);
+    if (temaAlEntrar === undefined) temaAlEntrar = tema || '';
+    if (mode !== 'title' || TEST_MODE || $('studentSelect').disabled || !$('modal-rules').hidden || /VERIFICANDO/.test($('btnStart').textContent)) return;
+    if ((tema || '') !== temaAlEntrar) { try { if ($('studentSelect').value) sessionStorage.setItem(ELEGIDO, JSON.stringify([selectedCourse(), $('studentSelect').value])); } catch (e) {} location.reload(); return; }
+    if (!URL_COURSE && (c || null) !== (ROSTER_INFO.activeCourse || null) && (!c || ROSTER[c])) {
+      const full = $('studentSelect').value, antes = full ? selectedCourse() : ''; ROSTER_INFO.activeCourse = c || null;
+      $('courseSelect').innerHTML = '<option value="">Todos los cursos</option>'; $('studentSelect').value = ''; buildRoster();
+      if (full) { const op = [...$('studentSelect').options].find(o => o.value === full && o.parentNode.label === antes); if (op) { op.selected = true; onStudentChange(); } } }
+  } catch (e) { /* sin red: se queda como estaba */ } finally { mirandoCambios = false; }
+}
 function buildRoster() {
   const csel = $('courseSelect');
   courses().forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = c; csel.appendChild(o); });
@@ -1816,6 +1831,7 @@ function enableTestMode() {
   if (SHOT != null) { try { await runShot(); } finally { window.__UI_READY = true; } return; }
   await startAttract();
   window.__UI_READY = true;
+  setInterval(mirarCambios, 10000); document.addEventListener('visibilitychange', mirarCambios); mirarCambios();
   entrarDePaso();
 })();
 
