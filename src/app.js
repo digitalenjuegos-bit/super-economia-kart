@@ -616,6 +616,7 @@ function onStartClick() {
         : ' (' + aciertos + ' de ' + total + ' aciertos), registrada el ' + fecha + '.') + (I.conDescuento(rec) ? ' Incluye 1 punto menos por salir del juego.' : '') +
         (res.enCola || res.sinRed ? ' No hay conexión con el servidor: revisa tu internet.' : ''));
       if (TAREA) botonesTarea(rec);
+      else if (rec.answers && rec.answers.items) { const d = document.createElement('div'); d.className = 'modal-actions'; d.append(Tareas.botonPDF(rec, { titulo: EXAM.title, clase: true }, WORLDS.flatMap(w => w.questions), 'mk-btn mk-green mk-xs')); $('nameError').append(d); }
       Sound.sfx('wrong');
       return;
     }
@@ -974,7 +975,9 @@ async function esperarNota() {
   for (let k = 0; k < 90; k++) {
     await sleep(k < 30 ? 4000 : 10000); const p = document.querySelector('.sala-cerrada p'); if (!p) return;
     try { const r = await Store.getResult(fila), este = r && (S.intento === 2 ? r.intento2 : r); if (!este || !este.answers || este.answers.completed !== true) continue;
-      p.textContent = 'Tu docente terminó la carrera y registró tu nota: ' + I.fmtNota(este.grade) + ' sobre 10. Acertaste ' + (este.score || 0) + ' de ' + (este.total || 0) + (este.answers.nota_sobre === 'respondidas' ? ' preguntas respondidas.' : ' preguntas.') + (S.intento === 2 ? ' Tu nota final es ' + I.fmtNota(I.notaFinal(r)) + '.' : ''); return; } catch (e) {}
+      p.textContent = 'Tu docente terminó la carrera y registró tu nota: ' + I.fmtNota(este.grade) + ' sobre 10. Acertaste ' + (este.score || 0) + ' de ' + (este.total || 0) + (este.answers.nota_sobre === 'respondidas' ? ' preguntas respondidas.' : ' preguntas.') + (S.intento === 2 ? ' Tu nota final es ' + I.fmtNota(I.notaFinal(r)) + '.' : '');
+      forgetLocalRecord(S.full);   /* ya tiene nota: no ofrecer la carrera a medias */
+      { const v = document.querySelector('.sala-cerrada button'), d = document.createElement('div'); d.style.margin = '10px 0'; d.append(Tareas.botonPDF(r, { titulo: EXAM.title, clase: true }, WORLDS.flatMap(w => w.questions), v ? v.className : 'mk-btn mk-green mk-xs')); p.after(d); } return; } catch (e) {}
   }
 }
 const detenido = () => S.cerrada || S.finished;

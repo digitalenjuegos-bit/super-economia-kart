@@ -155,11 +155,19 @@ export async function pdfEvidencia({ fila, partes, nota, t, juego }) {
   doc.save(f); return f;
 }
 /* PDF de retroalimentación hecho con la nota guardada: sirve otro día, en otro equipo o desde el panel. */
+/* Botón para volver a bajar el PDF de una nota ya guardada. clase = estilo del botón en cada juego */
+export function botonPDF(fila, t, preguntas, clase) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = clase; b.dataset.retro = '1'; b.textContent = 'DESCARGAR MI PDF';
+  b.addEventListener('click', async () => { b.disabled = true; b.textContent = 'PREPARANDO…'; try { await pdfDeNota(fila, t, preguntas); b.textContent = '✔ PDF DESCARGADO'; } catch (e) { b.textContent = 'NO SE PUDO, INTÉNTALO OTRA VEZ'; } setTimeout(() => { b.disabled = false; b.textContent = 'DESCARGAR MI PDF'; }, 3000); });
+  return b;
+}
+/* t = { titulo, clase: true si no es una tarea } */
 export function pdfDeNota(fila, t, preguntas) {
-  const dos = !!fila.intento2, u = dos ? fila.intento2 : fila, a = u.answers || {}, texto = x => String(x || '').trim();
-  const respondidas = (a.items || []).map((x, pos) => ({ pos, q: x.question, options: x.options || [], correctIdx: x.correct, selectedIdx: x.selected, ok: !!x.ok, subtopic: x.topic || '', explanation: (preguntas.find(q => texto(q.q) === texto(x.question)) || {}).explanation || '' }));
-  return descargarPDF({ nota: dos ? I.nota2(fila) : I.nota1(fila), bruta: Number(u.grade) || 0, descuento: I.restado(u), correctas: u.score || 0, total: u.total || 0, respondidas, intento: dos ? 2 : 1, nota1: I.nota1(fila), notaFinal: I.notaFinal(fila) },
-    { estudiante: { nombre: fila.student_name, apellido: fila.student_lastname, curso: fila.course }, examen: { titulo: 'Tarea · ' + t.titulo }, extras: [], fecha: u.timestamp });
+  const dos = !!fila.intento2, u = dos ? fila.intento2 : fila, a = u.answers || {}, texto = x => String(x || '').trim(), porque = x => (preguntas.find(q => texto(q.q) === texto(x.question)) || {}).explanation || '';
+  const respondidas = (a.items || []).map((x, pos) => ({ pos, q: x.question, options: x.options || [], correctIdx: x.correct, selectedIdx: x.selected, ok: !!x.ok, subtopic: x.topic || '', explanation: porque(x) }));
+  const pasadas = (a.pasadas || []).map(x => ({ q: x.question, options: x.options || [], correctIdx: x.correct, subtopic: x.topic || '', explanation: porque(x) }));
+  return descargarPDF({ nota: dos ? I.nota2(fila) : I.nota1(fila), bruta: Number(u.grade) || 0, descuento: I.restado(u), correctas: u.score || 0, total: u.total || 0, premio: I.conPremio(u) || undefined, respondidas, pasadas, intento: dos ? 2 : 1, nota1: I.nota1(fila), notaFinal: I.notaFinal(fila) },
+    { estudiante: { nombre: fila.student_name, apellido: fila.student_lastname, curso: fila.course }, examen: { titulo: (t.clase ? '' : 'Tarea · ') + t.titulo }, extras: [], fecha: u.timestamp });
 }
 /* Respuestas correctas, ya cerrada la tarea. fila = nota guardada; preguntas = banco de la tarea (trae las explicaciones) */
 export function mostrarRevision(fila, preguntas, { esc, explicar }) {

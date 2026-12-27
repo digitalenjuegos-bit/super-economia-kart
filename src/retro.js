@@ -32,6 +32,8 @@ export function textosRetro(r) {
   let racha = 0, mejor = 0; res.forEach(a => { racha = a.ok ? racha + 1 : 0; mejor = Math.max(mejor, racha); });
   /* Subtemas, si el banco los trae */
   const sub = {}; res.forEach(a => { if (!a.subtopic) return; const s = sub[a.subtopic] = sub[a.subtopic] || { ok: 0, n: 0 }; s.n++; if (a.ok) s.ok++; });
+  const pasadas = r.pasadas || [], sinVer = Math.max(0, (r.total || 0) - res.length - pasadas.length);   /* pasadas: le aparecieron y no respondió */
+  pasadas.forEach(a => { if (a.subtopic) (sub[a.subtopic] = sub[a.subtopic] || { ok: 0, n: 0 }).n++; });
   const fuertes = Object.entries(sub).filter(([, s]) => s.ok / s.n >= 0.75).map(([k]) => k);
   const debiles = Object.entries(sub).filter(([, s]) => s.ok / s.n < 0.6).map(([k]) => k);
   const b = banda(r.bruta ?? r.nota);   /* la frase habla de lo que sabe, sin el descuento */
@@ -42,14 +44,16 @@ export function textosRetro(r) {
   if (mejor >= 3) hiciste.push('Tu mejor racha fue de ' + mejor + ' aciertos seguidos.');
   if (fuertes.length) hiciste.push('Te fue bien en ' + lista(fuertes) + '.');
   const mejorar = [];
-  if (!mal.length) mejorar.push('No tuviste errores. Para seguir creciendo, intenta explicar con tus palabras por qué cada respuesta es la correcta.');
-  else {
-    mejorar.push('Revisa ' + (mal.length === 1 ? 'la pregunta que fallaste' : 'las ' + mal.length + ' preguntas que fallaste') + (r.ocultar ? ' y busca en tus apuntes por qué. Verás las respuestas correctas ' + (r.verDesde || 'cuando termines tu segundo intento.') : ': en el PDF tienes la respuesta correcta y su explicación.'));
+  if (pasadas.length) mejorar.push('Dejaste pasar ' + pasadas.length + (pasadas.length === 1 ? ' pregunta, que cuenta' : ' preguntas, que cuentan') + ' como error: en el PDF tienes la respuesta correcta.');
+  if (sinVer) mejorar.push('No alcanzaste a responder ' + sinVer + (sinVer === 1 ? ' pregunta.' : ' preguntas.'));
+  if (!mal.length && !pasadas.length && !sinVer) mejorar.push('No tuviste errores. Para seguir creciendo, intenta explicar con tus palabras por qué cada respuesta es la correcta.');
+  else if (mal.length || (r.bruta ?? r.nota) < 7) {
+    if (mal.length) mejorar.push('Revisa ' + (mal.length === 1 ? 'la pregunta que fallaste' : 'las ' + mal.length + ' preguntas que fallaste') + (r.ocultar ? ' y busca en tus apuntes por qué. Verás las respuestas correctas ' + (r.verDesde || 'cuando termines tu segundo intento.') : ': en el PDF tienes la respuesta correcta y su explicación.'));
     if (debiles.length) mejorar.push('Repasa especialmente ' + lista(debiles) + '.');
     if ((r.bruta ?? r.nota) < 7) mejorar.push('Vuelve a leer tus apuntes del tema y practica con ejercicios parecidos antes de ' + (r.ocultar && !r.verDesde ? 'usar tu segundo intento.' : 'la próxima evaluación.'));
     else mejorar.push('Fíjate en los detalles de cada opción: varios errores suelen venir de leer muy rápido.');
   }
-  return { ...b, hiciste, mejorar, bien, mal, mejorRacha: mejor };
+  return { ...b, hiciste, mejorar, bien, mal, pasadas, mejorRacha: mejor };
 }
 
 /* Carga jsPDF una sola vez */
@@ -96,15 +100,20 @@ export async function descargarPDF(r, datos) {
     ...(r.premio ? [['Punto extra', '1 punto por quedar en el equipo del primer lugar (la nota no pasa de 10)']] : []),
     ...(r.descuento ? [['Descuento', '1 punto menos por salir del juego (' + fmtNota(r.bruta).replace('.', ',') + ' a ' + fmtNota(r.nota).replace('.', ',') + ')']] : []),
     ...(r.intento === 2 ? [['Primer intento', fmtNota(r.nota1).replace('.', ',')], ['Segundo intento', fmtNota(r.nota).replace('.', ',')]] : []), ...(datos.extras || []).map(([k, v]) => [k, String(v)])];
-  doc.setDrawColor(215, 218, 230); doc.setFillColor(247, 248, 252); doc.roundedRect(M, y - 6, ancho, filas.length * 6.5 + 6, 3, 3, 'FD');
-  filas.forEach(([k, v], i) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...gris); doc.text(k, M + 5, y + i * 6.5);
-    doc.setFont('helvetica', 'normal'); doc.setTextColor(...tinta); doc.text(limpio(v), M + 46, y + i * 6.5); });
+  /* La columna de valores empieza después de la etiqueta más larga, y lo que no cabe baja de línea (sin tapar la nota) */
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5);
+  const col = M + 9 + Math.min(80, Math.max(36, ...filas.map(([k]) => doc.getTextWidth(k))));
+  doc.setFont('helvetica', 'normal'); let alto = 0;
+  const puestas = filas.map(([k, v]) => { const l = doc.splitTextToSize(limpio(v), W - M - (alto < 24 ? 40 : 5) - col), f = { k, l, y: alto }; alto += 6.5 + (l.length - 1) * 4.8; return f; });
+  doc.setDrawColor(215, 218, 230); doc.setFillColor(247, 248, 252); doc.roundedRect(M, y - 6, ancho, alto + 6, 3, 3, 'FD');
+  puestas.forEach(f => { doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...gris); doc.text(f.k, M + 5, y + f.y);
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(...tinta); f.l.forEach((x, i) => doc.text(x, col, y + f.y + i * 4.8)); });
   /* Nota en grande a la derecha */
   const grande = r.notaFinal ?? r.nota;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(30); doc.setTextColor(...(grande >= 7 ? verde : grande >= 5 ? azul : rojo));
   doc.text(fmtNota(grande).replace('.', ','), W - M - 6, y + 8, { align: 'right' });
   doc.setFontSize(10); doc.setTextColor(...gris); doc.text(r.intento === 2 ? 'nota final / 10' : 'sobre 10', W - M - 6, y + 14, { align: 'right' });
-  y += filas.length * 6.5 + 6;
+  y += alto + 6;
   if (datos.prueba) parrafo('Modo prueba del docente: esta nota no se guardó.', { tam: 9.5, color: rojo, estilo: 'italic' });
 
   /* Resumen */
@@ -124,6 +133,16 @@ export async function descargarPDF(r, datos) {
       parrafo('Tu respuesta: ' + (a.options[a.selectedIdx] ?? '(sin respuesta)'), { color: rojo, sangria: 4, despues: 0.5 });
       if (!r.ocultar) parrafo('Respuesta correcta: ' + a.options[a.correctIdx], { color: verde, sangria: 4, despues: 0.5 });
       const x = r.ocultar ? '' : expl(a); if (x) parrafo('Por qué: ' + x, { tam: 9.5, color: gris, sangria: 4, despues: 0.5 });
+      y += 2.5;
+    });
+  }
+  if (t.pasadas.length && !r.ocultar) {
+    titulo('Preguntas que dejaste pasar (' + t.pasadas.length + ')', rojo);
+    t.pasadas.forEach(a => {
+      espacio(20);
+      parrafo('•  ' + a.q, { estilo: 'bold', despues: 1 });
+      parrafo('Respuesta correcta: ' + (a.options[a.correctIdx] ?? ''), { color: verde, sangria: 4, despues: 0.5 });
+      if (a.explanation) parrafo('Por qué: ' + limpio(a.explanation), { tam: 9.5, color: gris, sangria: 4, despues: 0.5 });
       y += 2.5;
     });
   }
