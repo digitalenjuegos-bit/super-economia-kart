@@ -928,3 +928,19 @@ body.live-page{ overflow:auto; min-height:100vh; color:#fff; background:radial-g
 
 /* Celular vertical: monedas y vueltas en columna, y el puesto debajo de los portales, para que nada se tape */
 @media (max-width:700px) and (orientation:portrait){ .hud-bl{ flex-direction:column; align-items:flex-start; gap:6px; } body:not(.has-banner) .hud-br{ top:calc(142px + env(safe-area-inset-top)); } #minimap{ top:calc(214px + env(safe-area-inset-top)); } }
+
+/* ── Portada: en pantallas anchas la tarjeta va a la izquierda y los karts se ven a la derecha; en celular horizontal todo cabe ── */
+@media (min-aspect-ratio: 23/20){
+  body.is-title #titleShade{ background:linear-gradient(90deg, rgba(5,15,60,.5), rgba(5,15,60,.16) 42%, rgba(5,15,60,0) 60%); }
+  .title-wrap{ width:min(600px, 45vw); margin:auto auto auto 1.5vw; }
+  .kl-main{ font-size:clamp(34px, min(7.2vw, 13vh), 104px); } .kl-kart{ font-size:clamp(38px, min(8.6vw, 15vh), 128px); }
+  .title-row{ flex-direction:row; flex-wrap:nowrap; gap:8px; } .title-row .mk-btn{ padding-left:8px; padding-right:8px; white-space:nowrap; font-size:min(1.05vw, 15px); }
+  .title-panel{ padding-left:18px; padding-right:18px; } .fields{ flex-direction:row; } #courseSelect{ min-width:0; }
+}
+@media (max-height:460px) and (orientation:landscape){
+  .title-scroll{ padding:4px 8px; } .title-wrap{ gap:4px; width:47vw; }
+  .kart-logo{ flex-direction:row; align-items:flex-end; gap:4px; } .kl-super{ font-size:10px; align-self:center; margin:0; border-width:2px; outline-width:2px; } .kl-main{ font-size:30px; } .kl-kart{ font-size:32px; margin:0; } .logo-sub{ font-size:11px; padding:2px 26px; }
+  .title-panel{ padding:9px 12px; gap:6px; } .title-panel label{ font-size:11px; } .title-panel select{ min-height:34px; padding-top:4px; padding-bottom:4px; font-size:13px; } .title-panel .mk-big{ min-height:38px; font-size:16px; padding:5px 12px; } .title-panel .mk-sm{ min-height:32px; font-size:11px; padding:3px 6px; } .start-hint{ margin:0; font-size:11px; }
+  .press-start, .title-foot{ display:none; }
+}
+@media (max-height:460px) and (orientation:landscape){ .title-panel .field{ flex:1 1 0; min-width:0; } .title-panel .field-grow{ flex:1.5 1 0; } .title-panel select{ width:100%; min-width:0; padding-left:10px; } }

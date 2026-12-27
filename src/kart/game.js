@@ -929,9 +929,10 @@ export class KartGame {
     if (A.t > 6) { A.t = 0; A.shot = (A.shot + 1) % 4; A.target = Math.floor(Math.random() * this.racers.length); }
     const R = this.racers[A.target] || this.player, k = R.k, c = this.cam, T = this.T;
     const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
-    if (A.shot === 0) { _v.set(k.x - fx * 7 + 3, k.y + 3, k.z - fz * 7); _v2.set(k.x + fx * 6, k.y + 1, k.z + fz * 6); c.cine(_v, _v2, 0, 4, 60); }
-    else if (A.shot === 1) { const a = this.time * 0.3; _v.set(k.x + Math.sin(a) * 9, k.y + 2.2, k.z + Math.cos(a) * 9); _v2.set(k.x, k.y + 0.8, k.z); c.cine(_v, _v2, 0, 4, 50); }
-    else if (A.shot === 2) { _v.set(k.x - fx * 30, k.y + 26, k.z - fz * 30); _v2.set(k.x + fx * 20, k.y, k.z + fz * 20); c.cine(_v, _v2, 0, 2, 55); }
+    const ancha = c.camera ? c.camera.aspect > 1.15 : innerWidth > innerHeight * 1.15, rx = Math.cos(k.yaw), rz = -Math.sin(k.yaw), lado = ancha ? 1 : 0;   /* con la tarjeta a la izquierda, el piloto queda a la derecha */
+    if (A.shot === 0) { _v.set(k.x + fx * 4.6 + rx * 1.2, k.y + 1.5, k.z + fz * 4.6 + rz * 1.2); _v2.set(k.x - rx * 1.6 * lado, k.y + 0.7, k.z - rz * 1.6 * lado); c.cine(_v, _v2, 0, 4, 48); }
+    else if (A.shot === 1) { const a = k.yaw + 0.9 + A.t * 0.16, sx = -Math.cos(a), sz = Math.sin(a); _v.set(k.x + Math.sin(a) * 5, k.y + 1.6, k.z + Math.cos(a) * 5); _v2.set(k.x + sx * 1.7 * lado, k.y + 0.6, k.z + sz * 1.7 * lado); c.cine(_v, _v2, 0, 4, 46); }
+    else if (A.shot === 2) { _v.set(k.x - fx * 5.6 - rx * 1.4, k.y + 2.1, k.z - fz * 5.6 - rz * 1.4); _v2.set(k.x + fx * 5 + rx * 3.2 * lado, k.y + 0.6, k.z + fz * 5 + rz * 3.2 * lado); c.cine(_v, _v2, 0, 4, 54); }
     else { if (A.t < dt * 2 || !A.side) { T.pointAt((k.i + 0.5) * T.step + 45, (T.hw[Math.max(0, k.i)] + 5) * (Math.random() < 0.5 ? -1 : 1), _o); A.side = { x: _o.x, y: _o.y + 1.4, z: _o.z }; } _v.set(A.side.x, A.side.y, A.side.z); _v2.set(k.x, k.y + 0.8, k.z); c.cine(_v, _v2, dt, 6, 40); }
   }
 
