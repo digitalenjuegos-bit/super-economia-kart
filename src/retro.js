@@ -93,6 +93,7 @@ export async function descargarPDF(r, datos) {
   const e = datos.estudiante, fecha = new Date(datos.fecha || Date.now()).toLocaleString('es-EC', { dateStyle: 'long', timeStyle: 'short' });
   const filas = [['Estudiante', limpio((e.apellido ? e.apellido + ', ' : '') + (e.nombre || ''))], ['Curso', e.curso || '—'], ['Fecha', fecha],
     ['Aciertos', r.correctas + ' de ' + r.total],
+    ...(r.premio ? [['Punto extra', '1 punto por quedar en el equipo del primer lugar (la nota no pasa de 10)']] : []),
     ...(r.descuento ? [['Descuento', '1 punto menos por salir del juego (' + fmtNota(r.bruta).replace('.', ',') + ' a ' + fmtNota(r.nota).replace('.', ',') + ')']] : []),
     ...(r.intento === 2 ? [['Primer intento', fmtNota(r.nota1).replace('.', ',')], ['Segundo intento', fmtNota(r.nota).replace('.', ',')]] : []), ...(datos.extras || []).map(([k, v]) => [k, String(v)])];
   doc.setDrawColor(215, 218, 230); doc.setFillColor(247, 248, 252); doc.roundedRect(M, y - 6, ancho, filas.length * 6.5 + 6, 3, 3, 'FD');

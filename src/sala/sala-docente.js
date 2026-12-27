@@ -156,6 +156,25 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     sala.eq = Object.assign({}, sala.eq, nuevos);
   }
 
+  /* ══════════ Equipo ganador (JUEGO.sala.premio) ══════════
+     Al salir el podio se decide una sola vez y queda en sala/viva/premio. El punto se suma a la nota que cada integrante
+     guardó en ESTA sala (answers.sala); si su nota llega más tarde, se le suma al llegar, mientras la página siga abierta */
+  let prem = null, finT = 0, revisoT = 0;
+  const cinta = document.createElement('div'); cinta.className = 'sala-premio'; cinta.hidden = true; cinta.setAttribute('role', 'status'); document.body.append(cinta);
+  function verPremio() { const ver = !!prem && (ceremonia || (!!sala && sala.id === prem.id && sala.estado === 'fin')); cinta.hidden = !ver; if (ver && cinta.dataset.id !== prem.id) { cinta.dataset.id = prem.id; cinta.innerHTML = '<b></b><span></span>'; cinta.firstChild.textContent = '🏆 EQUIPO GANADOR: ' + prem.nombres.join(', '); cinta.lastChild.textContent = prem.puntos + ' puntos en promedio · +1 punto en la nota para cada integrante'; } }
+  async function fijarPremio(s) {
+    if (!JUEGO.sala || !JUEGO.sala.premio || !s || (prem && prem.id === s.id)) return; let g = null;
+    if (s.premio) { try { g = JSON.parse(s.premio); } catch (e) {} } else { g = JUEGO.sala.premio(s.jugadores, s.eq || {}); if (sala && sala.id === s.id) await Store.saveSalaCampo('premio', JSON.stringify(g || { ids: [] })); }
+    prem = g && g.ids.length ? { ...g, id: s.id, ada: s.ada, faltan: new Set(g.ids), hasta: Date.now() + 30 * 60000 } : null; if (!prem) finT = Infinity; revisoT = 0;
+  }
+  async function premiar() {
+    if (sala && sala.estado === 'fin' && JUEGO.sala && JUEGO.sala.premio) { if (!finT) finT = Date.now(); if (sala.premio || Date.now() - finT > 4000) await fijarPremio(sala); } else if (sala && sala.estado !== 'fin') finT = 0;
+    verPremio(); if (!prem || !prem.faltan.size || Date.now() > prem.hasta || Date.now() - revisoT < 5000) return; revisoT = Date.now();
+    for (const r of (await Store.listResults('ada-' + prem.ada)).filter(L.isCompletedRow)) {
+      const id = idJugador(r.course, r.student_lastname, r.student_name); if (!prem.faltan.has(id)) continue; const dos = !!(r.intento2 && r.intento2.answers && r.intento2.answers.sala === prem.id); if (!dos && r.answers.sala !== prem.id) continue;
+      if (!Number((dos ? r.intento2 : r).premio)) await Store.savePremio(r, true, dos); prem.faltan.delete(id);
+    }
+  }
   async function vuelta() {
     if (Date.now() - estadoT > 20000) leerEstado().catch(() => {});
     if (!ocupado) {
@@ -173,6 +192,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
           if (!ocupado && sala && sala.estado === 'jugando' && sala.inicio && horaYa && JUEGO.sala.listos) { const x = JUEGO.sala.listos(sala.jugadores.filter(j => j.activo && !j.fin), (horaYa() - sala.inicio) / 1000); if (x && x.split('|')[0] !== sala.ya.split('|')[0]) { sala.ya = x; await Store.saveSalaCampo('ya', x); } }
           if (!ocupado && sala) await porTiempo();
           pintar(); }
+        await premiar();
         $('sRed').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-EC'); $('sRed').classList.remove('off');
       } catch (e) { $('sRed').textContent = 'Sin conexión: reintentando…'; $('sRed').classList.add('off'); }
     }
@@ -277,6 +297,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   async function cerrarLaSala(sola) {
     /* Los puestos finales quedan escritos para que cada participante vea el mismo podio; se borran al rato */
     const deja = (sala && sala.estado !== 'espera' && await lector.leer().catch(() => null)) || sala, corrio = !!deja && deja.estado !== 'espera' && deja.jugadores.length > 0;
+    if (corrio) await fijarPremio(deja).catch(() => {});
     await Store.cerrarSala(corrio ? { id: deja.id, j: deja.jugadores.map(({ id, nombre, personaje, pos, puntos, llegada, lugar }) => ({ id, nombre, personaje: personaje || '', pos, puntos, llegada, lugar })) } : null);
     if (corrio) setTimeout(() => Store.borrarSalaCierre().catch(() => {}), 120000);
     if (await Store.getSalaId().catch(() => null)) throw new Error('la sala no se borró');
@@ -291,7 +312,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   let cierre = null, ESPERA_AVANCES = 6000;
   async function cierreDe(s) {
     const caja = document.getElementById('sCierre') || document.createElement('section'); caja.id = 'sCierre'; caja.className = 'ev-card sala-cierre'; $('sAbrir').before(caja);
-    const c = cierre = { ada: s.ada, curso: s.curso, desde: parseInt(String(s.id).slice(1), 36) || Date.now(), jugadores: s.jugadores.map(j => j.id), fuera: new Set(), dentro: new Set(), lista: [], ver: false, hechas: 0 };
+    const c = cierre = { id: s.id, ada: s.ada, curso: s.curso, desde: parseInt(String(s.id).slice(1), 36) || Date.now(), jugadores: s.jugadores.map(j => j.id), fuera: new Set(), dentro: new Set(), lista: [], ver: false, hechas: 0 };
     caja.innerHTML = '<h2>NOTAS DE QUIENES NO TERMINARON</h2><p class="sc-txt" aria-live="polite">Reuniendo las últimas respuestas…</p><div class="sc-lista" hidden></div><div class="ev-row"><button class="ev-btn verde" data-c="ok" type="button" disabled></button><button class="ev-btn gris" data-c="ver" type="button">VER NOTAS</button><button class="ev-btn gris" data-c="no" type="button">AHORA NO</button></div>';
     const q = x => caja.querySelector(x), ok = q('[data-c=ok]'), ver = q('[data-c=ver]'), no = q('[data-c=no]'); ok.hidden = ver.hidden = true;
     const leer = async () => { c.lista = await calificador.listar(c); };
@@ -313,7 +334,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
       ok.disabled = ver.disabled = no.disabled = true; let bien = 0; const mal = [];
       try {
         const quiero = new Set(van().map(x => x.id)); await leer();                /* por si llegó otra respuesta mientras tanto */
-        for (const x of c.lista.filter(y => quiero.has(y.id) && y.nota !== null)) { ok.textContent = 'REGISTRANDO… ' + (bien + 1); try { await calificador.registrar(c.ada, x); bien++; } catch (e) { if (!/ya tenía nota/.test(e.message)) mal.push(x.nombre + ' (' + e.message + ')'); } }
+        for (const x of c.lista.filter(y => quiero.has(y.id) && y.nota !== null)) { ok.textContent = 'REGISTRANDO… ' + (bien + 1); try { await calificador.registrar(c.ada, x, c.id); bien++; revisoT = 0; } catch (e) { if (!/ya tenía nota/.test(e.message)) mal.push(x.nombre + ' (' + e.message + ')'); } }
       } catch (e) { mal.push(e.message); }
       ver.disabled = no.disabled = false; c.ver = false;
       await cargar((bien === 1 ? '✔ 1 nota registrada.' : '✔ ' + bien + ' notas registradas.') + (mal.length ? ' No se pudo con: ' + mal.join(', ') + '. Vuelve a intentarlo.' : ''));

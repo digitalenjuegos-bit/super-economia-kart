@@ -22,8 +22,13 @@ export const descuentoDe = (examId, salidas) => /(^|-)tarea-[a-z0-9]{6}$/.test(S
 export const restado = f => Number(f && (f.descuento != null ? f.descuento : f.answers && f.answers.descuento)) || 0;
 export const restar = (nota, d) => Math.max(0, r2(Number(nota || 0) - d));
 export const conDescuento = f => restado(f) + restado(f && f.intento2) > 0;
-export const nota1 = fila => restar(fila && fila.grade, restado(fila));
-export const nota2 = fila => (fila && fila.intento2 ? restar(fila.intento2.grade, restado(fila.intento2)) : null);
+/* Sala: 1 punto extra para todo el equipo que queda en primer lugar (JUEGO.sala.premio). Va en `premio`, aparte de la nota por aciertos; la nota nunca pasa de 10 */
+export const PREMIO = 1;
+export const premiado = f => (Number(f && f.premio) > 0 ? PREMIO : 0);
+export const conPremio = f => premiado(f) + premiado(f && f.intento2) > 0;
+const neta = f => { const n = restar(f && f.grade, restado(f)), p = premiado(f); return p ? Math.min(10, r2(n + p)) : n; };
+export const nota1 = fila => neta(fila);
+export const nota2 = fila => (fila && fila.intento2 ? neta(fila.intento2) : null);
 export function promediar(a, b) { return b != null && b > a ? r2((a + b) / 2) : a; }
 export const notaFinal = fila => promediar(nota1(fila), nota2(fila));
 /* 7 → «7.0» · 6.25 → «6.25» */

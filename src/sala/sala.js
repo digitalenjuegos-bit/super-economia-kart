@@ -99,7 +99,7 @@ export function crearLector() {
         try { Object.entries((await conLimite(Store.getSalaQuien())) || {}).forEach(([k, v]) => quien.set(k, decodificarQuien(v))); } catch (e) {}
       }
       const jugadores = ids.filter(k => quien.has(k)).map(k => { const m = decodificar(viva.p[k]); if (!m) return null; vigia.ver(k, m.seq, ahora); return Object.assign({ id: k, activo: m.fin || vigia.vivo(k, ahora) }, conColor(quien.get(k), viva.eq && viva.eq[k]), m); }).filter(Boolean);
-      return { id: viva.id, de: viva.de || '', ada: viva.ada, curso: viva.curso || '', estado: viva.estado, inicio: Number(viva.inicio) || 0, dura: Number(viva.dura) || 0, dura0: Number(viva.dura0) || Number(viva.dura) || 0, final: Number(viva.final) || 0, latido: viva.latido, sorteo: viva.sorteo || '', op: viva.op || {}, ev: viva.ev || {}, eq: viva.eq || {}, ya: viva.ya || '', jugadores: ordenar(jugadores) };
+      return { id: viva.id, de: viva.de || '', ada: viva.ada, curso: viva.curso || '', estado: viva.estado, inicio: Number(viva.inicio) || 0, dura: Number(viva.dura) || 0, dura0: Number(viva.dura0) || Number(viva.dura) || 0, final: Number(viva.final) || 0, latido: viva.latido, sorteo: viva.sorteo || '', op: viva.op || {}, ev: viva.ev || {}, eq: viva.eq || {}, ya: viva.ya || '', premio: viva.premio || '', jugadores: ordenar(jugadores) };
     }
   };
 }
