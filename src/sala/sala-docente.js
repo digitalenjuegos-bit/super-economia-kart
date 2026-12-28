@@ -49,7 +49,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   function pintar() {
     const e = sala ? sala.estado : 'nada', js = sala ? sala.jugadores : [], on = js.filter(j => j.activo);
     $('sAbrir').hidden = e !== 'nada'; $('sEspera').hidden = e !== 'espera'; $('sVivo').hidden = e !== 'jugando' && e !== 'fin';
-    $('sEmpezar').hidden = e !== 'espera'; $('sTerminar').hidden = e !== 'jugando'; $('sCerrar').hidden = e === 'nada'; if ($('sCerrar').dataset.a !== '1') $('sCerrar').textContent = e === 'espera' ? 'CERRAR SALA' : calificador ? 'TERMINAR Y CALIFICAR' : 'DETENER A TODOS';
+    $('sEmpezar').hidden = e !== 'espera'; $('sTerminar').hidden = e !== 'jugando' || !podio; $('sCerrar').hidden = e === 'nada' || (e === 'jugando' && !!podio); if (podio && $('sTerminar').dataset.a !== '1') $('sTerminar').textContent = 'MOSTRAR PODIO Y CERRAR'; if ($('sCerrar').dataset.a !== '1') $('sCerrar').textContent = e === 'espera' ? 'CERRAR SALA' : calificador ? 'TERMINAR Y CALIFICAR' : 'DETENER A TODOS';
     bNueva.hidden = e !== 'fin'; bAnterior.hidden = e !== 'nada' || !aparte;
     pintarReloj(); pintarFaltan(e, js); pintarOpciones(e);
     if (podio) { if (e === 'fin') podio.pintar(js, { ada: nombreAda(sala.ada), curso: sala.curso || '' }); else { if (!ceremonia || e !== 'nada') { ceremonia = false; podio.limpiar(); } if (e === 'jugando') podio.preparar(); } }
@@ -175,6 +175,8 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
       if (!Number((dos ? r.intento2 : r).premio)) await Store.savePremio(r, true, dos); prem.faltan.delete(id);
     }
   }
+  /* Presentar el podio y cerrar es un solo paso: la sala se borra, el juego se desactiva y solo entonces se puede abrir otra */
+  async function presentar() { ocupado = true; try { if (podio) await cerrarLaSala(false, true); else { await Store.saveSalaCampo('estado', 'fin'); sala.estado = 'fin'; } } finally { ocupado = false; } }
   async function vuelta() {
     if (Date.now() - estadoT > 20000) leerEstado().catch(() => {});
     if (!ocupado) {
@@ -185,8 +187,8 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
           /* Todos llegaron: la carrera terminó y el podio sale solo (juegos con ceremonia). Se espera un poco por si alguien se une */
           const fin = podio && sala && sala.estado === 'jugando' && sala.jugadores.length > 1 && sala.jugadores.every(j => j.fin || j.llegada > 0);
           /* Reloj en cero: se esperan unos segundos a las últimas posiciones y sale el podio */
-          if (sala && sala.estado === 'jugando' && sala.dura && sala.inicio && horaYa && horaYa() > sala.inicio + sala.dura * 1000 + 6000) { await Store.saveSalaCampo('estado', 'fin'); sala.estado = 'fin'; }
-          todosT = fin ? todosT || Date.now() : 0; if (todosT && Date.now() - todosT > 4000) { todosT = 0; await Store.saveSalaCampo('estado', 'fin'); sala.estado = 'fin'; }
+          if (sala && sala.estado === 'jugando' && sala.dura && sala.inicio && horaYa && horaYa() > sala.inicio + sala.dura * 1000 + 6000) { await presentar(); }
+          todosT = fin ? todosT || Date.now() : 0; if (todosT && Date.now() - todosT > 4000) { todosT = 0; await presentar(); }
           if (!ocupado && sala && sala.estado === 'jugando') await repartirEquipos();
           /* Todos respondieron (JUEGO.sala.listos(activos, segundos desde la salida) → «turno|…» o ''): se avisa una vez por turno */
           if (!ocupado && sala && sala.estado === 'jugando' && sala.inicio && horaYa && JUEGO.sala.listos) { const x = JUEGO.sala.listos(sala.jugadores.filter(j => j.activo && !j.fin), (horaYa() - sala.inicio) / 1000); if (x && x.split('|')[0] !== sala.ya.split('|')[0]) { sala.ya = x; await Store.saveSalaCampo('ya', x); } }
@@ -285,26 +287,22 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     const js = (sala ? sala.jugadores : []).filter(j => !j.fin && !(j.llegada > 0));
     if (!js.length) { avisoHecho(sala && sala.jugadores.length ? 'Todos terminaron. Pulsa otra vez para cerrar la sala.' : ''); return; }
     const n = js.map(j => j.nombre + (j.activo ? '' : ' (sin señal)'));
-    avisoHecho('⚠ ' + (js.length === 1 ? '1 estudiante no ha terminado: ' : js.length + ' estudiantes no han terminado: ') + n.join(', ').replace(/\.$/, '') + '. Si cierras, lo respondido queda guardado pero todavía no tienen nota' + (calificador ? '; enseguida podrás ponérsela sobre lo que respondieron' : (JUEGO.sala && JUEGO.sala.ayudaCierre) || '') + '. Pulsa otra vez el botón rojo para detenerlos.', true);
+    avisoHecho('⚠ ' + (js.length === 1 ? '1 estudiante no ha terminado: ' : js.length + ' estudiantes no han terminado: ') + n.join(', ').replace(/\.$/, '') + '. Si cierras, lo respondido queda guardado pero todavía no tienen nota' + (calificador ? '; enseguida podrás ponérsela sobre lo que respondieron' : (JUEGO.sala && JUEGO.sala.ayudaCierre) || '') + '. Pulsa otra vez el botón para detenerlos.', true);
   }
-  /* Antes del podio: cuántos siguen en carrera, porque su puesto queda congelado (sin nombres: esta página se proyecta) */
-  function siguen() {
-    const js = (sala ? sala.jugadores : []).filter(j => !j.fin && !(j.llegada > 0)), n = js.length, sin = js.filter(j => !j.activo).length;
-    if (!n) { avisoHecho(''); return; }
-    avisoHecho('⚠ ' + (n === 1 ? 'Todavía compite 1 estudiante' : 'Todavía compiten ' + n + ' estudiantes') + (sin ? ' (' + (sin === n ? 'sin señal' : sin + ' sin señal') + ')' : '') + '. Si muestras el podio ahora, ' + (n === 1 ? 'su puesto queda como está' : 'sus puestos quedan como están') + '; ' + (n === 1 ? 'puede' : 'pueden') + ' seguir respondiendo para su nota. Si esperas, el podio sale solo cuando todos terminen.', true);
-  }
-  doble($('sTerminar'), accion(async () => { avisoHecho(''); await Store.saveSalaCampo('estado', 'fin'); sala = await lector.leer(); }), '¿MOSTRAR PODIO? PULSA OTRA VEZ', siguen);
-  async function cerrarLaSala(sola) {
+  doble($('sTerminar'), accion(() => cerrarLaSala(false, true)), '¿TERMINAR PARA TODOS? PULSA OTRA VEZ', faltan);
+  async function cerrarLaSala(sola, conPodio) {
     /* Los puestos finales quedan escritos para que cada participante vea el mismo podio; se borran al rato */
     const deja = (sala && sala.estado !== 'espera' && await lector.leer().catch(() => null)) || sala, corrio = !!deja && deja.estado !== 'espera' && deja.jugadores.length > 0;
     if (corrio) await fijarPremio(deja).catch(() => {});
     await Store.cerrarSala(corrio ? { id: deja.id, j: deja.jugadores.map(({ id, nombre, personaje, pos, puntos, llegada, lugar }) => ({ id, nombre, personaje: personaje || '', pos, puntos, llegada, lugar })) } : null);
     if (corrio) setTimeout(() => Store.borrarSalaCierre().catch(() => {}), 120000);
     if (await Store.getSalaId().catch(() => null)) throw new Error('la sala no se borró');
+    /* Cerrar la sala cierra el juego entero: también se detiene quien jugaba fuera de ella (otro tema, otro curso o sin sala) y nadie vuelve a entrar. ABRIR SALA lo activa otra vez */
+    let apagado = false; for (let k = 0; k < 3 && !apagado; k++) { try { estado = await Store.activarJuego(false); estadoT = Date.now(); apagado = true; } catch (e) { await new Promise(r => setTimeout(r, 1000)); } }
     if (corrio) previa = { id: deja.id, curso: deja.curso || '' };
     elegidas = {}; sala = null; miId = ''; marcas.forEach(m => m.remove()); marcas.clear(); if (mapa) mapa.limpiar(); avisos(); pintarEnlace();
     if (podio && corrio && deja.estado === 'jugando') { ceremonia = true; podio.pintar(deja.jugadores, { ada: nombreAda(deja.ada), curso: deja.curso || '', salir: 'CONTINUAR' }); }
-    avisoHecho((sola ? '✔ La sala se cerró sola porque se acabó el tiempo. ' : '✔ Sala cerrada. ') + 'El juego se detuvo para todos. Lo respondido quedó guardado y quien terminó todas las preguntas ya tiene su nota.');
+    avisoHecho((sola ? '✔ La sala se cerró sola porque se acabó el tiempo. ' : conPodio && corrio ? (deja.jugadores.some(j => j.puntos > 0 || j.llegada > 0) ? '✔ Podio presentado y sala cerrada. ' : '✔ Sala cerrada. Nadie alcanzó a sumar puntos, así que no hay podio. ') : '✔ Sala cerrada. ') + (apagado ? 'El juego quedó desactivado: se detiene para todos en unos segundos y nadie puede volver a entrar. ' : '⚠ No se pudo desactivar el juego por un fallo de internet: desactívalo en el panel. ') + 'Lo respondido quedó guardado y quien terminó todas las preguntas ya tiene su nota.');
     if (calificador && deja && deja.estado !== 'espera') cierreDe(deja);
   }
   doble($('sCerrar'), accion(() => cerrarLaSala()), '¿SEGURO? PULSA OTRA VEZ', faltan);

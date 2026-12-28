@@ -5,7 +5,7 @@
    Este archivo es el mismo en la base y en el kart (src/candado.js): cambiarlo en los dos.
    ══════════════════════════════════════════════════════════════════════════ */
 export const MINUTOS = 45;
-const CADA = 20000;   /* cada cuánto se pregunta si el docente cerró o renovó el tiempo */
+const CADA = 8000;   /* cada cuánto se pregunta si el docente cerró o renovó el tiempo */
 
 /* Hora confiable: la del servidor de la página, porque los equipos del colegio suelen tener mal el reloj.
    Se toma la mayor de dos cuentas: atrasar el reloj del equipo no alarga la partida, y suspenderlo tampoco. */

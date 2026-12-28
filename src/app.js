@@ -845,7 +845,20 @@ function backToTitle() {
 
 /* ══════════ LANZAMIENTO DEL GRAN PREMIO ══════════ */
 let dejarDeVigilar = null;
+/* Justo antes de correr: el docente pudo cerrar el juego, cambiar el tema o abrir una sala con otro tema mientras se leían las reglas */
+async function vigente(fullName, course) {
+  if (TEST_MODE || NO_WRITE || TAREA || conPermiso(fullName) || Store.STORE_KIND !== 'firebase') return true;
+  const yo = EXAM.code || 'original', otra = () => { try { sessionStorage.setItem(ELEGIDO, JSON.stringify([course || selectedCourse(), fullName])); } catch (e) {} };
+  try {
+    const u = new URL(location.href), [e, v, tema] = await Promise.all([Store.getEstado(), getSala().catch(() => null), u.searchParams.get('ada') ? null : Store.getActive()]);
+    if (!Store.estaActivo(e)) { cerrarPorInactivo(); return false; }
+    if (v && v.id && (v.estado === 'espera' || v.estado === 'jugando') && (!v.curso || v.curso === course) && v.ada && v.ada !== yo && Math.abs(ahora() - Number(v.latido || 0)) < 600000) { otra(); u.searchParams.set('ada', v.ada); location.replace(u.href); return false; }
+    if (tema && tema !== yo) { otra(); location.reload(); return false; }
+  } catch (e) {}   /* sin red: se corre igual, como siempre */
+  return true;
+}
 async function launchGame(fullName, course) {
+  if (!(await vigente(fullName, course))) return;
   if (!fullName || !String(fullName).trim()) { showNameError('Elige tu nombre de la lista para comenzar.'); $('btnStart').disabled = !$('studentSelect').value; return; }
   S.full = fullName;
   const parsed = L.parseName(fullName);
@@ -884,7 +897,7 @@ async function launchGame(fullName, course) {
   /* Candado de clase: al acabarse los 45 minutos, o si el docente desactiva el juego, se detiene la carrera.
      No aplica a quien entró con permiso del docente (DEJAR TERMINAR) */
   if (dejarDeVigilar) dejarDeVigilar();
-  dejarDeVigilar = NO_WRITE || TEST_MODE || S.usaPermiso ? null : vigilar({ leer: TAREA ? plazoTarea : Store.getEstado, avisar: t => { if (!detenido()) showToast(t, 6000); }, alCerrar: () => alCerrarSala(true) });
+  dejarDeVigilar = NO_WRITE || TEST_MODE || S.usaPermiso ? null : vigilar({ leer: TAREA ? plazoTarea : Store.getEstado, avisar: t => { if (!detenido()) showToast(t, 6000); }, alCerrar: () => { if (sala) setTimeout(() => alCerrarSala(true), 6000); else alCerrarSala(true); } });   /* en sala, su propio aviso (con podio) sale antes */
   call('setAttractMode', false);
   if (S.clearedWorlds.length >= WORLDS.length && S.answered.length >= TOTAL_QUESTIONS) { endGame(); return; }   /* se cerró justo al terminar: solo faltaba guardar */
   /* Los controles se ven siempre antes del primer circuito, mientras se entra a la sala. Con la salida ya dada
