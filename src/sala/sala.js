@@ -81,6 +81,30 @@ export async function relojComun() {
   return () => Date.now() + dif;
 }
 
+/* ══════════ El mismo podio, a la misma hora, en todas las pantallas ══════════
+   Al cerrar, la página del docente deja escrita la hora del podio (sala/cierre.a, reloj del servidor), PODIO_EN ms después: da tiempo a que
+   todos se enteren y carguen las imágenes. Quien ya no está dentro del juego (recargó, o volvió al inicio tras su nota) lo ve en la portada:
+   este equipo recuerda en qué sala estuvo (DENTRO) hasta que su podio sale. */
+export const PODIO_EN = 9000;
+const DENTRO = 'sala_dentro_' + (JUEGO.id || 'kart'); let enSalaYa = false;
+const recuerdo = { leer() { try { const r = JSON.parse(localStorage.getItem(DENTRO) || 'null'); return r && Date.now() - r.t < 7200000 ? r : null; } catch (e) { return null; } }, poner(r) { try { r ? localStorage.setItem(DENTRO, JSON.stringify(r)) : localStorage.removeItem(DENTRO); } catch (e) {} } };
+export async function aLaHora(a, reloj) { if (!(a > 0)) return; const h = await Promise.race([reloj, dormir(5000).then(() => Date.now)]), f = a - h(); if (f > 0) await dormir(Math.min(f, PODIO_EN + 3000)); }
+export const alistarPodio = js => dispatchEvent(new CustomEvent('sala-podio', { detail: js }));   /* podio.js va cargando las imágenes */
+/* Para la portada: mostrar(jugadores, yo, { ada, curso }) cuando se cierre la sala en la que estuvo este equipo. Se detiene si entra a jugar */
+export async function podioPendiente(mostrar) {
+  let r = recuerdo.leer(); if (!r) return; const reloj = relojComun(), id = r.id;
+  while (!enSalaYa && (r = recuerdo.leer()) && r.id === id) {
+    try {
+      if ((await conLimite(Store.getSalaId())) !== id) {
+        const c = await conLimite(Store.getSalaCierre()); if (enSalaYa) return;
+        if (c && c.id === id && Array.isArray(c.j) && c.j.length) { alistarPodio(c.j); await aLaHora(Number(c.a), reloj); if (enSalaYa) return; mostrar(c.j, c.j.find(j => j.id === r.yo) || null, r); }
+        recuerdo.poner(null); return;
+      }
+    } catch (err) {}
+    await dormir(2500);
+  }
+}
+
 /* Regla de la sala más la de cada opción prendida (JUEGO.sala.opciones) */
 export const reglaDe = op => [(JUEGO.sala && JUEGO.sala.regla) || '', ...((JUEGO.sala && JUEGO.sala.opciones) || []).filter(o => op && op[o.clave] === 'si').map(o => o.regla || '')].filter(Boolean).join(' ');
 
@@ -154,6 +178,8 @@ export async function entrarSala({ sesion, personaje = '' }) {
   const enviar = (extra) => { const m = Object.assign({}, pos(), extra); ultimoTxt = codificar(m, 0); ultimoEnvio = Date.now(); return conLimite(Store.saveSalaPos(yo.id, codificar(m, ++seq))); };
   for (let k = 0; ; k++) { try { await presentarse(); await enviar(); break; } catch (err) { if (k === 2) return soloCierre(id); await dormir(700); } }
 
+  enSalaYa = true; if (!sesion.prueba) recuerdo.poner({ id, yo: yo.id, ada: sesion.examen.titulo || '', curso: e.curso, t: Date.now() });
+
   let previos = null;
   const avisar = () => oyentes.forEach(f => { try { f(ultima); } catch (err) { console.warn('[sala]', err); } });
   /* true = la sala sigue siendo la nuestra */
@@ -165,7 +191,7 @@ export async function entrarSala({ sesion, personaje = '' }) {
     previos = s.jugadores; ultima = Object.assign(s, { yo: s.jugadores.find(j => j.id === yo.id) || null, yoId: yo.id, docente: latido.vivo('d', ahora) });
     return true;
   }
-  const reloj = JUEGO.sala.reloj ? relojComun() : null;   /* se averigua durante la espera */
+  const relojPodio = relojComun(), reloj = JUEGO.sala.reloj ? relojPodio : null;   /* se averigua durante la espera */
   let salida = false, inicio = Number(viva.inicio) || 0;
   if (viva.estado === 'espera') {
     const r = await salaDeEspera();
@@ -217,10 +243,10 @@ export async function entrarSala({ sesion, personaje = '' }) {
      últimas posiciones; con la sala cerrada se usan los puestos que dejó escritos la página del docente: todos ven el mismo. */
   async function darPodio(cerro) {
     if (podioDado || !alPodio) return; podioDado = true;
-    let js = ultima ? ultima.jugadores : previos;
+    let js = ultima ? ultima.jugadores : previos, a = 0;
     if (!cerro) { await dormir(3000); try { if (await mirar()) js = ultima.jugadores; else cerro = true; } catch (err) {} }
-    if (cerro) for (let k = 0; k < 3; k++) { try { const c = await conLimite(Store.getSalaCierre(), 5000); if (c && c.id === id && Array.isArray(c.j)) js = c.j; break; } catch (err) { await dormir(1000); } }
-    if (js && js.length) alPodio(js, js.find(j => j.id === yo.id) || null);
+    if (cerro) for (let k = 0; k < 3; k++) { try { const c = await conLimite(Store.getSalaCierre(), 5000); if (c && c.id === id && Array.isArray(c.j)) { js = c.j; a = Number(c.a) || 0; } break; } catch (err) { await dormir(1000); } }
+    if (js && js.length) { alistarPodio(js); await aLaHora(a, relojPodio); recuerdo.poner(null); alPodio(js, js.find(j => j.id === yo.id) || null); }
   }
   /* Durante el juego: una lectura y, si algo cambió, un envío por vuelta. Todo fallo se ignora. */
   async function vuelta(siempre) {

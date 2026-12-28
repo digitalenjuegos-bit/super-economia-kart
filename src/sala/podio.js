@@ -13,6 +13,8 @@ const dato = j => j.llegada > 0 ? '🏁 ' + Math.floor(j.llegada / 60) + ':' + S
 const ACOMPANA = 'Rival de la computadora';
 const completar = js => { const t = js.slice(0, 3); for (const p of PILOTOS) if (t.length < 3 && !t.some(j => quien(j) === p)) t.push({ id: 'npc-' + p, npc: true, personaje: p, nombre: NOMBRE[p], pos: t.length + 1 }); return t; };
 
+addEventListener('sala-podio', e => { ['escena', 'copa', ...completar(e.detail).map(quien)].forEach(n => cargar(n).catch(() => {})); });   /* viene un podio: se cargan las imágenes antes de la hora */
+
 export function crearPodio({ alumno = false, alSalir } = {}) {
   let capa = null, boton = null, firma = '', relojes = [], confeti = null, voz = null, callado = alumno, pidiendo = false, mio = null, saliendo = false;
   const luego = (f, ms) => relojes.push(setTimeout(f, ms));

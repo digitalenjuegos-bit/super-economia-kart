@@ -15,7 +15,7 @@ import * as Circuitos from './circuitos.js';
 import * as Salidas from './salidas.js';
 import { textosRetro, descargarPDF } from './retro.js';
 import { getSala } from './sala/store.js';
-import { entrarSala, avisoCerrada, venia, personajePrevio } from './sala/sala.js';
+import { entrarSala, avisoCerrada, venia, personajePrevio, podioPendiente } from './sala/sala.js';
 import { transmitirCamara } from './sala/camara-envio.js';
 import { vigilar, avisoTiempo, ahora } from './candado.js';
 import * as Tareas from './tareas/tareas.js';
@@ -934,7 +934,7 @@ const tiempoSala = () => sala && !sala.solo ? Math.max(0, sala.hora() - sala.ini
    el juego mientras lo ve y luego sigue respondiendo; si está leyendo una pregunta, se le dan unos segundos para cerrarla. */
 let podioMio = null;
 async function verPodio(js, yo) {
-  for (let k = 0; k < 40 && (cardOpen || !$('screen-transition').hidden); k++) await sleep(250);   /* como mucho 10 s: una ventana sola con la pregunta abierta también lo muestra */
+  for (let k = 0; k < 40 && !detenido() && (cardOpen || !$('screen-transition').hidden); k++) await sleep(250);   /* como mucho 10 s: una ventana sola con la pregunta abierta también lo muestra */
   const corre = mode === 'play' && !detenido(), n = js.length;
   podioMio = crearPodio({ alumno: true, alSalir: () => { if (corre && mode === 'play' && !detenido() && !pauseOpen) resumeGame(); } });
   podioMio.pintar(js, { ada: EXAM.title || '', curso: S.course, mio: yo, salir: corre ? 'SEGUIR RESPONDIENDO' : 'CONTINUAR', yo: yo && n > 1 ? 'Quedaste ' + yo.pos + '.º de ' + n : '' });
@@ -945,7 +945,7 @@ async function unirseASala() {
   mode = 'sala';
   if (NO_WRITE || TAREA || Store.STORE_KIND !== 'firebase') return;
   const avisar = setInterval(() => { if (document.querySelector('.sala-espera .sala-n')) { $('ctSala').hidden = false; clearInterval(avisar); } }, 300);
-  sala = await entrarSala({ personaje: S.characterId, sesion: { prueba: TEST_MODE, examen: { codigo: EXAM.code || 'original' }, estudiante: { completo: S.full, curso: S.course, nombre: S.name, apellido: S.lastname } } });
+  sala = await entrarSala({ personaje: S.characterId, sesion: { prueba: TEST_MODE, examen: { codigo: EXAM.code || 'original', titulo: EXAM.title || '' }, estudiante: { completo: S.full, curso: S.course, nombre: S.name, apellido: S.lastname } } });
   clearInterval(avisar); if (!sala || !sala.salida) $('ctSala').hidden = true;
   if (!sala) return;
   tablero = tableroSala(sala, { alTerminar: s => { call('setEnVivo', false); if (!S.finished) showToast(textoFin(s), 7000); } });
@@ -1726,6 +1726,7 @@ const LAPS = Math.max(1, Math.min(5, S.settings.laps | 0 || 3));
 /* Los ajustes ya llegaron con EXAM (exam.js los lee antes de arrancar) */
 function loadSettings() {
   if (NO_WRITE) return Promise.resolve();
+  if (!TAREA) podioPendiente((js, yo, r) => crearPodio({ alumno: true }).pintar(js, { ada: r.ada || EXAM.title || '', curso: r.curso, mio: yo, salir: 'CONTINUAR', yo: yo && js.length > 1 ? 'Quedaste ' + yo.pos + '.º de ' + js.length : '' })).catch(() => {});   /* recargó o volvió al inicio: su podio sale aquí, a la misma hora */
   import('./sala/olvido.js').then(m => m.cuidarSala()).catch(() => {});   /* cierra la sala que quedó olvidada de otra clase */
   return Promise.resolve(S.settings).then(st => {
     if (st.open === false && !EXAM.blocked) {

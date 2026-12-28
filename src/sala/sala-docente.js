@@ -5,7 +5,7 @@ import { JUEGO } from './config.js';
 import * as L from './logic.js';
 import * as Store from './store.js';
 import { ahora, MINUTOS } from './candado.js';
-import { reglaDe, crearLector, idJugador, relojComun, ADELANTO } from './sala.js';
+import { reglaDe, crearLector, idJugador, relojComun, ADELANTO, PODIO_EN, aLaHora, alistarPodio } from './sala.js';
 import { GRACIA, cerrarOlvidada } from './olvido.js';
 import { loadNomina } from './nomina.js';
 import { gameBaseUrl } from './exam.js';
@@ -23,7 +23,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   const tono = j => (color && color(j.personaje)) || 'hsl(' + (parseInt(L.hashStr(j.id), 36) % 360 || 200) + ' 75% 55%)';
   let banks = [], activa = '', sala = null, lector = null, miId = '', latidoT = 0, ocupado = false, marcas = new Map(), filas = new Map(), filasSala = '', roster = {}, estado = null, estadoT = 0;
   let todosT = 0, ceremonia = false;                    /* podio a la vista después de cerrar la sala */
-  const hora = JUEGO.sala && JUEGO.sala.reloj ? relojComun() : null; let horaYa = null; if (hora) hora.then(h => { horaYa = h; });
+  const hora = JUEGO.sala && JUEGO.sala.reloj ? relojComun() : null; const relojPodio = hora || relojComun(); let porSalir = false; let horaYa = null; if (hora) hora.then(h => { horaYa = h; });
   /* Partidas con duración fija: segundos según los ajustes del tema y las preguntas que le tocan a cada uno. 0 = sin duración */
   /* Juegos con JUEGO.sala.tiempos: el docente elige al abrir cuánto dura la partida. tiempos = { campos: [{ clave, etiqueta, opciones: [[valor, texto]], defecto }],
      calcular(valores, ajustes, preguntas) → { dura, final, texto } } en segundos; `final` es lo que dura la última parte */
@@ -161,7 +161,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
      guardó en ESTA sala (answers.sala); si su nota llega más tarde, se le suma al llegar, mientras la página siga abierta */
   let prem = null, finT = 0, revisoT = 0;
   const cinta = document.createElement('div'); cinta.className = 'sala-premio'; cinta.hidden = true; cinta.setAttribute('role', 'status'); document.body.append(cinta);
-  function verPremio() { const ver = !!prem && (ceremonia || (!!sala && sala.id === prem.id && sala.estado === 'fin')); cinta.hidden = !ver; if (ver && cinta.dataset.id !== prem.id) { cinta.dataset.id = prem.id; cinta.innerHTML = '<b></b><span></span>'; cinta.firstChild.textContent = '🏆 EQUIPO GANADOR: ' + prem.nombres.join(', '); cinta.lastChild.textContent = prem.puntos + ' puntos en promedio · +1 punto en la nota para cada integrante'; } }
+  function verPremio() { const ver = !!prem && !porSalir && (ceremonia || (!!sala && sala.id === prem.id && sala.estado === 'fin')); cinta.hidden = !ver; if (ver && cinta.dataset.id !== prem.id) { cinta.dataset.id = prem.id; cinta.innerHTML = '<b></b><span></span>'; cinta.firstChild.textContent = '🏆 EQUIPO GANADOR: ' + prem.nombres.join(', '); cinta.lastChild.textContent = prem.puntos + ' puntos en promedio · +1 punto en la nota para cada integrante'; } }
   async function fijarPremio(s) {
     if (!JUEGO.sala || !JUEGO.sala.premio || !s || (prem && prem.id === s.id)) return; let g = null;
     if (s.premio) { try { g = JSON.parse(s.premio); } catch (e) {} } else { g = JUEGO.sala.premio(s.jugadores, s.eq || {}); if (sala && sala.id === s.id) await Store.saveSalaCampo('premio', JSON.stringify(g || { ids: [] })); }
@@ -294,15 +294,17 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
     /* Los puestos finales quedan escritos para que cada participante vea el mismo podio; se borran al rato */
     const deja = (sala && sala.estado !== 'espera' && await lector.leer().catch(() => null)) || sala, corrio = !!deja && deja.estado !== 'espera' && deja.jugadores.length > 0;
     if (corrio) await fijarPremio(deja).catch(() => {});
-    await Store.cerrarSala(corrio ? { id: deja.id, j: deja.jugadores.map(({ id, nombre, personaje, pos, puntos, llegada, lugar }) => ({ id, nombre, personaje: personaje || '', pos, puntos, llegada, lugar })) } : null);
-    if (corrio) setTimeout(() => Store.borrarSalaCierre().catch(() => {}), 120000);
+    /* Hora común del podio: todas las pantallas, y esta, lo sacan a la vez */
+    const reloj = await relojPodio, conCeremonia = !!podio && corrio && deja.estado === 'jugando', a = conCeremonia ? Math.round(reloj()) + PODIO_EN : 0;
+    await Store.cerrarSala(corrio ? { id: deja.id, a, j: deja.jugadores.map(({ id, nombre, personaje, pos, puntos, llegada, lugar }) => ({ id, nombre, personaje: personaje || '', pos, puntos, llegada, lugar })) } : null);
+    if (corrio) setTimeout(async () => { try { const c = await Store.getSalaCierre(); if (c && c.id === deja.id) await Store.borrarSalaCierre(); } catch (e) {} }, 600000);   /* diez minutos, por si alguien tenía la pantalla apagada */
     if (await Store.getSalaId().catch(() => null)) throw new Error('la sala no se borró');
     /* Cerrar la sala cierra el juego entero: también se detiene quien jugaba fuera de ella (otro tema, otro curso o sin sala) y nadie vuelve a entrar. ABRIR SALA lo activa otra vez */
     let apagado = false; for (let k = 0; k < 3 && !apagado; k++) { try { estado = await Store.activarJuego(false); estadoT = Date.now(); apagado = true; } catch (e) { await new Promise(r => setTimeout(r, 1000)); } }
     if (corrio) previa = { id: deja.id, curso: deja.curso || '' };
     elegidas = {}; sala = null; miId = ''; marcas.forEach(m => m.remove()); marcas.clear(); if (mapa) mapa.limpiar(); avisos(); pintarEnlace();
-    if (podio && corrio && deja.estado === 'jugando') { ceremonia = true; podio.pintar(deja.jugadores, { ada: nombreAda(deja.ada), curso: deja.curso || '', salir: 'CONTINUAR' }); }
-    avisoHecho((sola ? '✔ La sala se cerró sola porque se acabó el tiempo. ' : conPodio && corrio ? (deja.jugadores.some(j => j.puntos > 0 || j.llegada > 0) ? '✔ Podio presentado y sala cerrada. ' : '✔ Sala cerrada. Nadie alcanzó a sumar puntos, así que no hay podio. ') : '✔ Sala cerrada. ') + (apagado ? 'El juego quedó desactivado: se detiene para todos en unos segundos y nadie puede volver a entrar. ' : '⚠ No se pudo desactivar el juego por un fallo de internet: desactívalo en el panel. ') + 'Lo respondido quedó guardado y quien terminó todas las preguntas ya tiene su nota.');
+    if (conCeremonia) { ceremonia = porSalir = true; alistarPodio(deja.jugadores); const info = { ada: nombreAda(deja.ada), curso: deja.curso || '', salir: 'CONTINUAR' }; aLaHora(a, relojPodio).then(() => { porSalir = false; if (ceremonia && !sala) podio.pintar(deja.jugadores, info); }); }
+    avisoHecho((sola ? '✔ La sala se cerró sola porque se acabó el tiempo. ' : conPodio && corrio ? (deja.jugadores.some(j => j.puntos > 0 || j.llegada > 0) ? '✔ Sala cerrada: el podio sale en todas las pantallas a la vez, en unos segundos. ' : '✔ Sala cerrada. Nadie alcanzó a sumar puntos, así que no hay podio. ') : '✔ Sala cerrada. ') + (apagado ? 'El juego quedó desactivado: se detiene para todos en unos segundos y nadie puede volver a entrar. ' : '⚠ No se pudo desactivar el juego por un fallo de internet: desactívalo en el panel. ') + 'Lo respondido quedó guardado y quien terminó todas las preguntas ya tiene su nota.');
     if (calificador && deja && deja.estado !== 'espera') cierreDe(deja);
   }
   doble($('sCerrar'), accion(() => cerrarLaSala()), '¿SEGURO? PULSA OTRA VEZ', faltan);
