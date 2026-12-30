@@ -8,7 +8,7 @@ import { DIAS } from '../resguardo.js';
 import { firmar, puerta } from '../acceso.js';
 
 const $ = id => document.getElementById(id), SESION = 'kart_docente_sesion', FUERA = 'libreta_fuera_v1';
-const JUEGOS = [['kart', 'Super Economía Kart', '', 'juegos/super-economia-kart/'], ['cumbre-crecimiento', 'Cumbre'], ['isla-productiva', 'Isla'], ['huerto-inflacion', 'Huerto'], ['carrera-inflacion', 'Carrera'], ['truekes', 'Truekes'], ['megachoque', 'Megachoque']]
+const JUEGOS = [['kart', 'Super Economía Kart', '', 'juegos/super-economia-kart/'], ['cumbre-crecimiento', 'Cumbre'], ['isla-productiva', 'Isla'], ['huerto-inflacion', 'Huerto'], ['carrera-inflacion', 'Carrera'], ['truekes', 'Truekes'], ['cavernomia', 'Cavernomía'], ['mi-cuadra', 'Cripto Cuadra'], ['megachoque', 'Megachoque']]
   .map(([id, nombre, notas, tareas]) => ({ id, nombre: id === 'kart' ? 'Kart' : nombre, notas: notas ?? 'juegos/' + id + '/', tareas: tareas ?? 'juegos/' + id + '/' }));
 const juego = id => JUEGOS.find(j => j.id === id);
 async function fb(ruta, metodo = 'GET', cuerpo, q = '') {
