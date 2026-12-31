@@ -16,6 +16,10 @@ let alMira = null; export const alMirar = f => { alMira = f; };
 export const getSala = async () => { const v = await fb('/viva'); if (alMira) try { alMira(v && v.id ? v.mira || '' : ''); } catch (e) { /* solo adorno */ } return v; };
 export const saveVista = v => fb('/vista', 'PUT', v);
 export const getVista = () => fb('/vista');
+/* TODOS: una imagen chica por jugador (en-vivo-todos.js) */
+export const saveVistas = (jid, txt) => fb('/vistas/' + jid, 'PUT', txt);
+export const borrarVistas = () => fb('/vistas', 'DELETE');
+export function oirVistas(f) { const e = new EventSource(S + '/vistas.json'); e.addEventListener('put', m => { try { const d = JSON.parse(m.data), k = d.path.split('/').filter(Boolean); if (k.length === 1) f(k[0], d.data); else if (!k.length && d.data) for (const j in d.data) f(j, d.data[j]); } catch (err) {} }); return () => e.close(); }
 export const getSalaId = () => fb('/viva/id');
 export const getSalaQuien = () => fb('/quien');
 export const abrirSala = viva => fb('', 'PUT', { viva });

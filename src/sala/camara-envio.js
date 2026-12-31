@@ -4,13 +4,14 @@
      viva/mira  = "<jid>|<contador>"   lo escribe el docente; el contador cambia mientras su cámara sigue abierta
      sala/vista = '{"id","n","fase","pista","puesto","piloto","m":[[t, giro, volante, derrape, avance, lado, …×8], …]}' */
 import { alMirar, saveVista } from './store.js';
+import { atender } from './en-vivo-envio.js';   /* TODOS: imagen chica cuando el docente ve a todos */
 import { cadaPulso, dormirOculto } from '../kart/pulso.js';
 const OLVIDO = 20000, ENVIO = 1000, GUARDA = 2600;
 
 export function transmitirCamara(yoId, estado) {
   let mira = '', visto = 0, activa = false, seq = 0;
   const vigente = () => mira.split('|')[0] === yoId && performance.now() - visto < OLVIDO;
-  alMirar(v => { v = String(v || ''); if (v !== mira) { mira = v; visto = performance.now(); } if (vigente() && !activa) emitir(); });
+  alMirar(v => { v = String(v || ''); if (v !== mira) { mira = v; visto = performance.now(); } if (vigente() && !activa) emitir(); atender(v.startsWith('*|') ? v : '', yoId, () => { try { return estado().fase === 'lee'; } catch (x) { return false; } }); });
   async function emitir() {
     activa = true; let l = [], clave = '', ult = null;
     const quitar = cadaPulso(() => {
