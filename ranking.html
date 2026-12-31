@@ -22,6 +22,7 @@
     <div class="lv-tools" id="lvTools" hidden>
       <div class="select-wrap sm"><select id="lvAda" aria-label="Evaluación"></select></div>
       <div class="select-wrap sm"><select id="lvCourse" aria-label="Curso"><option value="">Todos los cursos</option></select></div>
+      <a class="mk-btn mk-red mk-xs" id="lvVer" href="sala.html">VER JUGAR EN VIVO</a>
       <button class="mk-btn mk-blue mk-xs" id="lvFull">PANTALLA COMPLETA</button>
     </div>
   </header>
@@ -43,5 +44,6 @@
   </section>
 </main>
 <script type="module" src="src/ranking.js"></script>
+<script>{ const db = new URLSearchParams(location.search).get('db'); if (db) document.getElementById('lvVer').href = 'sala.html?db=' + encodeURIComponent(db); }</script>
 </body>
 </html>
